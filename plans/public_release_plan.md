@@ -26,7 +26,7 @@
 | **LEG-02** | **P0** | Лицензии | Экран лицензий и правовой дисклеймер в приложении | `lib/ui/pages/about_page.dart` |
 | **ID-01** | **P0** | Брендинг | Уникальное имя, `applicationId`, схема deep-link и пути данных (до первого релиза) | `android/app/build.gradle.kts`, `AndroidManifest.xml`, `windows/runner/Runner.rc`, `lib/main.dart` |
 | **INF-01** | **P0** | Инфраструктура | Вынести токены Genius из клиента на Cloudflare Worker (`share-server`): пул ключей (`N × 10 000 req/24h`) с ротацией по `x-ratelimit-*` + edge-кэш без добавления новых источников обложек | `share-server/src/index.ts`, `lib/sources/artwork_provider.dart`, `env.json.example` |
-| **INF-02** | **P0** | Инфраструктура | Защитить `share-server` от исчерпания дневных квот Cloudflare KV и блокировок `*.workers.dev` | `share-server/src/limits.ts`, `share-server/src/storage.ts`, `share-server/wrangler.jsonc` |
+| **INF-02** | **P0** | Инфраструктура | Свой домен для `share-server`, отключение ECH, защита от лимитов KV и блокировок в РФ. Этап 1 — Cloudflare Worker; будущий этап 2 — перенос на VPS под тем же доменом | `share-server/wrangler.jsonc`, `share-server/src/limits.ts`, `share-server/src/storage.ts` |
 | **INF-03** | **P1** | Инфраструктура | Перевести проверку обновлений с GitHub REST API (лимит 60 req/ч с IP) на статический `version.json` | `lib/core/update_service.dart` |
 | **SRC-01** | **P0** | Источники | Автосоздание/подсказка аккаунта Soulseek в 1 тап («из коробки» для новичков) | `lib/ui/pages/soulseek_settings_page.dart`, `lib/core/soulseek_credentials.dart` |
 | **SRC-02** | **P1** | Источники | Удалённый конфиг + ручная настройка зеркала Muzmo (на случай смены домена `rmr.muzmo.cc`) | `lib/sources/muzmo_source.dart`, `lib/ui/pages/settings_page.dart` |
@@ -122,19 +122,41 @@ Cache-Control: public, s-maxage=300
    - Для локальной разработки и обратной совместимости: если задан локальный `--dart-define=GENIUS_TOKEN=...`, клиент может ходить напрямую в `https://api.genius.com/search`.
    - При статусе `429` (если пул на сервере всё же исчерпан) `_fetchGenius` сразу прекращает перебор остальных вариантов `variants` для текущего трека (как сейчас делает для `401`/`403` на строке 827), чтобы не тратить впустую попытки и сразу отдать управление фолбэку iTunes.
 
-### INF-02. Защита `share-server` от исчерпания квот и блокировок
+### INF-02. Свой домен, доступность в РФ и защита `share-server`
+
 **Проблема:**
 - На бесплатном плане Cloudflare Workers KV лимит записи — **1 000 `put`-операций в сутки** и **1 ГБ хранилища**.
 - В `share-server/src/limits.ts:5-10` разрешены снимки до `2 МБ` сжатого JSON (`MAX_COMPRESSED_BYTES`) и до `20 000` треков (`MAX_TRACKS`), а в `share-server/src/storage.ts` записи кладутся в KV **без `expirationTtl`** (навсегда).
-- Домен `*.workers.dev` (`README.md:170`) в РФ часто блокируется на ТСПУ — ссылки на плейлисты не открываются без VPN.
+- Домен `*.workers.dev` в РФ у части провайдеров блокируется по SNI/DNS.
+- Даже после привязки собственного домена остаются два эффекта ТСПУ:
+  1. **ECH (Encrypted Client Hello).** Cloudflare по умолчанию включает ECH; в DNS появляется HTTPS-запись с внешним SNI `cloudflare-ech.com`, который в РФ глушится. Flutter/Dio ECH не используют и ходят в API нормально, но браузеры (Telegram, Chrome, Яндекс.Браузер) при открытии `https://<домен>/p/<id>` могут не пройти TLS-рукопожатие.
+  2. **IP бесплатного Cloudflare.** Свой домен на Free-тарифе продолжает резолвиться в пулы `104.21.0.0/16` и `172.67.0.0/16`. У части российских провайдеров эти подсети периодически блокируются или режут соединение после ~16 КБ. Для сравнения `api.genius.com` резолвится в отдельные IP (`8.6.112.0` / `8.47.69.0`), не попадающие под эти ограничения.
 
-**Что сделать:**
-1. Привязать к `share-server` собственный домен в Cloudflare и прописать его в `PUBLIC_BASE_URL` и `env.json` (`SHARE_BASE_URL`).
-2. Ужесточить лимиты в `share-server/src/limits.ts` и `lib/core/share/playlist_share_codec.dart`:
+**Принятое решение:** на публичный запуск идём по **варианту 1** (Cloudflare Worker + собственный домен). **Вариант 2** (VPS под тем же доменом) держим как план миграции и не делаем сейчас.
+
+#### Этап 1 — сейчас: Cloudflare Worker + свой домен (0 ₽/мес)
+1. Привязать к `share-server` собственный домен и прописать его в `PUBLIC_BASE_URL` и `env.json` (`SHARE_BASE_URL`).
+2. **Обязательно выключить ECH для зоны** — через Cloudflare API `PATCH /zones/<zone_id>/settings/ech` с `{"value":"off"}` (или в настройках зоны, если пункт доступен в dashboard). После этого проверить, что HTTPS-запись домена больше не публикует `cloudflare-ech.com`. Без этого шага ссылки в браузерах РФ могут не открываться.
+3. Ужесточить лимиты в `share-server/src/limits.ts` и `lib/core/share/playlist_share_codec.dart`:
    - `MAX_COMPRESSED_BYTES`: `256 * 1024` (256 КБ хватает на ~6 000 треков в gzip).
    - `MAX_DECOMPRESSED_BYTES`: `4 * 1024 * 1024`.
    - `MAX_TRACKS`: `3 000`.
-3. В `share-server/src/storage.ts` при `env.PLAYLISTS.put(...)` передавать `expirationTtl: 60 * 60 * 24 * 180` (180 дней) либо продлевать TTL при чтении популярных ссылок.
+4. В `share-server/src/storage.ts` при `env.PLAYLISTS.put(...)` передавать `expirationTtl: 60 * 60 * 24 * 180` (180 дней) либо продлевать TTL при чтении популярных ссылок.
+5. Следить за размером ответов:
+   - ответ поиска обложек Genius (`/api/genius/search?per_page=10`) в gzip — **2–4 КБ**;
+   - HTML-страница плейлиста на 300 треков (`PAGE_TRACK_LIMIT`) — **10–14 КБ**;
+   - оба ниже порога ~16 КБ, поэтому проходят даже через шейпинг ТСПУ. Снимки сильно больше 300 треков могут обрезаться на проблемных провайдерах; импорт в приложении идёт через API `/api/p/<id>`, а не через HTML-страницу, и от этого не зависит.
+6. Клиентский fallback без Genius-токена:
+   - при таймауте/`429`/`5xx` от Worker `ArtworkProvider` сразу прекращает перебор вариантов (`variants`) для текущего трека и откатывается на iTunes;
+   - токены в APK/exe не вшиваются; при недоступности Worker обложки Muzmo/Soulseek всё равно подтягиваются из iTunes.
+7. Поставить отдельный rate limit на `/api/genius` по IP (Cloudflare Rate Limiting binding), чтобы один пользователь не выжег пул токенов; логировать `429`/`5xx` и `x-ratelimit-remaining` пула.
+8. Честно: этап 1 покрывает большинство пользователей РФ, но **100% гарантии на всех провайдерах не даёт**.
+
+#### Этап 2 — будущая миграция: VPS под тем же доменом
+- **Когда:** если начнутся жалобы на блокировки IP Cloudflare/обрезку 16 КБ, упрёмся в 1 000 KV-writes в сутки или вырастем по нагрузке.
+- **Как:** тот же TypeScript-код `share-server` запускается на Node.js/Bun + SQLite за nginx на любом недорогом VPS (в РФ или Европе) с чистым одиночным IP.
+- **Что это даёт:** нет подсетей `104.21.*`/`172.67.*` и лимита 16 КБ; нет лимита 1 000 записей KV в сутки; состояние пула токенов Genius хранится в памяти одного процесса и всегда точное.
+- **Что не меняется:** домен, `SHARE_BASE_URL`, пути API и клиент — переключение делается на уровне DNS/прокси, без пересборки приложения.
 
 ### INF-03. Проверка обновлений без лимита GitHub REST API
 **Проблема:**
@@ -274,7 +296,7 @@ Cache-Control: public, s-maxage=300
 1. **LEG-01 + LEG-02:** Файл `LICENSE` (GPL-3.0), экран лицензий и дисклеймер в `AboutPage`.
 2. **DIAG-01:** Кольцевой буфер логов и кнопка «Diagnostic logs» в `AboutPage` (чтобы первые же тестеры могли прислать лог любой ошибки).
 3. **SRC-01:** Кнопка автосоздания аккаунта Soulseek в 1 тап и подсказка в `SoulseekSettingsPage`.
-4. **INF-01 + INF-02:** Вынос пула токенов Genius с ротацией и edge-кэшем на Cloudflare Worker (`share-server`), ужатие лимитов KV, добавление TTL на ссылки плейлистов и привязка собственного домена.
+4. **INF-01 + INF-02 (этап 1):** Вынос пула токенов Genius с ротацией и edge-кэшем на Cloudflare Worker (`share-server`), свой домен, **отключение ECH**, ужатие лимитов KV, TTL на ссылки плейлистов и клиентский fallback на iTunes.
 5. **ID-01:** Финализация названия приложения и `applicationId` (если планируется переименование из `Player` / `com.player.player`).
 
 ### Этап 2 — Удобство и стабильность для широкой аудитории (P1)
@@ -287,3 +309,6 @@ Cache-Control: public, s-maxage=300
 10. **UX-03:** Хоткеи, single-instance и системный трей на Windows.
 11. **UX-04:** Источник для локальных аудиофайлов на устройстве.
 12. **DIAG-02:** Опциональная телеметрия крэшей (Sentry / GlitchTip).
+
+### По мере необходимости — миграция `share-server` на VPS
+13. **INF-02 (этап 2):** Перенос того же `share-server` на VPS (Node.js/Bun + SQLite + nginx) под тем же доменом, если блокировки Cloudflare/16 КБ станут заметны, упрёмся в 1 000 KV-writes в сутки или вырастем по нагрузке. Клиент и `SHARE_BASE_URL` не меняются.
