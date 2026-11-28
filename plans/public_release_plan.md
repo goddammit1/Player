@@ -25,7 +25,7 @@
 | **LEG-01** | **P0** | Лицензии | Открыть проект под GPL-3.0 (требование Soulseek.NET и Vibra) | `LICENSE`, `README.md`, `soulseek-wrapper/THIRD_PARTY_NOTICES.md` |
 | **LEG-02** | **P0** | Лицензии | Экран лицензий и правовой дисклеймер в приложении | `lib/ui/pages/about_page.dart` |
 | **ID-01** | **P0** | Брендинг | Уникальное имя, `applicationId`, схема deep-link и пути данных (до первого релиза) | `android/app/build.gradle.kts`, `AndroidManifest.xml`, `windows/runner/Runner.rc`, `lib/main.dart` |
-| **INF-01** | **P0** | Инфраструктура | Убрать вшитый `GENIUS_TOKEN` из клиента (серверный кэш-прокси + безключевые фолбэки) | `lib/sources/artwork_provider.dart`, `share-server/src/index.ts`, `env.json.example` |
+| **INF-01** | **P1** | Инфраструктура | Выяснить реальные rate-лимиты Genius API и при необходимости добавить пул ключей (`GENIUS_TOKEN` / пул с ротацией) без добавления новых источников обложек | `lib/sources/artwork_provider.dart`, `env.json.example`, `tools/build_release.ps1` |
 | **INF-02** | **P0** | Инфраструктура | Защитить `share-server` от исчерпания дневных квот Cloudflare KV и блокировок `*.workers.dev` | `share-server/src/limits.ts`, `share-server/src/storage.ts`, `share-server/wrangler.jsonc` |
 | **INF-03** | **P1** | Инфраструктура | Перевести проверку обновлений с GitHub REST API (лимит 60 req/ч с IP) на статический `version.json` | `lib/core/update_service.dart` |
 | **SRC-01** | **P0** | Источники | Автосоздание/подсказка аккаунта Soulseek в 1 тап («из коробки» для новичков) | `lib/ui/pages/soulseek_settings_page.dart`, `lib/core/soulseek_credentials.dart` |
@@ -79,21 +79,17 @@
 
 ## 3. Блок 2 — Секреты, API-лимиты и серверная инфраструктура (P0/P1)
 
-### INF-01. Защита `GENIUS_TOKEN` и масштабирование поиска обложек
-**Проблема:**
-- В `lib/sources/artwork_provider.dart:14-15` токен читается через `String.fromEnvironment('GENIUS_TOKEN')` и вшивается в бинарник при сборке (`tools/build_release.ps1`).
-- Любой пользователь может извлечь токен из `libapp.so` строковым поиском.
-- При росте базы пользователей все клиенты будут ходить в `api.genius.com` с одним `Bearer`-токеном и быстро упрутся в rate limit (429), а второй источник — iTunes Search API — уже режет запросы с общих VPN IP (`artwork_provider.dart:80`).
+### INF-01. Проверка rate-лимитов Genius API и пул ключей
+**Контекст и ограничение:**
+- Новые источники обложек **не добавляются** — сохраняется текущая связка `Genius API → iTunes Search API` в `lib/sources/artwork_provider.dart`.
+- Сейчас в `lib/sources/artwork_provider.dart:14-15` используется один токен `String.fromEnvironment('GENIUS_TOKEN')`. Поскольку запросы к `api.genius.com` идут напрямую с устройств пользователей (с разных клиентских IP), нужно сначала проверить, упирается ли Genius API в лимит на один Client Access Token или лимитирует только по IP.
 
 **Что сделать:**
-1. **Серверный прокси-кэш обложек на Cloudflare Worker (`share-server`):**
-   - Добавить эндпоинт `GET /api/artwork?artist=...&title=...`.
-   - Хранить `GENIUS_TOKEN` только в секретах Cloudflare Worker (`wrangler secret put GENIUS_TOKEN`).
-   - Кэшировать ответ на уровне Cloudflare Cache API / KV на 30 дней: если один пользователь нашёл обложку трека, остальным она отдаётся мгновенно без похода в Genius.
-2. **Дополнительный безключевой фолбэк в клиенте:**
-   - Добавить Deezer public search API (`https://api.deezer.com/search?q=...`, не требует ключа, отлично знает синглы и электронику) в цепочку `ArtworkProvider` между прокси/Genius и iTunes.
-3. **Опциональный пользовательский токен:**
-   - В настройках (`Appearance` или `Advanced`) дать возможность указать собственный `Genius Client Access Token` на случай полной автономности без сервера.
+1. **Замерить реальные лимиты Genius API:**
+   - Проверить заголовки ответов `api.genius.com/search` (`X-RateLimit-*` / `Retry-After`) и поведение при серии параллельных запросов с одного токена.
+2. **Пул токенов Genius (если есть лимит на токен или для страховки от отзыва одного ключа):**
+   - Поддержать список ключей (например, через `GENIUS_TOKENS` / массив или разделённую запятыми строку в `env.json` с обратной совместимостью с `GENIUS_TOKEN`).
+   - В `ArtworkProvider` выбирать активный ключ из пула (round-robin или случайный старт на сессию) и при получении `429` / `401` / `403` автоматически отправлять сработавший ключ в cooldown и переключаться на следующий ключ из пула перед откатом на iTunes.
 
 ### INF-02. Защита `share-server` от исчерпания квот и блокировок
 **Проблема:**
@@ -247,16 +243,17 @@
 1. **LEG-01 + LEG-02:** Файл `LICENSE` (GPL-3.0), экран лицензий и дисклеймер в `AboutPage`.
 2. **DIAG-01:** Кольцевой буфер логов и кнопка «Diagnostic logs» в `AboutPage` (чтобы первые же тестеры могли прислать лог любой ошибки).
 3. **SRC-01:** Кнопка автосоздания аккаунта Soulseek в 1 тап и подсказка в `SoulseekSettingsPage`.
-4. **INF-01 + INF-02:** Проксирование обложек Genius через `share-server` (или фолбэк на Deezer API), ужатие лимитов KV, добавление TTL на ссылки плейлистов и привязка собственного домена к Cloudflare Worker.
+4. **INF-02:** Ужатие лимитов KV, добавление TTL на ссылки плейлистов и привязка собственного домена к Cloudflare Worker (`share-server`).
 5. **ID-01:** Финализация названия приложения и `applicationId` (если планируется переименование из `Player` / `com.player.player`).
 
 ### Этап 2 — Удобство и стабильность для широкой аудитории (P1)
-6. **DIST-01:** Включение HTTPS App Links (`/.well-known/assetlinks.json`) на домене `share-server`.
-7. **SRC-02 + SRC-03:** Настройка зеркала Muzmo и прокси/индикатора доступности для SoundCloud.
-8. **UX-01 + UX-02:** Локализация интерфейса (`ru`/`en`) и стартовый онбординг.
-9. **INF-03 + DIST-02 + DIST-03:** Статический манифест обновлений, автосборка релизов в GitHub Actions, конфиг Obtainium.
+6. **INF-01:** Проверка реальных rate-лимитов Genius API и внедрение пула ключей в `ArtworkProvider` (без добавления новых источников обложек).
+7. **DIST-01:** Включение HTTPS App Links (`/.well-known/assetlinks.json`) на домене `share-server`.
+8. **SRC-02 + SRC-03:** Настройка зеркала Muzmo и прокси/индикатора доступности для SoundCloud.
+9. **UX-01 + UX-02:** Локализация интерфейса (`ru`/`en`) и стартовый онбординг.
+10. **INF-03 + DIST-02 + DIST-03:** Статический манифест обновлений, автосборка релизов в GitHub Actions, конфиг Obtainium.
 
 ### Этап 3 — Полировка и расширение возможностей (P2)
-10. **UX-03:** Хоткеи, single-instance и системный трей на Windows.
-11. **UX-04:** Источник для локальных аудиофайлов на устройстве.
-12. **DIAG-02:** Опциональная телеметрия крэшей (Sentry / GlitchTip).
+11. **UX-03:** Хоткеи, single-instance и системный трей на Windows.
+12. **UX-04:** Источник для локальных аудиофайлов на устройстве.
+13. **DIAG-02:** Опциональная телеметрия крэшей (Sentry / GlitchTip).
