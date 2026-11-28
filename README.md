@@ -238,7 +238,7 @@ test/                  тесты (зеркалят структуру lib/)
 tools/                 скрипты запуска, сборки и установки
 soulseek-wrapper/      .NET-обёртка Soulseek для Android
 share-server/          Cloudflare Worker для ссылок на плейлисты
-plans/, docs/          планы и заметки по отдельным задачам
+plans/                 планы и заметки по отдельным задачам
 ```
 
 ## Лицензия
