@@ -34,6 +34,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:player/core/artwork_helper.dart';
 import 'package:player/core/database/app_database.dart';
+import 'package:player/core/lyrics/lyrics_providers.dart';
+import 'package:player/core/lyrics/lyrics_timing.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/core/youtube_cache.dart';
@@ -389,6 +391,14 @@ Widget _host(Future<void> Function(BuildContext) opener, _FakePlayer player) {
       // а lazy-load переживал бы dispose ProviderScope.
       vibrationEnabledProvider.overrideWith(
         (ref) => VibrationNotifier.seeded(false),
+      ),
+      // Через lyricsTimingProvider идёт подписка на audio_session
+      // (платформенный канал): в виджет-тесте она не завершается и держит
+      // незавершённую async-работу между тестами. Фиксируем состояние.
+      lyricsTimingProvider.overrideWith(
+        (ref) => LyricsTimingNotifier.seeded(
+          const LyricsTimingState(output: AudioOutputKind.wired),
+        ),
       ),
     ],
     child: MaterialApp(
@@ -979,7 +989,15 @@ void main() {
       addTearDown(queueCtrl.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [playerServiceProvider.overrideWithValue(player)],
+          overrides: [
+            playerServiceProvider.overrideWithValue(player),
+            // См. _host: не даём виджету тянуть audio_session/SQLite.
+            lyricsTimingProvider.overrideWith(
+              (ref) => LyricsTimingNotifier.seeded(
+                const LyricsTimingState(output: AudioOutputKind.wired),
+              ),
+            ),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: PlayerBottomActions(

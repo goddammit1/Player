@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -9,6 +11,15 @@ class TestHarness {
   TestHarness._();
 
   static bool _initialized = false;
+
+  /// Сколько ждём закрытия БД, прежде чем бросить handle.
+  ///
+  /// В `testWidgets` тело теста живёт в FakeAsync-зоне: реальный sqflite-I/O,
+  /// начатый при построении виджета, там не завершается. `close()` ждёт
+  /// свой внутренний lock и висит — причём вечно, потому что таймаут
+  /// пакета `test` у FakeAsync не тикает. Поэтому закрытие ограничено
+  /// по времени, а незакрытое соединение просто отпускается.
+  static const Duration _closeTimeout = Duration(seconds: 2);
 
   /// Текущий temp-каталог. Создаётся один раз в [setUpDb] и удаляется
   /// в [tearDownDb]. Между [setUpDb] и [tearDownDb] можно закрывать и
@@ -22,14 +33,27 @@ class TestHarness {
     _initialized = true;
   }
 
+  /// Закрывает БД, но не даёт зависнуть на незавершённой операции.
+  static Future<void> _closeCurrentDb() async {
+    try {
+      await AppDatabase.instance.close().timeout(_closeTimeout);
+    } on TimeoutException {
+      debugPrint(
+        '[TestHarness] AppDatabase.close() не уложился в '
+        '${_closeTimeout.inSeconds}s — отпускаем handle '
+        '(в тесте осталась незавершённая sqflite-операция)',
+      );
+      AppDatabase.instance.resetForTesting();
+    }
+  }
+
   /// Подключает AppDatabase к временной БД.
   ///
   /// При первом вызове (или после [tearDownDb]) создаёт новый temp-каталог.
   /// Повторные вызовы **без** [tearDownDb] переиспользуют тот же файл,
   /// что позволяет тестировать «переоткрытие БД с сохранением данных».
   static Future<void> setUpDb() async {
-    // Закрываем текущее подключение (если было).
-    await AppDatabase.instance.close();
+    await _closeCurrentDb();
     AppDatabase.testDbPath = null;
 
     if (_currentTempDir != null) {
@@ -45,7 +69,7 @@ class TestHarness {
   }
 
   static Future<void> tearDownDb() async {
-    await AppDatabase.instance.close();
+    await _closeCurrentDb();
     AppDatabase.testDbPath = null;
     if (_currentTempDir != null) {
       try {
@@ -55,4 +79,3 @@ class TestHarness {
     }
   }
 }
-

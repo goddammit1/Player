@@ -117,6 +117,17 @@ class AppDatabase {
     _db = null;
   }
 
+  /// Отпускает handle, не дожидаясь закрытия соединения.
+  ///
+  /// Только для тестов: в fake-async зоне `testWidgets` реальный I/O может
+  /// остаться незавершённым, и `close()` ждал бы его вечно (sqflite держит
+  /// внутренний lock). Харнесс вызывает это, если закрытие не уложилось
+  /// в таймаут, — иначе весь прогон встаёт.
+  @visibleForTesting
+  void resetForTesting() {
+    _db = null;
+  }
+
   /// Путь к файлу базы на диске — для отладки и бэкапа вручную.
   Future<String> get databaseFilePath => _dbPath;
 
