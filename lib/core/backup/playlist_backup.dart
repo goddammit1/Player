@@ -12,8 +12,10 @@ import '../../sources/source_registry.dart';
 import '../../ui/desktop/desktop_layout.dart' show isDesktop;
 import '../database/app_database.dart';
 import '../artwork_helper.dart';
+import '../lyrics/lyrics_override_repository.dart';
 import '../repositories/history_repository.dart';
 import '../repositories/playlist_repository.dart';
+import '../repositories/track_metadata_repository.dart';
 
 /// Максимальная поддерживаемая версия формата бэкапа.
 const int _maxSupportedVersion = 1;
@@ -108,7 +110,9 @@ class PlaylistBackup {
     }
     if (result.isEmpty) {
       if (skippedCount > 0) {
-        throw FormatException('No valid playlists in file ($skippedCount skipped)');
+        throw FormatException(
+          'No valid playlists in file ($skippedCount skipped)',
+        );
       }
       throw const FormatException('No valid playlists in file');
     }
@@ -147,8 +151,7 @@ String backupStamp() =>
 
 /// Имя плейлиста без символов, запрещённых в именах файлов Windows.
 String _safeFileName(String name) {
-  final clean =
-      name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
+  final clean = name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
   return clean.isEmpty ? 'playlist' : clean;
 }
 
@@ -167,13 +170,14 @@ Future<bool> deliverBackupFile({
   required String subject,
 }) async {
   if (isDesktop) {
-    final picked = await (saveFileDialogOverride?.call(fileName) ??
-        FilePicker.platform.saveFile(
-          dialogTitle: 'Save backup',
-          fileName: fileName,
-          type: FileType.custom,
-          allowedExtensions: const ['json'],
-        ));
+    final picked =
+        await (saveFileDialogOverride?.call(fileName) ??
+            FilePicker.platform.saveFile(
+              dialogTitle: 'Save backup',
+              fileName: fileName,
+              type: FileType.custom,
+              allowedExtensions: const ['json'],
+            ));
     if (picked == null) return false;
     // Диалог Windows не дописывает расширение сам.
     final path = p.extension(picked).isEmpty ? '$picked.json' : picked;
@@ -185,10 +189,9 @@ Future<bool> deliverBackupFile({
   final file = File(p.join(dir.path, fileName));
   await file.writeAsString(json);
   try {
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'application/json')],
-      subject: subject,
-    );
+    await Share.shareXFiles([
+      XFile(file.path, mimeType: 'application/json'),
+    ], subject: subject);
   } finally {
     // Временный файл после share-sheet не нужен; ошибки удаления не важны.
     try {
@@ -242,6 +245,13 @@ class FullBackup {
   static Future<void> importFromFile(String path) async {
     final raw = await File(path).readAsString();
     await AppDatabase.instance.importFullBackup(raw);
+
+    // Переименования лежат в settings: читаем их ДО плейлистов и истории,
+    // чтобы их _load() сразу применил восстановленные override.
+    await TrackMetadataRepository.instance.reload();
+    // Правки текстов тоже лежат в settings и должны подхватиться без
+    // перезапуска (открытая lyrics-панель обновится через changes).
+    await LyricsOverrideRepository.instance.reload();
 
     // Перезагружаем репозитории после импорта.
     await PlaylistRepository.instance.ensureLoaded();

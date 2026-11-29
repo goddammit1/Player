@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/repositories/track_metadata_repository.dart';
 import '../models/track.dart';
 import '../sources/muzmo_source.dart';
 import '../sources/soulseek_source.dart';
@@ -68,9 +69,16 @@ class SearchState {
 }
 
 class SearchController extends StateNotifier<SearchState> {
-  SearchController({
-    this.isolatedSourceIds = const {SoulseekSource.sourceId},
-  }) : super(const SearchState());
+  SearchController({this.isolatedSourceIds = const {SoulseekSource.sourceId}})
+    : super(const SearchState()) {
+    // Переименование из шторки трека меняет плитки уже существующей выдачи
+    // без нового поиска.
+    _metadataSub = TrackMetadataRepository.instance.changes.listen(
+      _onMetadataChanged,
+    );
+  }
+
+  StreamSubscription<String>? _metadataSub;
 
   /// Источники, которые в режиме «Все» не смешиваются с основной выдачей,
   /// а показываются отдельной секцией ([SearchState.isolatedResults]).
@@ -115,10 +123,77 @@ class SearchController extends StateNotifier<SearchState> {
   /// каждый снимок заново запрашивал бы обложки ненайденных треков.
   final Set<String> _artworkRequested = {};
 
+  /// Уже найденные обложки: globalId → URL (на сессию).
+  ///
+  /// Прогрессивный Soulseek пересобирает снимки заново из сырых результатов
+  /// (_resultToTrack ставит artworkUrl = null), поэтому каждый новый снимок
+  /// затирал бы обложки, найденные [_patchResults]. Повторно запросить их
+  /// в том же поиске нельзя (см. [_artworkRequested]) — без этой карты они
+  /// пропадали бы до следующего поиска. globalId детерминирован по
+  /// пиру/файлу/размеру, поэтому старые записи безопасны и для новых запросов.
+  final Map<String, String> _artworkByGlobalId = {};
+
+  /// Запоминает обложки из [tracks] в [_artworkByGlobalId].
+  void _rememberArtwork(Iterable<Track> tracks) {
+    for (final t in tracks) {
+      final url = t.artworkUrl;
+      if (url == null || url.isEmpty) continue;
+      if (_artworkByGlobalId.length >= 4000) {
+        _artworkByGlobalId.remove(_artworkByGlobalId.keys.first);
+      }
+      _artworkByGlobalId[t.globalId] = url;
+    }
+  }
+
+  /// Запоминает обложки, которые есть в [tracks], и переносит уже известные
+  /// в треки с пустым artworkUrl. Возвращает новый список (исходники не
+  /// мутируются — стейт не должен делиться объектами с источником).
+  List<Track> _withKnownArtwork(List<Track> tracks) {
+    _rememberArtwork(tracks);
+    final out = <Track>[];
+    for (final t in tracks) {
+      final own = t.artworkUrl;
+      if (own != null && own.isNotEmpty) {
+        out.add(t);
+        continue;
+      }
+      final known = _artworkByGlobalId[t.globalId];
+      out.add(known == null ? t : t.copyWith(artworkUrl: known));
+    }
+    return out;
+  }
+
   @override
   void dispose() {
     _cancelActiveSearches();
+    _metadataSub?.cancel();
     super.dispose();
+  }
+
+  /// Override применяется и к свежей выдаче: поиск через сервис после
+  /// перезапуска тоже должен показывать исправленные имена.
+  List<Track> _applyMetadata(List<Track> tracks) {
+    final apply = TrackMetadataRepository.instance.apply;
+    return [for (final t in tracks) apply(t)];
+  }
+
+  void _onMetadataChanged(String globalId) {
+    final apply = TrackMetadataRepository.instance.apply;
+    var changed = false;
+    final results = <Track>[];
+    for (final t in state.results) {
+      final updated = apply(t);
+      changed = changed || !identical(updated, t);
+      results.add(updated);
+    }
+    final isolated = <Track>[];
+    for (final t in state.isolatedResults) {
+      final updated = apply(t);
+      changed = changed || !identical(updated, t);
+      isolated.add(updated);
+    }
+    if (!changed) return;
+    state = state.copyWith(results: results, isolatedResults: isolated);
   }
 
   Future<void> search(String query, {String? sourceId}) async {
@@ -134,6 +209,10 @@ class SearchController extends StateNotifier<SearchState> {
     }
     final useSource = sourceId ?? state.sourceId;
     final generation = ++_searchGeneration;
+    // Смена чипа «Все» → «Soulseek» очищает изолированную секцию ниже —
+    // запоминаем её обложки, чтобы первый снимок нового поиска (сырой,
+    // без artworkUrl) не сбросил уже показанные картинки.
+    _rememberArtwork(state.allResults);
     // Изолированную секцию сбрасываем сразу: иначе под новой основной
     // выдачей висели бы Soulseek-треки прошлого запроса.
     state = state.copyWith(
@@ -176,10 +255,16 @@ class SearchController extends StateNotifier<SearchState> {
 
     if (source is ProgressiveSearchSource) {
       // Снимки показываются по мере прихода; по таймауту остаётся последний.
-      await _collect(source as ProgressiveSearchSource, query, timeout,
-          (snapshot) {
+      await _collect(source as ProgressiveSearchSource, query, timeout, (
+        snapshot,
+      ) {
         if (isStale()) return;
-        state = state.copyWith(results: snapshot, loading: false);
+        // Снимок Soulseek строится заново без artworkUrl — переносим
+        // уже найденные обложки, иначе они мигают и пропадают при скролле.
+        state = state.copyWith(
+          results: _withKnownArtwork(_applyMetadata(snapshot)),
+          loading: false,
+        );
         _enrichArtworksFromState(source, query, generation);
       });
       if (isStale()) return;
@@ -202,7 +287,10 @@ class SearchController extends StateNotifier<SearchState> {
       return;
     }
     if (isStale()) return;
-    state = state.copyWith(results: results, loading: false);
+    state = state.copyWith(
+      results: _withKnownArtwork(_applyMetadata(results)),
+      loading: false,
+    );
     // Передаём треки из state.results (а не сырые результаты), чтобы
     // при повторном поиске enrich видел уже известные artworkUrl и
     // пропускал треки с обложками, не гоняя лишние сетевые запросы.
@@ -231,10 +319,10 @@ class SearchController extends StateNotifier<SearchState> {
   /// [single] — источник выбран фильтром (см. [_singleSourceTimeout]).
   Duration _timeoutFor(TrackSource source, {bool single = false}) =>
       source is SoulseekSource
-          ? source.maxSearchDuration + _soulseekTimeoutMargin
-          : single
-              ? _singleSourceTimeout
-              : _sourceTimeout;
+      ? source.maxSearchDuration + _soulseekTimeoutMargin
+      : single
+      ? _singleSourceTimeout
+      : _sourceTimeout;
 
   /// Подписывается на потоковый [source] и отдаёт снимки в [onSnapshot].
   /// Завершается, когда поиск закончился, истёк [timeout] (последний снимок
@@ -259,11 +347,9 @@ class SearchController extends StateNotifier<SearchState> {
       sub.cancel();
       finish();
     };
-    sub = source.searchProgressive(query).listen(
-          onSnapshot,
-          onError: (Object _) {},
-          onDone: finish,
-        );
+    sub = source
+        .searchProgressive(query)
+        .listen(onSnapshot, onError: (Object _) {}, onDone: finish);
     timer = Timer(timeout, cancel);
     _activeCancels.add(cancel);
     return done.future;
@@ -348,20 +434,7 @@ class SearchController extends StateNotifier<SearchState> {
       // пропатчить список в state (например, обложки взялись из кэша
       // мгновенно при повторном поиске), нельзя терять эти обложки —
       // переносим уже известные artworkUrl в новый merged-список.
-      final current = isolated ? state.isolatedResults : state.results;
-      final knownArt = <String, String>{
-        for (final t in current)
-          if (t.artworkUrl != null && t.artworkUrl!.isNotEmpty)
-            t.globalId: t.artworkUrl!,
-      };
-      final mergedWithArt = [
-        for (final t in merged)
-          if ((t.artworkUrl == null || t.artworkUrl!.isEmpty) &&
-              knownArt.containsKey(t.globalId))
-            t.copyWith(artworkUrl: knownArt[t.globalId])
-          else
-            t,
-      ];
+      final mergedWithArt = _withKnownArtwork(_applyMetadata(merged));
 
       if (isolated) {
         // Секция держит плейсхолдер, пока не ответят все её источники.
@@ -380,8 +453,8 @@ class SearchController extends StateNotifier<SearchState> {
       }
 
       // Запускаем обогащение обложками ПОСЛЕ установки списка в state,
-      // чтобы enrich видел текущие artworkUrl (в т.ч. из кэша knownArt)
-      // и повторно не гонял сеть для треков с уже известными обложками.
+      // чтобы enrich видел текущие artworkUrl (в т.ч. восстановленные
+      // из [_artworkByGlobalId]) и не гонял сеть за уже найденным.
       _enrichArtworksFromState(sources[index], query, generation);
     }
 
@@ -389,8 +462,12 @@ class SearchController extends StateNotifier<SearchState> {
       final s = sources[index];
       final timeout = _timeoutFor(s);
       if (s is ProgressiveSearchSource) {
-        await _collect(s as ProgressiveSearchSource, query, timeout,
-            (snapshot) => apply(index, snapshot));
+        await _collect(
+          s as ProgressiveSearchSource,
+          query,
+          timeout,
+          (snapshot) => apply(index, snapshot),
+        );
         completed[index] = true;
         if (isolated && !isStale()) {
           state = state.copyWith(isolatedLoading: completed.contains(false));
@@ -449,11 +526,7 @@ class SearchController extends StateNotifier<SearchState> {
   /// запросы. Это же защищает от гонки, когда _searchAll перезаписывает
   /// state.results свежим merged-списком — обогащение применяется к
   /// актуальному состоянию UI.
-  void _enrichArtworksFromState(
-    dynamic source,
-    String query,
-    int generation,
-  ) {
+  void _enrichArtworksFromState(dynamic source, String query, int generation) {
     final sourceId = source.id;
     // Только треки, ещё не отправленные на обогащение в этом поиске
     // (см. [_artworkRequested]).
@@ -504,6 +577,9 @@ class SearchController extends StateNotifier<SearchState> {
     return (updated) {
       // Игнорируем колбэки от устаревшего поиска.
       if (_searchGeneration != generation || state.query != query) return;
+      // Фиксируем в карте до патча: следующий снимок Soulseek придёт без
+      // artworkUrl и должен будет восстановить обложки именно отсюда.
+      _rememberArtwork(updated);
       final art = <String, String>{
         for (final t in updated)
           if (t.artworkUrl != null && t.artworkUrl!.isNotEmpty)
@@ -519,8 +595,10 @@ class SearchController extends StateNotifier<SearchState> {
 
       // Оба списка (основной и изолированная секция), порядок сохраняется.
       state = state.copyWith(
-        results: [for (final t in state.results) patch(t)],
-        isolatedResults: [for (final t in state.isolatedResults) patch(t)],
+        results: _applyMetadata([for (final t in state.results) patch(t)]),
+        isolatedResults: _applyMetadata([
+          for (final t in state.isolatedResults) patch(t),
+        ]),
       );
     };
   }

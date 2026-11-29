@@ -49,6 +49,7 @@ Future<T?> showDesktopModalSheet<T>({
   bool isScrollControlled = true,
   bool useRootNavigator = true,
   bool showDragHandle = false,
+  bool enableDrag = true,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -56,6 +57,7 @@ Future<T?> showDesktopModalSheet<T>({
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
     showDragHandle: showDragHandle,
+    enableDrag: enableDrag,
     builder: (sheetCtx) {
       final sheet = builder(sheetCtx);
       if (!isDesktop) return sheet;

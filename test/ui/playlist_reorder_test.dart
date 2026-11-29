@@ -58,6 +58,13 @@ import '../setup/test_harness.dart';
 /// playerServiceProvider нужно подменить.
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -141,7 +148,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -374,8 +380,9 @@ void main() {
       expect(find.byKey(ValueKey('reorder_${one.id}')), findsOneWidget);
 
       // Тянем Three (index 0) на центр Two (index 1).
-      final target =
-          tester.getCenter(find.byKey(ValueKey('reorder_${two.id}')));
+      final target = tester.getCenter(
+        find.byKey(ValueKey('reorder_${two.id}')),
+      );
       await longPressDragTo(
         tester,
         fromKey: ValueKey('reorder_${three.id}'),
@@ -397,7 +404,9 @@ void main() {
     },
   );
 
-  testWidgets('plain tap does not start a drag and keeps order', (tester) async {
+  testWidgets('plain tap does not start a drag and keeps order', (
+    tester,
+  ) async {
     // Вариант-запас, явно разрешённый заданием: «Если PlaylistPage в тестовом
     // окружении падает из-за плеерных зависимостей — вместо этого проверь,
     // что после tap порядок не изменился и drag НЕ стартовал (нет feedback
@@ -469,7 +478,8 @@ void main() {
     expect(addNew, findsOneWidget);
 
     // Тянем Three (index 0) на центр кнопки добавления и отпускаем.
-    await longPressDragTo(tester,
+    await longPressDragTo(
+      tester,
       fromKey: ValueKey('reorder_${three.id}'),
       target: tester.getCenter(addNew),
     );
@@ -481,8 +491,9 @@ void main() {
     expect(repoOrder(), orderBefore);
   });
 
-  testWidgets('drag down to last position moves card to the end',
-      (tester) async {
+  testWidgets('drag down to last position moves card to the end', (
+    tester,
+  ) async {
     setupViewport(tester);
     late Playlist one, two, three;
     await tester.runAsync(() async {
@@ -563,10 +574,16 @@ void main() {
       // Preview «вперёд»: hover(2) != dragging(0) → Two и One сдвинуты
       // (получили ненулевую цель анимации). Не ждём окончания AnimatedSlide
       // (300мс-персист-ловушка) — достаточно, что цель ненулевая.
-      expect(slideOffsetOf(tester, twoKey), isNot(Offset.zero),
-          reason: 'drag вперёд: Two должен сдвинуться назад на ячейку 0');
-      expect(slideOffsetOf(tester, oneKey), isNot(Offset.zero),
-          reason: 'drag вперёд: One должен сдвинуться назад на ячейку 1');
+      expect(
+        slideOffsetOf(tester, twoKey),
+        isNot(Offset.zero),
+        reason: 'drag вперёд: Two должен сдвинуться назад на ячейку 0',
+      );
+      expect(
+        slideOffsetOf(tester, oneKey),
+        isNot(Offset.zero),
+        reason: 'drag вперёд: One должен сдвинуться назад на ячейку 1',
+      );
 
       // Возвращаем курсор НА ИСХОДНУЮ ячейку (над «дыркой» Three).
       // До фикса setHover игнорировал index == draggingIndex → hoverIndex
@@ -576,62 +593,74 @@ void main() {
 
       // После фикса hoverIndex = 0 == draggingIndex → все preview-смещения
       // откатываются в Offset.zero (нет наложения, состояние = «как было»).
-      expect(slideOffsetOf(tester, twoKey), Offset.zero,
-          reason: 'возврат на исходную ячейку: Two должен вернуться');
-      expect(slideOffsetOf(tester, oneKey), Offset.zero,
-          reason: 'возврат на исходную ячейку: One должен вернуться');
+      expect(
+        slideOffsetOf(tester, twoKey),
+        Offset.zero,
+        reason: 'возврат на исходную ячейку: Two должен вернуться',
+      );
+      expect(
+        slideOffsetOf(tester, oneKey),
+        Offset.zero,
+        reason: 'возврат на исходную ячейку: One должен вернуться',
+      );
 
       // Drop на собственную «дырку» — no-op (onReorder НЕ вызывается) и
       // состояние scope очищается.
       await gesture.up();
       await tester.pump(const Duration(milliseconds: 40));
       await tester.pump(const Duration(milliseconds: 40));
-      expect(repoOrder(), [three.id, two.id, one.id],
-          reason: 'drop на свою «дырку» не должен менять порядок');
+      expect(repoOrder(), [
+        three.id,
+        two.id,
+        one.id,
+      ], reason: 'drop на свою «дырку» не должен менять порядок');
     },
   );
 
-  testWidgets('scope setHover accepts hoverIndex == draggingIndex',
-      (tester) async {
-      // Изолированный тест контракта scope: hoverIndex может равняться
-      // draggingIndex (валидное состояние «вернуть как было»), а endDrag
-      // полностью очищает оба индекса. Именно этот фильтр
-      // (index == draggingIndex → return) был корнем бага.
-      final scopeKey = GlobalKey<PlaylistReorderScopeState>();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PlaylistReorderScope(
-            key: scopeKey,
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            child: const SizedBox.shrink(),
-          ),
+  testWidgets('scope setHover accepts hoverIndex == draggingIndex', (
+    tester,
+  ) async {
+    // Изолированный тест контракта scope: hoverIndex может равняться
+    // draggingIndex (валидное состояние «вернуть как было»), а endDrag
+    // полностью очищает оба индекса. Именно этот фильтр
+    // (index == draggingIndex → return) был корнем бага.
+    final scopeKey = GlobalKey<PlaylistReorderScopeState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlaylistReorderScope(
+          key: scopeKey,
+          crossAxisCount: 2,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
+          child: const SizedBox.shrink(),
         ),
-      );
+      ),
+    );
 
-      final scope = scopeKey.currentState!;
-      expect(scope.draggingIndex, isNull);
-      expect(scope.hoverIndex, isNull);
+    final scope = scopeKey.currentState!;
+    expect(scope.draggingIndex, isNull);
+    expect(scope.hoverIndex, isNull);
 
-      // Начинаем drag карточки 0, тянем над карточку 2, затем обратно над
-      // «дырку» 0: hoverIndex обязан стать 0 (== draggingIndex), не залипнуть.
-      scope.startDrag(0);
-      await tester.pump();
-      scope.setHover(2);
-      await tester.pump();
-      expect(scope.hoverIndex, 2);
-      scope.setHover(0);
-      await tester.pump();
-      expect(scope.draggingIndex, 0);
-      expect(scope.hoverIndex, 0,
-          reason: 'hoverIndex должен принимать значение draggingIndex');
+    // Начинаем drag карточки 0, тянем над карточку 2, затем обратно над
+    // «дырку» 0: hoverIndex обязан стать 0 (== draggingIndex), не залипнуть.
+    scope.startDrag(0);
+    await tester.pump();
+    scope.setHover(2);
+    await tester.pump();
+    expect(scope.hoverIndex, 2);
+    scope.setHover(0);
+    await tester.pump();
+    expect(scope.draggingIndex, 0);
+    expect(
+      scope.hoverIndex,
+      0,
+      reason: 'hoverIndex должен принимать значение draggingIndex',
+    );
 
-      // endDrag чистит состояние полностью.
-      scope.endDrag();
-      await tester.pump();
-      expect(scope.draggingIndex, isNull);
-      expect(scope.hoverIndex, isNull);
-    },
-  );
+    // endDrag чистит состояние полностью.
+    scope.endDrag();
+    await tester.pump();
+    expect(scope.draggingIndex, isNull);
+    expect(scope.hoverIndex, isNull);
+  });
 }

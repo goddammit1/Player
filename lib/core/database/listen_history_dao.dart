@@ -25,7 +25,8 @@ class ListenHistoryDao {
       return HistoryEntry(
         track: track,
         playedAt: DateTime.fromMillisecondsSinceEpoch(
-            (row['played_at_ms'] as num).toInt()),
+          (row['played_at_ms'] as num).toInt(),
+        ),
       );
     }).toList();
   }
@@ -36,8 +37,11 @@ class ListenHistoryDao {
   /// транзакции, чтобы битых промежуточных состояний не существовало и
   /// не тратились лишние отдельные коммиты (одна запись + trim — один
   /// commit вместо двух).
-  Future<void> addListenHistoryEntry(Database db, HistoryEntry entry,
-      {int limit = 0}) async {
+  Future<void> addListenHistoryEntry(
+    Database db,
+    HistoryEntry entry, {
+    int limit = 0,
+  }) async {
     await db.transaction((txn) async {
       await txn.delete(
         'listen_history',
@@ -52,7 +56,9 @@ class ListenHistoryDao {
         'artist': entry.track.artist,
         'duration_ms': entry.track.duration?.inMilliseconds,
         'artwork_url': entry.track.artworkUrl,
-        'extra_json': jsonEncode(TrackRowCodec.extraPrimitives(entry.track.extra)),
+        'extra_json': jsonEncode(
+          TrackRowCodec.extraPrimitives(entry.track.extra),
+        ),
         'quality_score': entry.track.qualityScore,
         'quality_label': entry.track.qualityLabel,
         'played_at_ms': entry.playedAt.millisecondsSinceEpoch,
@@ -67,7 +73,9 @@ class ListenHistoryDao {
   /// транзакции. Один SELECT самых свежих [limit] меток времени + один
   /// DELETE устаревших — без отдельного коммита.
   static Future<void> _trimInTransaction(
-      DatabaseExecutor txn, int limit) async {
+    DatabaseExecutor txn,
+    int limit,
+  ) async {
     final rows = await txn.query(
       'listen_history',
       columns: ['played_at_ms'],
@@ -89,10 +97,7 @@ class ListenHistoryDao {
     await db.delete(
       'listen_history',
       where: 'track_global_id = ? AND played_at_ms = ?',
-      whereArgs: [
-        entry.track.globalId,
-        entry.playedAt.millisecondsSinceEpoch,
-      ],
+      whereArgs: [entry.track.globalId, entry.playedAt.millisecondsSinceEpoch],
     );
   }
 
@@ -107,10 +112,29 @@ class ListenHistoryDao {
   /// [artworkUrl] может быть null — тогда URL обложки очищается (нужно при
   /// сбросе обложек в истории: `resetAllTrackArtworks`).
   Future<void> updateListenHistoryArtwork(
-      Database db, String globalId, String? artworkUrl) async {
+    Database db,
+    String globalId,
+    String? artworkUrl,
+  ) async {
     await db.update(
       'listen_history',
       {'artwork_url': artworkUrl},
+      where: 'track_global_id = ?',
+      whereArgs: [globalId],
+    );
+  }
+
+  /// Обновляет отображаемые `title`/`artist` во всех записях истории для
+  /// трека с [globalId]. Вызывается после ручного переименования трека.
+  Future<void> updateListenHistoryMetadata(
+    Database db,
+    String globalId,
+    String title,
+    String artist,
+  ) async {
+    await db.update(
+      'listen_history',
+      {'title': title, 'artist': artist},
       where: 'track_global_id = ?',
       whereArgs: [globalId],
     );

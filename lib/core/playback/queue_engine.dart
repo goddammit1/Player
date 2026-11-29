@@ -17,6 +17,7 @@ import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:rxdart/rxdart.dart';
 
 import '../../models/track.dart';
+import '../audio/loudness_envelope.dart';
 import '../player_conversions.dart';
 import '../player_service_interface.dart';
 import 'playback_backend.dart';
@@ -28,18 +29,20 @@ class QueueEngine implements PlayerServiceInterface {
     QueueEnvironment environment = const DefaultQueueEnvironment(),
     bool persistVolume = false,
     String logTag = 'Player',
-  })  : _backend = backend,
-        _env = environment,
-        _persistVolume = persistVolume,
-        _logTag = logTag {
+  }) : _backend = backend,
+       _env = environment,
+       _persistVolume = persistVolume,
+       _logTag = logTag {
     _subs.add(_backend.stateChanges.listen((_) => _emitPlaybackState()));
-    _subs.add(_backend.completed.listen((_) {
-      if (_isLoading) {
-        _log('completed ignored (already loading gen=$_loadGeneration)');
-        return;
-      }
-      _onTrackFinished();
-    }));
+    _subs.add(
+      _backend.completed.listen((_) {
+        if (_isLoading) {
+          _log('completed ignored (already loading gen=$_loadGeneration)');
+          return;
+        }
+        _onTrackFinished();
+      }),
+    );
     _subs.add(_backend.positionStream.listen(_onPosition));
     ready = _init();
   }
@@ -69,13 +72,15 @@ class QueueEngine implements PlayerServiceInterface {
   final _currentIndexSubject = BehaviorSubject<int>.seeded(-1);
   final _queueSubject = BehaviorSubject<List<Track>>.seeded(const []);
   final _mediaItemSubject = BehaviorSubject<MediaItem?>.seeded(null);
-  final _playbackStateSubject =
-      BehaviorSubject<PlaybackState>.seeded(PlaybackState());
+  final _playbackStateSubject = BehaviorSubject<PlaybackState>.seeded(
+    PlaybackState(),
+  );
   final _loopMode = BehaviorSubject<LoopMode>.seeded(LoopMode.off);
   final _boostDb = BehaviorSubject<double>.seeded(0.0);
   final _volume = BehaviorSubject<double>.seeded(1.0);
-  final _sleepTimerMode =
-      BehaviorSubject<SleepTimerMode>.seeded(SleepTimerMode.off);
+  final _sleepTimerMode = BehaviorSubject<SleepTimerMode>.seeded(
+    SleepTimerMode.off,
+  );
   final _sleepTimerEndTime = BehaviorSubject<DateTime?>.seeded(null);
 
   @override
@@ -152,26 +157,28 @@ class QueueEngine implements PlayerServiceInterface {
   void _emitPlaybackState() {
     if (_playbackStateSubject.isClosed) return;
     final playing = _backend.playing;
-    _playbackStateSubject.add(PlaybackState(
-      controls: [
-        MediaControl.skipToPrevious,
-        if (playing) MediaControl.pause else MediaControl.play,
-        MediaControl.stop,
-        MediaControl.skipToNext,
-      ],
-      systemActions: const {
-        MediaAction.seek,
-        MediaAction.seekForward,
-        MediaAction.seekBackward,
-      },
-      androidCompactActionIndices: const [0, 1, 3],
-      processingState: _backend.processingState,
-      playing: playing,
-      updatePosition: _backend.position,
-      bufferedPosition: _backend.bufferedPosition,
-      speed: _backend.speed,
-      queueIndex: _currentIndex >= 0 ? _currentIndex : null,
-    ));
+    _playbackStateSubject.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.stop,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [0, 1, 3],
+        processingState: _backend.processingState,
+        playing: playing,
+        updatePosition: _backend.position,
+        bufferedPosition: _backend.bufferedPosition,
+        speed: _backend.speed,
+        queueIndex: _currentIndex >= 0 ? _currentIndex : null,
+      ),
+    );
   }
 
   // ===== История прослушивания =====
@@ -193,9 +200,11 @@ class QueueEngine implements PlayerServiceInterface {
     final current = _currentIndex >= 0 && _currentIndex < _queue.length
         ? _queue[_currentIndex]
         : pending;
-    unawaited(_env.addToHistory(current).catchError((Object e) {
-      _log('history add failed: $e');
-    }));
+    unawaited(
+      _env.addToHistory(current).catchError((Object e) {
+        _log('history add failed: $e');
+      }),
+    );
   }
 
   // ===== Sleep timer =====
@@ -280,9 +289,11 @@ class QueueEngine implements PlayerServiceInterface {
     final clamped = db.clamp(0.0, kMaxBoostDb);
     _boostDb.add(clamped);
     unawaited(_applyBoost());
-    unawaited(_env
-        .setSetting(_boostDbKey, clamped.toString())
-        .catchError((Object _) {}));
+    unawaited(
+      _env
+          .setSetting(_boostDbKey, clamped.toString())
+          .catchError((Object _) {}),
+    );
   }
 
   Future<void> _applyBoost() async {
@@ -310,7 +321,8 @@ class QueueEngine implements PlayerServiceInterface {
     } catch (_) {}
     if (_persistVolume) {
       unawaited(
-          _env.setSetting(_volumeKey, c.toString()).catchError((Object _) {}));
+        _env.setSetting(_volumeKey, c.toString()).catchError((Object _) {}),
+      );
     }
   }
 
@@ -320,7 +332,7 @@ class QueueEngine implements PlayerServiceInterface {
   Future<void> setQueue(List<Track> tracks, {int startIndex = 0}) async {
     _queue
       ..clear()
-      ..addAll(tracks);
+      ..addAll(tracks.map(_env.applyMetadata));
     _notifyQueue();
     if (_queue.isEmpty) {
       _loadGeneration++;
@@ -345,7 +357,7 @@ class QueueEngine implements PlayerServiceInterface {
 
   @override
   Future<void> addToQueue(Track track) async {
-    _queue.add(track);
+    _queue.add(_env.applyMetadata(track));
     _notifyQueue();
     _scheduleSessionSave();
   }
@@ -353,7 +365,7 @@ class QueueEngine implements PlayerServiceInterface {
   @override
   Future<void> insertToQueue(Track track) async {
     final insertIndex = _currentIndex >= 0 ? _currentIndex + 1 : 0;
-    _queue.insert(min(insertIndex, _queue.length), track);
+    _queue.insert(min(insertIndex, _queue.length), _env.applyMetadata(track));
     _notifyQueue();
     _scheduleSessionSave();
   }
@@ -450,10 +462,10 @@ class QueueEngine implements PlayerServiceInterface {
 
   @override
   Future<void> cycleLoopMode() => setLoopMode(switch (_loopMode.value) {
-        LoopMode.off => LoopMode.all,
-        LoopMode.all => LoopMode.one,
-        LoopMode.one => LoopMode.off,
-      });
+    LoopMode.off => LoopMode.all,
+    LoopMode.all => LoopMode.one,
+    LoopMode.one => LoopMode.off,
+  });
 
   // ===== Загрузка трека =====
 
@@ -471,8 +483,10 @@ class QueueEngine implements PlayerServiceInterface {
     _pendingHistoryTrack = null;
     _setCurrentIndex(index);
     final track = _queue[index];
-    _log('[$myGen] Playing index=$index "${track.title}" '
-        'id=${track.id} src=${track.sourceId}${isRetry ? ' (RETRY)' : ''}');
+    _log(
+      '[$myGen] Playing index=$index "${track.title}" '
+      'id=${track.id} src=${track.sourceId}${isRetry ? ' (RETRY)' : ''}',
+    );
 
     _emitMediaItem(PlayerConversions.toMediaItem(track));
     _env.protectCache(track);
@@ -489,6 +503,13 @@ class QueueEngine implements PlayerServiceInterface {
         return;
       }
       _log('[$myGen] $source ready in ${sw.elapsedMilliseconds} ms');
+
+      // Ambient-шар: огибающая громкости по реальному файлу, который играет
+      // плеер. На неподдерживаемых платформах (десктоп) это no-op.
+      LoudnessEnvelopeService.instance.observeTrack(
+        track: track,
+        source: source,
+      );
 
       await _backend.load(source, tag: track.globalId);
       if (myGen != _loadGeneration) {
@@ -651,25 +672,28 @@ class QueueEngine implements PlayerServiceInterface {
 
   void _fetchAndApplyArtwork(Track track, int queueIndex) {
     if (!_env.needsArtworkRefresh(track)) return;
-    _env.fetchArtworkUrl(track).then((url) {
-      if (url == null || url.isEmpty) return;
-      if (queueIndex < 0 || queueIndex >= _queue.length) return;
-      // Сверяемся с актуальной записью очереди: пока URL летел из сети,
-      // очередь могла измениться или обложка — обновиться другим вызовом.
-      final current = _queue[queueIndex];
-      if (current.globalId != track.globalId) return;
-      if (current.artworkUrl == url) return;
+    _env
+        .fetchArtworkUrl(track)
+        .then((url) {
+          if (url == null || url.isEmpty) return;
+          if (queueIndex < 0 || queueIndex >= _queue.length) return;
+          // Сверяемся с актуальной записью очереди: пока URL летел из сети,
+          // очередь могла измениться или обложка — обновиться другим вызовом.
+          final current = _queue[queueIndex];
+          if (current.globalId != track.globalId) return;
+          if (current.artworkUrl == url) return;
 
-      final updated = current.copyWith(artworkUrl: url);
-      _queue[queueIndex] = updated;
-      // mediaItem — только для активного трека, иначе шторка уведомлений
-      // может на секунду показать обложку следующего.
-      if (queueIndex == _currentIndex) {
-        _emitMediaItem(PlayerConversions.toMediaItem(updated));
-      }
-      _notifyQueue();
-      _env.persistArtwork(current.globalId, url);
-    }).catchError((Object _) {});
+          final updated = current.copyWith(artworkUrl: url);
+          _queue[queueIndex] = updated;
+          // mediaItem — только для активного трека, иначе шторка уведомлений
+          // может на секунду показать обложку следующего.
+          if (queueIndex == _currentIndex) {
+            _emitMediaItem(PlayerConversions.toMediaItem(updated));
+          }
+          _notifyQueue();
+          _env.persistArtwork(current.globalId, url);
+        })
+        .catchError((Object _) {});
   }
 
   @override
@@ -693,7 +717,9 @@ class QueueEngine implements PlayerServiceInterface {
     }
     final globalId = _replaceQueueArtwork(trackId, original);
     _replaceCurrentArtUri(
-        trackId, original != null ? Uri.tryParse(original) : null);
+      trackId,
+      original != null ? Uri.tryParse(original) : null,
+    );
     if (globalId != null && globalId.isNotEmpty && original != null) {
       _env.persistArtwork(globalId, original);
     }
@@ -713,19 +739,57 @@ class QueueEngine implements PlayerServiceInterface {
     return globalId;
   }
 
+  /// Обновляет все вхождения переименованного трека в очереди и заново
+  /// публикует MediaItem, если это текущий трек (шторка/lock screen/десктоп).
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {
+    var changed = false;
+    for (var i = 0; i < _queue.length; i++) {
+      final t = _queue[i];
+      if (t.globalId != globalId) continue;
+      if (t.title == title &&
+          t.artist == artist &&
+          (artworkUrl == null || t.artworkUrl == artworkUrl)) {
+        continue;
+      }
+      _queue[i] = t.copyWith(
+        title: title,
+        artist: artist,
+        artworkUrl: artworkUrl,
+      );
+      changed = true;
+    }
+    if (!changed) return;
+
+    if (_currentIndex >= 0 &&
+        _currentIndex < _queue.length &&
+        _queue[_currentIndex].globalId == globalId) {
+      _emitMediaItem(PlayerConversions.toMediaItem(_queue[_currentIndex]));
+    }
+    _notifyQueue();
+    _scheduleSessionSave();
+  }
+
   String _trackIdOf(MediaItem m) => m.extras?['trackId'] as String? ?? m.id;
 
   void _replaceCurrentArtUri(String trackId, Uri? artUri) {
     final current = _mediaItemSubject.value;
     if (current == null || _trackIdOf(current) != trackId) return;
-    _emitMediaItem(MediaItem(
-      id: current.id,
-      title: current.title,
-      artist: current.artist,
-      duration: current.duration,
-      artUri: artUri,
-      extras: Map<String, dynamic>.from(current.extras ?? const {}),
-    ));
+    _emitMediaItem(
+      MediaItem(
+        id: current.id,
+        title: current.title,
+        artist: current.artist,
+        duration: current.duration,
+        artUri: artUri,
+        extras: Map<String, dynamic>.from(current.extras ?? const {}),
+      ),
+    );
   }
 
   // ===== Сессия =====
@@ -790,12 +854,14 @@ class QueueEngine implements PlayerServiceInterface {
       if (session == null) return;
       // Пользователь успел собрать новую очередь до конца восстановления.
       if (_queue.isNotEmpty || _loadGeneration > 0) return;
-      _log('Restoring session: ${session.queue.length} tracks, '
-          'index=${session.currentIndex}');
+      _log(
+        'Restoring session: ${session.queue.length} tracks, '
+        'index=${session.currentIndex}',
+      );
 
       _queue
         ..clear()
-        ..addAll(session.queue);
+        ..addAll(session.queue.map(_env.applyMetadata));
       _setCurrentIndex(session.currentIndex.clamp(-1, _queue.length - 1));
       _notifyQueue();
 
@@ -804,12 +870,14 @@ class QueueEngine implements PlayerServiceInterface {
         // источник загрузится при нажатии Play (см. [play]).
         _emitMediaItem(PlayerConversions.toMediaItem(_queue[_currentIndex]));
         if (!_playbackStateSubject.isClosed) {
-          _playbackStateSubject.add(PlaybackState(
-            controls: [MediaControl.play],
-            processingState: AudioProcessingState.ready,
-            playing: false,
-            queueIndex: _currentIndex,
-          ));
+          _playbackStateSubject.add(
+            PlaybackState(
+              controls: [MediaControl.play],
+              processingState: AudioProcessingState.ready,
+              playing: false,
+              queueIndex: _currentIndex,
+            ),
+          );
         }
       }
     } catch (e, st) {

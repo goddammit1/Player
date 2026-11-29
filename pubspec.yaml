@@ -27,6 +27,9 @@ dependencies:
   # Мобильный движок (Android: ExoPlayer). На десктопе AudioPlayer не
   # создаётся — там media_kit.
   just_audio: ^0.9.40
+  # Извлечение огибающей громкости из аудиофайла (мобильно-only, Android/iOS):
+  # амплитудная кривая для Ambient-шара на странице плеера. Десктопу не нужен.
+  audio_waveforms: ^2.0.2
   # Десктопный движок (Windows): libmpv (video-сборка media_kit; ffmpeg в
   # ней урезан — аудиофильтров для лимитера нет, см. media_kit_backend.dart).
   media_kit: ^1.2.6
@@ -83,6 +86,15 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   http_mock_adapter: ^0.6.1
+
+# Вендоренная копия audio_waveforms 2.0.2 с исправлением нативного вылета:
+# MediaCodec.stop() из колбэка EOF бросал IllegalStateException на кодеке
+# в ошибочном состоянии («buffer is inaccessible») и убивал процесс
+# (FATAL EXCEPTION: main). Локальный stop() теперь идемпотентный и
+# защищённый, см. third_party/audio_waveforms/.../WaveformExtractor.kt.
+dependency_overrides:
+  audio_waveforms:
+    path: third_party/audio_waveforms
 
 flutter:
   uses-material-design: true

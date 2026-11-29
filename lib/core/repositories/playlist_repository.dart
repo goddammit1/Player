@@ -9,6 +9,7 @@ import '../artwork_helper.dart';
 import '../database/app_database.dart';
 import '../playlist_artwork_enricher.dart';
 import '../backup/playlist_backup.dart';
+import 'track_metadata_repository.dart';
 
 /// Persistence + state-store для пользовательских плейлистов.
 ///
@@ -59,7 +60,13 @@ class PlaylistRepository {
 
   Future<void> _load() async {
     try {
-      _list = await AppDatabase.instance.loadPlaylists();
+      final loaded = await AppDatabase.instance.loadPlaylists();
+      // Переименования живут в settings и применяются при MATERIALIZATION:
+      // в БД плейлистов остаются исходные имена.
+      final apply = TrackMetadataRepository.instance.apply;
+      _list = loaded
+          .map((p) => p.copyWith(tracks: p.tracks.map(apply).toList()))
+          .toList();
     } catch (e, st) {
       // Логируем ошибку, но не сбрасываем текущий список на пустой —
       // иначе при любой ошибке БД все данные теряются необратимо.
@@ -169,11 +176,12 @@ class PlaylistRepository {
   /// добавления — это сохраняет эквивалентность Manual ↔ «По дате» до
   /// первого осознанного drag&drop.
   void addTrack(String id, Track track) {
+    final t = TrackMetadataRepository.instance.apply(track);
     var changed = false;
     _list = _list.map((p) {
       if (p.id != id) return p;
       changed = true;
-      return p.copyWith(tracks: [...p.tracks, track]);
+      return p.copyWith(tracks: [...p.tracks, t]);
     }).toList();
     if (changed) _notifyAndSchedulePersist();
   }
@@ -183,12 +191,13 @@ class PlaylistRepository {
   void addTrackToMany(Iterable<String> ids, Track track) {
     final idSet = ids.toSet();
     if (idSet.isEmpty) return;
+    final t = TrackMetadataRepository.instance.apply(track);
 
     var changed = false;
     _list = _list.map((p) {
       if (!idSet.contains(p.id)) return p;
       changed = true;
-      return p.copyWith(tracks: [...p.tracks, track]);
+      return p.copyWith(tracks: [...p.tracks, t]);
     }).toList();
     if (changed) _notifyAndSchedulePersist();
   }
@@ -349,9 +358,7 @@ class PlaylistRepository {
       // Фиксируем ПОЛНЫЙ порядок (включая «хвост» вне прежнего manualOrder):
       // иначе новые треки, дописываемые в конец по умолчанию, при
       // перестановке соседей визуально «перескакивали» бы через головы.
-      return p.copyWith(
-        manualOrder: reordered.map((t) => t.globalId).toList(),
-      );
+      return p.copyWith(manualOrder: reordered.map((t) => t.globalId).toList());
     }).toList();
     if (changed) _notifyAndSchedulePersist();
   }
@@ -385,11 +392,12 @@ class PlaylistRepository {
 
     var working = List<Playlist>.of(_list);
 
+    final apply = TrackMetadataRepository.instance.apply;
     for (final src in incoming) {
       final clone = Playlist(
         id: _uuid.v4(),
         name: src.name,
-        tracks: src.tracks,
+        tracks: src.tracks.map(apply).toList(),
         coverCustomUrl: src.coverCustomUrl,
         // Ручной порядок переносим из бэкапа — иначе импортированный
         // плейлист терял бы расставленные вручную треки.
@@ -418,6 +426,36 @@ class PlaylistRepository {
   Future<void> reload() async {
     _initFuture = null;
     await _load();
+  }
+
+  /// Обновляет `title`/`artist` у всех вхождений трека [globalId].
+  /// [manualOrder] не трогается: он хранит globalId, а не имена.
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+  }) async {
+    var changed = false;
+    final next = <Playlist>[];
+    for (final p in _list) {
+      var changedHere = false;
+      final tracks = <Track>[];
+      for (final t in p.tracks) {
+        if (t.globalId == globalId &&
+            (t.title != title || t.artist != artist)) {
+          tracks.add(t.copyWith(title: title, artist: artist));
+          changedHere = true;
+        } else {
+          tracks.add(t);
+        }
+      }
+      next.add(changedHere ? p.copyWith(tracks: tracks) : p);
+      changed = changed || changedHere;
+    }
+    if (changed) {
+      _list = next;
+      _notifyAndSchedulePersist();
+    }
   }
 
   // ===== Фоновое обогащение обложек (делегируется [PlaylistArtworkEnricher]) =====

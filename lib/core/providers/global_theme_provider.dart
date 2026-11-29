@@ -21,31 +21,71 @@ final _mediaItemProvider = StreamProvider<MediaItem?>((ref) {
 
 // ── Palette from artwork URL ───────────────────────────────────────────────
 
-/// Ключ палитры: обложка и алгоритм, которым из неё извлекаются цвета.
-typedef _PaletteKey = (String url, PaletteAlgorithm algorithm);
+/// Ключ палитры: обложка, алгоритм, которым из неё извлекаются цвета,
+/// и интенсивность цвета (ползунок «Color intensity» в настройках).
+typedef _PaletteKey = (String url, PaletteAlgorithm algorithm, double intensity);
 
 final _appColorsForUrlProvider =
     FutureProvider.autoDispose.family<AppColors, _PaletteKey>((ref, key) async {
-  final (url, algorithm) = key;
+  final (url, algorithm, intensity) = key;
   try {
     final imageProvider = artworkImageProvider(url);
     if (imageProvider == null) return AppColors.fixed;
 
     switch (algorithm) {
       case PaletteAlgorithm.classic:
-        return await _classicColors(imageProvider);
+        return await _classicColors(imageProvider, intensity);
       case PaletteAlgorithm.perceptual:
         final palette = await perceptualPaletteFromImage(imageProvider);
-        return palette == null
-            ? AppColors.fixed
-            : AppColors.fromPerceptualPalette(palette);
+        if (palette == null) return AppColors.fixed;
+        // Classic-экстрактор учитывает intensity на уровне ролей, а
+        // перцептивную палитру приглушаем здесь — по той же шкале.
+        return _mutedColors(
+            AppColors.fromPerceptualPalette(palette), intensity);
     }
   } catch (e) {
     return AppColors.fixed;
   }
 });
 
-Future<AppColors> _classicColors(ImageProvider imageProvider) async {
+/// Приглушает насыщенность динамической палитры ползунком «Color intensity»
+/// [intensity]: 1.0 — без изменений, 0.0 — почти монохром с лёгким оттенком
+/// обложки. Минимальная доля 0.20 — как в `_roleSatFactor` экстрактора
+/// Classic, чтобы обе темы на нулевой интенсивности выглядели одинаково
+/// сдержанно. Оттенок (hue) сохраняется.
+AppColors _mutedColors(AppColors colors, double intensity) {
+  final factor = 0.20 + 0.80 * intensity.clamp(0.0, 1.0);
+  Color mute(Color c) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withSaturation((hsl.saturation * factor).clamp(0.0, 1.0))
+        .toColor();
+  }
+
+  if (factor >= 1.0) return colors;
+  return AppColors._(
+    background: mute(colors.background),
+    elevated: mute(colors.elevated),
+    elevatedVariant: mute(colors.elevatedVariant),
+    elevatedHi: mute(colors.elevatedHi),
+    elevatedProgressBar: mute(colors.elevatedProgressBar),
+    outline: mute(colors.outline),
+    textPrimary: mute(colors.textPrimary),
+    textSecondary: mute(colors.textSecondary),
+    textTertiary: mute(colors.textTertiary),
+    accent: mute(colors.accent),
+    gradientTop: mute(colors.gradientTop),
+    gradientBottom: mute(colors.gradientBottom),
+    meshColors:
+        List.unmodifiable([for (final c in colors.meshColors) mute(c)]),
+    isDynamic: colors.isDynamic,
+  );
+}
+
+Future<AppColors> _classicColors(
+  ImageProvider imageProvider,
+  double intensity,
+) async {
   final palette = await PaletteGenerator.fromImageProvider(
     imageProvider,
     size: const Size(200, 200),
@@ -53,7 +93,8 @@ Future<AppColors> _classicColors(ImageProvider imageProvider) async {
     timeout: const Duration(seconds: 5),
   );
 
-  final dynamicPalette = PaletteExtractor().fromPalette(palette);
+  final dynamicPalette =
+      PaletteExtractor(intensity: intensity).fromPalette(palette);
   if (dynamicPalette == null) return AppColors.fixed;
   return AppColors.fromDynamicPalette(dynamicPalette);
 }
@@ -69,6 +110,8 @@ class CurrentPaletteNotifier extends StateNotifier<AppColors> {
   CurrentPaletteNotifier(this._ref) : super(AppColors.fixed) {
     _ref.listen(appThemeModeProvider, (_, _) => _recompute());
     _ref.listen(_mediaItemProvider, (_, _) => _recompute());
+    // Ползунок интенсивности цвета меняет ключ палитры → пересчёт.
+    _ref.listen(colorIntensityProvider, (_, _) => _recompute());
     _recompute();
   }
 
@@ -81,12 +124,14 @@ class CurrentPaletteNotifier extends StateNotifier<AppColors> {
 
   void _recompute() {
     final algorithm = _ref.read(appThemeModeProvider).paletteAlgorithm;
+    final intensity = _ref.read(colorIntensityProvider);
     // Fixed-тема не зависит от плеера: медиа-поток читаем только для тем
     // из обложки (в виджет-тестах плеер не переопределён, и чтение бросает).
     final url = algorithm == null
         ? ''
         : (_ref.read(_mediaItemProvider).value?.artUri?.toString() ?? '');
-    final key = (algorithm == null || url.isEmpty) ? null : (url, algorithm);
+    final key =
+        (algorithm == null || url.isEmpty) ? null : (url, algorithm, intensity);
 
     if (key == _activeKey) return;
     _activeKey = key;
@@ -194,23 +239,23 @@ class AppColors {
   });
 
   static const fixed = AppColors._(
-    background: Color(0xFF000000),
-    elevated: Color(0xFF161618),
-    elevatedVariant: Color(0xFF212124),
-    elevatedHi: Color(0xFF747474),
-    elevatedProgressBar: Color(0x66747474),
-    outline: Color(0xFF2F2F2F),
+    background: Color(0xFF1B1E23),
+    elevated: Color(0xFF383C42),
+    elevatedVariant: Color(0xFF40444B),
+    elevatedHi: Color(0xFF898D94),
+    elevatedProgressBar: Color(0x66898D94),
+    outline: Color(0xFF4A4E55),
     textPrimary: Color(0xFFF9F8F8),
     textSecondary: Color(0xB3F9F8F8),
     textTertiary: Color(0x80F9F8F8),
-    accent: Color(0xFF747474),
-    gradientTop: Color(0xFF000000),
-    gradientBottom: Color(0xFF000000),
+    accent: Color(0xFF898D94),
+    gradientTop: Color(0xFF32353A),
+    gradientBottom: Color(0xFF0A0D0F),
     meshColors: [
-      Color(0xFF000000),
-      Color(0xFF161618),
-      Color(0xFF747474),
-      Color(0xFF000000),
+      Color(0xFF32353A),
+      Color(0xFF383C42),
+      Color(0xFF898D94),
+      Color(0xFF0A0D0F),
     ],
     isDynamic: false,
   );

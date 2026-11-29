@@ -12,6 +12,7 @@ import '../../core/player_service_interface.dart';
 import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
+import '../../models/track.dart';
 
 
 String _formatDuration(Duration? d) {
@@ -137,9 +138,11 @@ class QueueSheet extends ConsumerWidget {
         final t = controller.value;
         final isClosed = t <= 0.001;
 
+        // Fade содержимого: быстрый и только в самом конце сворачивания
+        // (последние ~12% пути), поэтому почти не заметен.
         final contentOpacity = isClosed
             ? 0.0
-            : (t / (QueueSheetController.partPosition / 2)).clamp(0.0, 1.0);
+            : (t / 0.12).clamp(0.0, 1.0);
 
         final scrimOpacity = (t / QueueSheetController.partPosition * 0.5)
             .clamp(0.0, 0.5);
@@ -405,10 +408,11 @@ class _Header extends StatelessWidget {
 
         const SizedBox(height: 8),
 
-        StreamBuilder<int>(
-          stream: player.currentIndexStream,
+        StreamBuilder<List<Track>>(
+          stream: player.trackQueueStream,
+          initialData: player.trackQueue,
           builder: (context, snap) {
-            final count = player.trackQueue.length;
+            final count = snap.data?.length ?? 0;
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
               child: Row(
@@ -527,14 +531,14 @@ class _RepeatButton extends StatelessWidget {
                     mode == LoopMode.one
                         ? Icons.repeat_one_rounded
                         : Icons.repeat_rounded,
-                    color: isActive ? colors.textPrimary : colors.textPrimary,
+                    color: colors.textPrimary,
                     size: 24,
                   ),
                   const SizedBox(width: 12),
                   Text(
                     'Repeat',
                     style: TextStyle(
-                      color: isActive ? colors.textPrimary : colors.textPrimary,
+                      color: colors.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -576,6 +580,7 @@ class _QueueList extends StatefulWidget {
 class _QueueListState extends State<_QueueList> {
   final ScrollController _scrollController = ScrollController();
   int _lastCurrentIndex = -1;
+  bool _wasClosed = true;
 
   @override
   void dispose() {
@@ -604,17 +609,45 @@ class _QueueListState extends State<_QueueList> {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, child) {
-        if (widget.controller.isClosed) {
+        final closed = widget.controller.isClosed;
+        if (closed) {
           _lastCurrentIndex = -1;
+        } else if (_wasClosed) {
+          // Шторка только что открылась: текущий трек мог не смениться, и
+          // StreamBuilder ниже (закэшированный child) не перестроится —
+          // прокручиваем явно.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _scrollToIndex(
+              widget.player.currentIndex,
+              widget.player.trackQueue.length,
+            );
+          });
         }
+        _wasClosed = closed;
         return child!;
       },
-      child: StreamBuilder<int>(
-        stream: widget.player.currentIndexStream,
-        initialData: widget.player.currentIndex,
-        builder: (context, iSnap) {
+      child: StreamBuilder<List<Track>>(
+        // Очередь — из trackQueueStream: мутации (удаление, перестановка)
+        // не всегда меняют индекс, и список иначе не перестраивался бы.
+        stream: widget.player.trackQueueStream,
+        initialData: widget.player.trackQueue,
+        builder: (context, qSnap) {
+          final tracks = qSnap.data ?? const <Track>[];
+          return StreamBuilder<int>(
+          stream: widget.player.currentIndexStream,
+          initialData: widget.player.currentIndex,
+          builder: (context, iSnap) {
           final current = iSnap.data ?? -1;
-          final tracks = widget.player.trackQueue;
+          // Ключ строки: id трека + номер его повтора в очереди. Позиция
+          // в ключ не входит — иначе при перестановке у всех сдвинутых
+          // строк менялся бы ключ и Flutter пересоздавал бы их.
+          final seen = <String, int>{};
+          final keys = <String>[];
+          for (final t in tracks) {
+            final n = seen.update(t.globalId, (v) => v + 1, ifAbsent: () => 0);
+            keys.add('${t.globalId}#$n');
+          }
           final all = tracks.map((t) {
             final art = ArtworkHelper.resolveEffectiveArtwork(
               fallbackUrl: t.artworkUrl,
@@ -668,7 +701,7 @@ class _QueueListState extends State<_QueueList> {
 
               if (isCurrent) {
                 return _QueueTile(
-                  key: ValueKey('${m.id}_$index'),
+                  key: ValueKey(keys[index]),
                   index: index,
                   media: m,
                   isHighlighted: true,
@@ -680,7 +713,7 @@ class _QueueListState extends State<_QueueList> {
 
               return _DismissibleQueueTile(
                 enabled: widget.vibrationEnabled,
-                key: ValueKey('${m.id}_$index'),
+                key: ValueKey(keys[index]),
                 index: index,
                 media: m,
                 isHighlighted: false,
@@ -689,6 +722,8 @@ class _QueueListState extends State<_QueueList> {
                 colors: widget.colors,
               );
             },
+          );
+          },
           );
         },
       ),
@@ -868,12 +903,6 @@ class _DismissibleQueueTile extends ConsumerStatefulWidget {
 class _DismissibleQueueTileState extends ConsumerState<_DismissibleQueueTile> {
   bool _hasVibrated = false;
 
-  @override
-  void dispose() {
-    _hasVibrated = false;
-    super.dispose();
-  }
-
   void _onUpdate(DismissUpdateDetails details) {
     const threshold = 0.35;
 
@@ -915,7 +944,6 @@ class _DismissibleQueueTileState extends ConsumerState<_DismissibleQueueTile> {
         widget.onDismissed();
       },
       child: _QueueTile(
-        key: widget.key,
         index: widget.index,
         media: widget.media,
         isHighlighted: widget.isHighlighted,

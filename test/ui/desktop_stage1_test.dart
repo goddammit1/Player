@@ -38,10 +38,17 @@ const _t3 = Track(id: 'q3', sourceId: 'fake_a', title: 'Third', artist: 'A3');
 /// Фейк-плеер с живыми потоками очереди / индекса / MediaItem и журналом
 /// вызовов мутаций.
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   _FakePlayer({List<Track> queue = const [], int current = -1, MediaItem? item})
-      : _queue = [...queue],
-        _index = BehaviorSubject.seeded(current),
-        _item = BehaviorSubject.seeded(item) {
+    : _queue = [...queue],
+      _index = BehaviorSubject.seeded(current),
+      _item = BehaviorSubject.seeded(item) {
     _queueSubject = BehaviorSubject.seeded(List.unmodifiable(_queue));
   }
 
@@ -251,8 +258,7 @@ void main() {
       expect(n.state.tab, DesktopSideTab.queue);
     });
 
-    test('narrow window: overlay is closed by default and opens on demand',
-        () {
+    test('narrow window: overlay is closed by default and opens on demand', () {
       final n = DesktopSidePanelNotifier();
       expect(n.state.visibleAt(800), isFalse);
 
@@ -268,18 +274,19 @@ void main() {
 
   group('QueuePanel', () {
     Widget wrap(_FakePlayer player) => ProviderScope(
-          overrides: [playerServiceProvider.overrideWithValue(player)],
-          child: const MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: SizedBox(width: 360, height: 700, child: QueuePanel()),
-              ),
-            ),
+      overrides: [playerServiceProvider.overrideWithValue(player)],
+      child: const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(width: 360, height: 700, child: QueuePanel()),
           ),
-        );
+        ),
+      ),
+    );
 
-    testWidgets('hover × removes a queued track; current track has no ×',
-        (tester) async {
+    testWidgets('hover × removes a queued track; current track has no ×', (
+      tester,
+    ) async {
       desktopView(tester);
       final player = _FakePlayer(queue: [_t1, _t2, _t3], current: 0);
       await tester.pumpWidget(wrap(player));
@@ -299,8 +306,9 @@ void main() {
       expect(find.text('2 tracks'), findsOneWidget);
     });
 
-    testWidgets('Clear asks for confirmation and clears the queue',
-        (tester) async {
+    testWidgets('Clear asks for confirmation and clears the queue', (
+      tester,
+    ) async {
       desktopView(tester);
       final player = _FakePlayer(queue: [_t1, _t2], current: 0);
       await tester.pumpWidget(wrap(player));
@@ -343,8 +351,9 @@ void main() {
       expect(player.trackQueue.map((t) => t.id), ['q1', 'q3', 'q2']);
     });
 
-    testWidgets('right-click on a queued track offers Play now / Remove',
-        (tester) async {
+    testWidgets('right-click on a queued track offers Play now / Remove', (
+      tester,
+    ) async {
       desktopView(tester);
       final player = _FakePlayer(queue: [_t1, _t2, _t3], current: 0);
       await tester.pumpWidget(wrap(player));
@@ -361,8 +370,9 @@ void main() {
       expect(player.calls, ['remove:2']);
     });
 
-    testWidgets('Track tab shows the current track and a hover cover action',
-        (tester) async {
+    testWidgets('Track tab shows the current track and a hover cover action', (
+      tester,
+    ) async {
       desktopView(tester);
       final player = _FakePlayer(
         queue: [_t1],
@@ -386,21 +396,24 @@ void main() {
       expect(find.text('Add to playlist'), findsOneWidget);
       expect(find.text('Details'), findsOneWidget);
 
-
       final cover = find.byKey(const Key('now_playing_change_cover'));
       expect(
-        tester.widget<AnimatedOpacity>(
-          find.ancestor(of: cover, matching: find.byType(AnimatedOpacity)),
-        ).opacity,
+        tester
+            .widget<AnimatedOpacity>(
+              find.ancestor(of: cover, matching: find.byType(AnimatedOpacity)),
+            )
+            .opacity,
         0.0,
       );
       await _hover(tester, find.text('Now Playing Title'));
       await _hover(tester, cover);
       await tester.pump(const Duration(milliseconds: 200));
       expect(
-        tester.widget<AnimatedOpacity>(
-          find.ancestor(of: cover, matching: find.byType(AnimatedOpacity)),
-        ).opacity,
+        tester
+            .widget<AnimatedOpacity>(
+              find.ancestor(of: cover, matching: find.byType(AnimatedOpacity)),
+            )
+            .opacity,
         1.0,
       );
 
@@ -414,8 +427,10 @@ void main() {
         of: boost,
         matching: find.byType(GestureDetector),
       );
-      await tester.tapAt(tester.getCenter(paint.first) +
-          Offset(tester.getSize(paint.first).width / 2 - 1, 0));
+      await tester.tapAt(
+        tester.getCenter(paint.first) +
+            Offset(tester.getSize(paint.first).width / 2 - 1, 0),
+      );
       await tester.pump();
       expect(player.calls, contains('boost:12'));
       expect(tester.takeException(), isNull);
@@ -475,13 +490,11 @@ void main() {
 
   group('DesktopTopBar search history', () {
     Widget wrap(ProviderContainer container) => UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(
-              body: Column(children: [DesktopTopBar(), Spacer()]),
-            ),
-          ),
-        );
+      container: container,
+      child: const MaterialApp(
+        home: Scaffold(body: Column(children: [DesktopTopBar(), Spacer()])),
+      ),
+    );
 
     ProviderContainer makeContainer(List<String> history) {
       final c = ProviderContainer(
@@ -518,8 +531,9 @@ void main() {
       expect(container.read(searchHistoryProvider), ['queen', 'beatles']);
     });
 
-    testWidgets('× removes a query, Clear all empties history, Esc closes',
-        (tester) async {
+    testWidgets('× removes a query, Clear all empties history, Esc closes', (
+      tester,
+    ) async {
       desktopView(tester);
       final container = makeContainer(['beatles', 'queen', 'abba']);
       await tester.pumpWidget(wrap(container));
@@ -553,8 +567,9 @@ void main() {
   });
 
   group('Track context menu', () {
-    testWidgets('right-click on a search result: Play next queues the track',
-        (tester) async {
+    testWidgets('right-click on a search result: Play next queues the track', (
+      tester,
+    ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       desktopView(tester);
       final player = _FakePlayer();
@@ -579,7 +594,10 @@ void main() {
 
       await _openMenu(tester, find.text('Second'));
       expect(find.byKey(const Key('track_menu_play_next')), findsOneWidget);
-      expect(find.byKey(const Key('track_menu_add_to_playlist')), findsOneWidget);
+      expect(
+        find.byKey(const Key('track_menu_add_to_playlist')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('track_menu_details')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('track_menu_play_next')));

@@ -45,6 +45,13 @@ import '../setup/test_harness.dart';
 /// Минимальный фейковый плеер (паттерн settings_subpages_test.dart).
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -129,7 +136,6 @@ class _FakePlayer implements PlayerServiceInterface {
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
 
-
   @override
   Future<void> play() async {}
 
@@ -205,8 +211,9 @@ Widget wrap(Widget home) {
       playerServiceProvider.overrideWithValue(_FakePlayer()),
       // Страница вибрирует на тапах (HapticHelper читает этот провайдер):
       // без seeded ленивая загрузка из БД пишет state после dispose.
-      vibrationEnabledProvider
-          .overrideWith((ref) => VibrationNotifier.seeded(false)),
+      vibrationEnabledProvider.overrideWith(
+        (ref) => VibrationNotifier.seeded(false),
+      ),
     ],
     child: MaterialApp(home: home),
   );
@@ -216,12 +223,16 @@ Widget wrap(Widget home) {
 Future<void> pushConnectionEvent(String state) async {
   await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .handlePlatformMessage(
-    'soulseek/events',
-    const StandardMethodCodec().encodeSuccessEnvelope(
-      jsonEncode({'eventType': 'connection', 'state': state, 'message': null}),
-    ),
-    (_) {},
-  );
+        'soulseek/events',
+        const StandardMethodCodec().encodeSuccessEnvelope(
+          jsonEncode({
+            'eventType': 'connection',
+            'state': state,
+            'message': null,
+          }),
+        ),
+        (_) {},
+      );
 }
 
 void main() {
@@ -257,32 +268,32 @@ void main() {
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methodsChannel, (call) async {
-      switch (call.method) {
-        case 'startService':
-          return true;
-        case 'connect':
-          connectCalls++;
-          final reply = await connectReply.future;
-          if (connectError != null) throw connectError!;
-          return reply;
-        case 'getConnectionState':
-          return 'UNKNOWN';
-        case 'disconnect':
-          disconnectCalls++;
-          return true;
-        case 'getActiveTransfers':
-          return transfersReply;
-        case 'retryDownload':
-          retried.add((call.arguments as Map)['downloadId'] as String);
-          return true;
-        case 'clearFinishedTransfers':
-          clearCalls++;
-          final removed = transfersReply.length;
-          transfersReply = const [];
-          return removed;
-      }
-      return null;
-    });
+          switch (call.method) {
+            case 'startService':
+              return true;
+            case 'connect':
+              connectCalls++;
+              final reply = await connectReply.future;
+              if (connectError != null) throw connectError!;
+              return reply;
+            case 'getConnectionState':
+              return 'UNKNOWN';
+            case 'disconnect':
+              disconnectCalls++;
+              return true;
+            case 'getActiveTransfers':
+              return transfersReply;
+            case 'retryDownload':
+              retried.add((call.arguments as Map)['downloadId'] as String);
+              return true;
+            case 'clearFinishedTransfers':
+              clearCalls++;
+              final removed = transfersReply.length;
+              transfersReply = const [];
+              return removed;
+          }
+          return null;
+        });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(eventsChannel, (call) async => null);
   });
@@ -314,42 +325,43 @@ void main() {
   }
 
   testWidgets(
-      'snapshot DISCONNECTED при первом bind не сбрасывает «Connecting…» — '
-      'первое нажатие доводит подключение до конца', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await openPageAndTapConnect(tester);
+    'snapshot DISCONNECTED при первом bind не сбрасывает «Connecting…» — '
+    'первое нажатие доводит подключение до конца',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await openPageAndTapConnect(tester);
 
-        // onServiceConnected → snapshot состояния ещё не созданного клиента.
-        await pushConnectionEvent('DISCONNECTED');
-        await tester.pump();
+          // onServiceConnected → snapshot состояния ещё не созданного клиента.
+          await pushConnectionEvent('DISCONNECTED');
+          await tester.pump();
 
-        // Раньше здесь кнопка снова становилась «Connect», статус —
-        // «Disconnected», и пользователь жал второй раз.
-        expect(find.text('Connect'), findsNothing);
-        expect(find.text('Disconnected'), findsNothing);
+          // Раньше здесь кнопка снова становилась «Connect», статус —
+          // «Disconnected», и пользователь жал второй раз.
+          expect(find.text('Connect'), findsNothing);
+          expect(find.text('Disconnected'), findsNothing);
 
-        connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+          connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
 
-        expect(find.text('Connected'), findsOneWidget);
-        // После входа единственная кнопка статуса — Disconnect.
-        expect(find.text('Disconnect'), findsOneWidget);
-        expect(find.text('Connect'), findsNothing);
-        expect(connectCalls, 1);
-        expect(find.textContaining("couldn't be saved"), findsNothing);
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          expect(find.text('Connected'), findsOneWidget);
+          // После входа единственная кнопка статуса — Disconnect.
+          expect(find.text('Disconnect'), findsOneWidget);
+          expect(find.text('Connect'), findsNothing);
+          expect(connectCalls, 1);
+          expect(find.textContaining("couldn't be saved"), findsNothing);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
-  testWidgets(
-      'провал команды после промежуточного CONNECTING не оставляет '
+  testWidgets('провал команды после промежуточного CONNECTING не оставляет '
       'кнопку залипшей в «Connecting…»', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -381,15 +393,16 @@ void main() {
 
   // Сбой secure storage у пользователя 3.0.0-beta (NPE в плагине) раньше
   // обрывал Connect ещё до вызова натива — Soulseek был недоступен совсем.
-  testWidgets(
-      'сбой записи в secure storage не блокирует подключение — '
+  testWidgets('сбой записи в secure storage не блокирует подключение — '
       'пользователь только предупреждается', (tester) async {
     // Мок плагина пишет прямо в эту Map: неизменяемая → write() бросает,
     // чтение (предзаполнение полей) работает.
-    FlutterSecureStorage.setMockInitialValues(Map.unmodifiable({
-      'soulseek_username': 'user',
-      'soulseek_password': 'pass',
-    }));
+    FlutterSecureStorage.setMockInitialValues(
+      Map.unmodifiable({
+        'soulseek_username': 'user',
+        'soulseek_password': 'pass',
+      }),
+    );
     await tester.binding.setSurfaceSize(const Size(1000, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     try {
@@ -414,84 +427,88 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
 
   testWidgets(
-      'Cancel во время подключения: строка статуса скрыта, поздний ответ '
-      'connect не применяется и разрывается', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await openPageAndTapConnect(tester);
-        expect(find.text('Cancel'), findsOneWidget);
-        expect(find.text('Connecting…'), findsOneWidget);
+    'Cancel во время подключения: строка статуса скрыта, поздний ответ '
+    'connect не применяется и разрывается',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await openPageAndTapConnect(tester);
+          expect(find.text('Cancel'), findsOneWidget);
+          expect(find.text('Connecting…'), findsOneWidget);
 
-        // Без соединения строка статуса не показывается — только Connect.
-        await tester.tap(find.text('Cancel'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await tester.pump();
-        expect(find.text('Connecting…'), findsNothing);
-        expect(find.text('Disconnected'), findsNothing);
-        expect(find.text('Connect'), findsOneWidget);
+          // Без соединения строка статуса не показывается — только Connect.
+          await tester.tap(find.text('Cancel'));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          expect(find.text('Connecting…'), findsNothing);
+          expect(find.text('Disconnected'), findsNothing);
+          expect(find.text('Connect'), findsOneWidget);
 
-        // Натив всё-таки вошёл — страница не показывает «Connected»
-        // и разрывает это соединение.
-        connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
-        expect(find.text('Connected'), findsNothing);
-        expect(find.text('Connect'), findsOneWidget);
-        expect(disconnectCalls, 2);
-        expect(find.textContaining('Connection failed'), findsNothing);
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          // Натив всё-таки вошёл — страница не показывает «Connected»
+          // и разрывает это соединение.
+          connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+          expect(find.text('Connected'), findsNothing);
+          expect(find.text('Connect'), findsOneWidget);
+          expect(disconnectCalls, 2);
+          expect(find.textContaining('Connection failed'), findsNothing);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets(
-      'после входа логин в статусе, Save появляется только после правки',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Connect'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump(const Duration(milliseconds: 400));
+    'после входа логин в статусе, Save появляется только после правки',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Connect'));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 400));
 
-        expect(find.text('as user'), findsOneWidget);
-        // Поля остаются (смена аккаунта); без правок кнопки сохранения нет.
-        expect(find.text('Save'), findsNothing);
-        expect(find.text('Save and reconnect'), findsNothing);
+          expect(find.text('as user'), findsOneWidget);
+          // Поля остаются (смена аккаунта); без правок кнопки сохранения нет.
+          expect(find.text('Save'), findsNothing);
+          expect(find.text('Save and reconnect'), findsNothing);
 
-        await tester.enterText(find.byType(TextField).at(1), 'other');
-        await tester.pump(const Duration(milliseconds: 400));
-        final save = tester.widget<InkWell>(
-          find.ancestor(
-            of: find.text('Save and reconnect'),
-            matching: find.byType(InkWell),
-          ),
-        );
-        expect(save.onTap, isNotNull);
+          await tester.enterText(find.byType(TextField).at(1), 'other');
+          await tester.pump(const Duration(milliseconds: 400));
+          final save = tester.widget<InkWell>(
+            find.ancestor(
+              of: find.text('Save and reconnect'),
+              matching: find.byType(InkWell),
+            ),
+          );
+          expect(save.onTap, isNotNull);
 
-        // Вернули прежний пароль — правок нет, кнопка снова скрыта.
-        await tester.enterText(find.byType(TextField).at(1), 'pass');
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(find.text('Save and reconnect'), findsNothing);
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          // Вернули прежний пароль — правок нет, кнопка снова скрыта.
+          await tester.enterText(find.byType(TextField).at(1), 'pass');
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.text('Save and reconnect'), findsNothing);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
-  testWidgets('Advanced свёрнут по умолчанию и раскрывается по тапу',
-      (tester) async {
+  testWidgets('Advanced свёрнут по умолчанию и раскрывается по тапу', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1000, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     try {
@@ -526,80 +543,84 @@ void main() {
   });
 
   testWidgets(
-      'Downloads: группы загрузок, формат из имени файла, упавшие прошлых '
-      'сессий скрыты, Retry и Clear уходят в натив', (tester) async {
-    transfersReply = [
-      {
-        'downloadId': 'dl_a',
-        'state': 'DOWNLOADING',
-        'bytesReceived': 50,
-        'totalBytes': 100,
-        'bytesPerSecond': 1024,
-        'title': 'Song A',
-        'artist': 'Artist A',
-        'remoteFilename': r'music\Artist A\01 Song A.flac',
-      },
-      {
-        'downloadId': 'dl_b',
-        'state': 'FAILED',
-        'message': 'Peer offline',
-        'title': 'Song B',
-        'artist': 'Artist B',
-        'remoteFilename': 'music/Artist B/Song B.mp3',
-      },
-      // Упала в прошлом запуске (натив поднял из БД) — не показывается.
-      {
-        'downloadId': 'dl_c',
-        'state': 'FAILED',
-        'title': 'Song C',
-        'remoteFilename': 'music/Artist C/Song C.mp3',
-      },
-      // Завершённая — уже в списке готовых треков, не в группах загрузок.
-      {
-        'downloadId': 'dl_d',
-        'state': 'COMPLETED',
-        'title': 'Song D',
-        'remoteFilename': 'music/Artist D/Song D.mp3',
-      },
-    ];
-    SoulseekSessionTransfers.instance.add('dl_b');
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(wrap(const DownloadsPage()));
-        // Ответы getActiveTransfers и кэша приходят асинхронно.
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+    'Downloads: группы загрузок, формат из имени файла, упавшие прошлых '
+    'сессий скрыты, Retry и Clear уходят в натив',
+    (tester) async {
+      transfersReply = [
+        {
+          'downloadId': 'dl_a',
+          'state': 'DOWNLOADING',
+          'bytesReceived': 50,
+          'totalBytes': 100,
+          'bytesPerSecond': 1024,
+          'title': 'Song A',
+          'artist': 'Artist A',
+          'remoteFilename': r'music\Artist A\01 Song A.flac',
+        },
+        {
+          'downloadId': 'dl_b',
+          'state': 'FAILED',
+          'message': 'Peer offline',
+          'title': 'Song B',
+          'artist': 'Artist B',
+          'remoteFilename': 'music/Artist B/Song B.mp3',
+        },
+        // Упала в прошлом запуске (натив поднял из БД) — не показывается.
+        {
+          'downloadId': 'dl_c',
+          'state': 'FAILED',
+          'title': 'Song C',
+          'remoteFilename': 'music/Artist C/Song C.mp3',
+        },
+        // Завершённая — уже в списке готовых треков, не в группах загрузок.
+        {
+          'downloadId': 'dl_d',
+          'state': 'COMPLETED',
+          'title': 'Song D',
+          'remoteFilename': 'music/Artist D/Song D.mp3',
+        },
+      ];
+      SoulseekSessionTransfers.instance.add('dl_b');
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(wrap(const DownloadsPage()));
+          // Ответы getActiveTransfers и кэша приходят асинхронно.
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
 
-        expect(find.text('Downloading'), findsOneWidget);
-        expect(find.text('Failed'), findsOneWidget);
-        expect(find.textContaining('FLAC · Artist A · 50%'), findsOneWidget);
-        expect(find.textContaining('MP3 · Artist B · Failed'), findsOneWidget);
-        expect(find.textContaining('Peer offline'), findsOneWidget);
-        expect(find.text('Song C'), findsNothing);
-        expect(find.text('Song D'), findsNothing);
+          expect(find.text('Downloading'), findsOneWidget);
+          expect(find.text('Failed'), findsOneWidget);
+          expect(find.textContaining('FLAC · Artist A · 50%'), findsOneWidget);
+          expect(
+            find.textContaining('MP3 · Artist B · Failed'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Peer offline'), findsOneWidget);
+          expect(find.text('Song C'), findsNothing);
+          expect(find.text('Song D'), findsNothing);
 
-        await tester.tap(find.byTooltip('Retry'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await tester.pump();
-        expect(retried, ['dl_b']);
+          await tester.tap(find.byTooltip('Retry'));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          expect(retried, ['dl_b']);
 
-        await tester.tap(find.text('Clear'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(clearCalls, 1);
-        expect(find.text('No downloads yet'), findsOneWidget);
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-  testWidgets(
-      'автопереподключение из натива (без команды): Cancel разрывает '
+          await tester.tap(find.text('Clear'));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(clearCalls, 1);
+          expect(find.text('No downloads yet'), findsOneWidget);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+  testWidgets('автопереподключение из натива (без команды): Cancel разрывает '
       'соединение', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -633,95 +654,99 @@ void main() {
   });
 
   testWidgets(
-      'Cancel и сразу Connect: отменённая команда не применяет итог и не '
-      'рвёт новое подключение', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await openPageAndTapConnect(tester);
+    'Cancel и сразу Connect: отменённая команда не применяет итог и не '
+    'рвёт новое подключение',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await openPageAndTapConnect(tester);
 
-        await tester.tap(find.text('Cancel'));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await tester.pump();
-        expect(disconnectCalls, 1);
-
-        await tester.tap(find.text('Connect'));
-        for (var i = 0; i < 20 && connectCalls < 2; i++) {
+          await tester.tap(find.text('Cancel'));
           await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-        await tester.pump();
-        expect(connectCalls, 2);
-        expect(find.text('Cancel'), findsOneWidget);
+          await tester.pump();
+          expect(disconnectCalls, 1);
 
-        // Обе нативные попытки возвращаются одним ответом.
-        connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+          await tester.tap(find.text('Connect'));
+          for (var i = 0; i < 20 && connectCalls < 2; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          await tester.pump();
+          expect(connectCalls, 2);
+          expect(find.text('Cancel'), findsOneWidget);
 
-        expect(find.text('Connected'), findsOneWidget);
-        expect(find.text('Disconnect'), findsOneWidget);
-        // Отменённая команда не разорвала новое соединение.
-        expect(disconnectCalls, 1);
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          // Обе нативные попытки возвращаются одним ответом.
+          connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+
+          expect(find.text('Connected'), findsOneWidget);
+          expect(find.text('Disconnect'), findsOneWidget);
+          // Отменённая команда не разорвала новое соединение.
+          expect(disconnectCalls, 1);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets(
-      'Save and reconnect с неверным паролем не затирает рабочие креды; '
-      'новые сохраняются только после успешного входа', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 3000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    try {
-      await tester.runAsync(() async {
-        await openPageAndTapConnect(tester);
-        connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
-        expect(find.text('Connected'), findsOneWidget);
+    'Save and reconnect с неверным паролем не затирает рабочие креды; '
+    'новые сохраняются только после успешного входа',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.runAsync(() async {
+          await openPageAndTapConnect(tester);
+          connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+          expect(find.text('Connected'), findsOneWidget);
 
-        // Опечатка в пароле → кнопка предлагает переподключиться.
-        // Кнопка появляется в группе через AnimatedSize — даём ей раскрыться,
-        // иначе тап попадает мимо. Анимация стартует в кадре, где замечен
-        // новый размер, поэтому сначала обычный кадр, потом время.
-        await tester.enterText(find.byType(TextField).at(1), 'typo');
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(find.text('Save and reconnect'), findsOneWidget);
+          // Опечатка в пароле → кнопка предлагает переподключиться.
+          // Кнопка появляется в группе через AnimatedSize — даём ей раскрыться,
+          // иначе тап попадает мимо. Анимация стартует в кадре, где замечен
+          // новый размер, поэтому сначала обычный кадр, потом время.
+          await tester.enterText(find.byType(TextField).at(1), 'typo');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.text('Save and reconnect'), findsOneWidget);
 
-        connectError = PlatformException(
-          code: 'LoginRejectedException',
-          message: 'rejected',
-          details: {'retryable': false},
-        );
-        await tester.tap(find.text('Save and reconnect'));
-        for (var i = 0; i < 20 && connectCalls < 2; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
+          connectError = PlatformException(
+            code: 'LoginRejectedException',
+            message: 'rejected',
+            details: {'retryable': false},
+          );
+          await tester.tap(find.text('Save and reconnect'));
+          for (var i = 0; i < 20 && connectCalls < 2; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
 
-        expect(disconnectCalls, greaterThanOrEqualTo(1));
-        expect(find.text('Connection failed'), findsOneWidget);
-        expect((await SoulseekCredentials.load())!.password, 'pass');
+          expect(disconnectCalls, greaterThanOrEqualTo(1));
+          expect(find.text('Connection failed'), findsOneWidget);
+          expect((await SoulseekCredentials.load())!.password, 'pass');
 
-        // Успешный вход с новыми данными — теперь они сохраняются.
-        connectError = null;
-        await tester.tap(find.text('Connect'));
-        for (var i = 0; i < 20 && connectCalls < 3; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump();
-        expect(find.text('Connected'), findsOneWidget);
-        expect((await SoulseekCredentials.load())!.password, 'typo');
-      });
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          // Успешный вход с новыми данными — теперь они сохраняются.
+          connectError = null;
+          await tester.tap(find.text('Connect'));
+          for (var i = 0; i < 20 && connectCalls < 3; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+          expect(find.text('Connected'), findsOneWidget);
+          expect((await SoulseekCredentials.load())!.password, 'typo');
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 }

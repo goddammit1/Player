@@ -19,6 +19,13 @@ import 'package:player/ui/desktop/desktop_player_bar.dart';
 /// Минимальный фейковый плеер: переопределяем только потоки, которые
 /// использует панель. Продолжительность задаётся через [duration].
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   _FakePlayer({Duration? duration}) : _dur = BehaviorSubject.seeded(duration);
 
   final BehaviorSubject<Duration?> _dur;
@@ -32,12 +39,12 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<MediaItem?> get mediaItem => BehaviorSubject.seeded(
-        const MediaItem(
-          id: 'muzmo_1',
-          title: 'эвтаназия',
-          artist: 'Psychosis, Pavshiy',
-        ),
-      ).stream;
+    const MediaItem(
+      id: 'muzmo_1',
+      title: 'эвтаназия',
+      artist: 'Psychosis, Pavshiy',
+    ),
+  ).stream;
 
   @override
   MediaItem? get mediaItemValue =>
@@ -48,8 +55,7 @@ class _FakePlayer implements PlayerServiceInterface {
       BehaviorSubject.seeded(PlaybackState()).stream;
 
   @override
-  Stream<bool> get playingStream =>
-      BehaviorSubject.seeded(false).stream;
+  Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
 
   @override
   Stream<LoopMode> get loopModeStream =>
@@ -68,8 +74,7 @@ class _FakePlayer implements PlayerServiceInterface {
   int get currentIndex => 0;
 
   @override
-  Stream<int> get currentIndexStream =>
-      BehaviorSubject.seeded(0).stream;
+  Stream<int> get currentIndexStream => BehaviorSubject.seeded(0).stream;
 
   @override
   double get boostDb => 0;
@@ -84,8 +89,7 @@ class _FakePlayer implements PlayerServiceInterface {
   double get volume => 1.0;
 
   @override
-  Stream<double> get volumeStream =>
-      BehaviorSubject.seeded(1.0).stream;
+  Stream<double> get volumeStream => BehaviorSubject.seeded(1.0).stream;
 
   @override
   Future<void> setVolume(double volume) async {}
@@ -118,7 +122,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   void cancelSleepTimer() {}
-
 
   @override
   Future<void> play() async {}
@@ -198,8 +201,9 @@ Widget _wrap(_FakePlayer player) {
 }
 
 void main() {
-  testWidgets('unknown duration: neutral disabled slider, --:-- labels',
-      (tester) async {
+  testWidgets('unknown duration: neutral disabled slider, --:-- labels', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -245,8 +249,9 @@ void main() {
     expect(find.text('03:34'), findsOneWidget);
   });
 
-  testWidgets('bar in MaterialApp.builder (above Overlay) does not throw',
-      (tester) async {
+  testWidgets('bar in MaterialApp.builder (above Overlay) does not throw', (
+    tester,
+  ) async {
     // Продакшн-раскладка: панель живёт в builder'е MaterialApp, т.е. ВЫШЕ
     // Navigator/Overlay. Tooltip без Overlay-предка кидал «No Overlay widget
     // found» при каждом построении панели (десятки раз в run_exe_log.txt).
@@ -271,9 +276,7 @@ void main() {
                   height: DesktopPlayerBar.height,
                   child: Overlay(
                     initialEntries: [
-                      OverlayEntry(
-                        builder: (_) => DesktopPlayerBar(),
-                      ),
+                      OverlayEntry(builder: (_) => DesktopPlayerBar()),
                     ],
                   ),
                 ),

@@ -1,4 +1,4 @@
-﻿// Regression-С‚РµСЃС‚ РїСЂР°РІРѕР№ РєРѕР»РѕРЅРєРё В«Queue/TrackВ» desktop-РёРЅС‚РµСЂС„РµР№СЃР°
+// Regression-С‚РµСЃС‚ РїСЂР°РІРѕР№ РєРѕР»РѕРЅРєРё В«Queue/TrackВ» desktop-РёРЅС‚РµСЂС„РµР№СЃР°
 // (lib/ui/desktop/queue_panel.dart).
 //
 // РџСЂРѕРІРµСЂСЏСЋС‚СЃСЏ:
@@ -29,6 +29,13 @@ import '../setup/test_harness.dart';
 
 /// Fake-РїР»РµРµСЂ: РїСЂРµРґРѕСЃС‚Р°РІР»СЏРµС‚ РѕС‡РµСЂРµРґСЊ [Track] РґР»СЏ QueuePanel.
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   _FakePlayer({required this.queue});
 
   final List<Track> queue;
@@ -97,7 +104,8 @@ class _FakePlayer implements PlayerServiceInterface {
   void cancelSleepTimer() {}
 
   @override
-  Stream<MediaItem?> get mediaItem => BehaviorSubject<MediaItem?>.seeded(null).stream;
+  Stream<MediaItem?> get mediaItem =>
+      BehaviorSubject<MediaItem?>.seeded(null).stream;
 
   @override
   MediaItem? get mediaItemValue => null;
@@ -115,9 +123,7 @@ class _FakePlayer implements PlayerServiceInterface {
       BehaviorSubject<Duration?>.seeded(null).stream;
 
   @override
-  Stream<bool> get playingStream =>
-      BehaviorSubject.seeded(false).stream;
-
+  Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
 
   @override
   Future<void> play() async {}
@@ -187,11 +193,7 @@ Widget _wrap(_FakePlayer player) {
     child: const MaterialApp(
       home: Scaffold(
         body: Center(
-          child: SizedBox(
-            width: 360,
-            height: 600,
-            child: QueuePanel(),
-          ),
+          child: SizedBox(width: 360, height: 600, child: QueuePanel()),
         ),
       ),
     ),
@@ -212,8 +214,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('empty queue renders without exceptions and shows placeholders',
-      (tester) async {
+  testWidgets('empty queue renders without exceptions and shows placeholders', (
+    tester,
+  ) async {
     await pumpPanel(tester, _FakePlayer(queue: const []));
 
     // РџСѓСЃС‚РѕР№ СЂРµРЅРґРµСЂ РЅРµ РґРѕР»Р¶РµРЅ Р±СЂРѕСЃР°С‚СЊ (ListView/Scrollbar Р±РµР· СЌР»РµРјРµРЅС‚РѕРІ).
@@ -224,8 +227,9 @@ void main() {
     expect(find.text('No track'), findsNothing);
   });
 
-  testWidgets('non-empty queue highlights current track without tap target',
-      (tester) async {
+  testWidgets('non-empty queue highlights current track without tap target', (
+    tester,
+  ) async {
     final player = _FakePlayer(
       queue: [
         const Track(
@@ -272,30 +276,32 @@ void main() {
     expect(find.text('Artist B'), findsOneWidget);
   });
 
-  testWidgets('switching to Track tab shows same queue source (no track placeholder)',
-      (tester) async {
-    final player = _FakePlayer(
-      queue: [
-        const Track(
-          id: 'q1',
-          sourceId: 'fake_a',
-          title: 'Only Track',
-          artist: 'Artist Solo',
-        ),
-      ],
-    );
-    await pumpPanel(tester, player);
+  testWidgets(
+    'switching to Track tab shows same queue source (no track placeholder)',
+    (tester) async {
+      final player = _FakePlayer(
+        queue: [
+          const Track(
+            id: 'q1',
+            sourceId: 'fake_a',
+            title: 'Only Track',
+            artist: 'Artist Solo',
+          ),
+        ],
+      );
+      await pumpPanel(tester, player);
 
-    // РџРµСЂРµРєР»СЋС‡Р°РµРјСЃСЏ РЅР° РІРєР»Р°РґРєСѓ В«TrackВ».
-    await tester.tap(find.text('Track'));
-    // Not pumpAndSettle: the Download tile spins while the cache status
-    // is read from disk (real IO never completes under FakeAsync).
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      // РџРµСЂРµРєР»СЋС‡Р°РµРјСЃСЏ РЅР° РІРєР»Р°РґРєСѓ В«TrackВ».
+      await tester.tap(find.text('Track'));
+      // Not pumpAndSettle: the Download tile spins while the cache status
+      // is read from disk (real IO never completes under FakeAsync).
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-    // Р”Р°РЅРЅС‹Рµ Сѓ desktop-РїР»РµРµСЂР° РѕРґРёРЅ вЂ” С‚Р° Р¶Рµ trackQueue. РџСѓСЃС‚С‹С… Р·Р°РіР»СѓС€РµРє РЅРµС‚.
-    expect(find.text('Only Track'), findsOneWidget);
-    expect(find.text('No track'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      // Р”Р°РЅРЅС‹Рµ Сѓ desktop-РїР»РµРµСЂР° РѕРґРёРЅ вЂ” С‚Р° Р¶Рµ trackQueue. РџСѓСЃС‚С‹С… Р·Р°РіР»СѓС€РµРє РЅРµС‚.
+      expect(find.text('Only Track'), findsOneWidget);
+      expect(find.text('No track'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

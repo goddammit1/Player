@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'core/database/app_database.dart';
 import 'core/artwork_helper.dart';
+import 'core/lyrics/lyrics_override_repository.dart';
 import 'core/platform/app_paths.dart';
 import 'core/platform/haptic_helper.dart';
 import 'core/repositories/history_repository.dart';
@@ -17,6 +18,7 @@ import 'core/platform/player_service_factory.dart';
 import 'core/platform/windows_data_migration.dart';
 import 'core/backup/playlist_backup.dart';
 import 'core/repositories/playlist_repository.dart';
+import 'core/repositories/track_metadata_repository.dart';
 import 'core/providers.dart';
 import 'core/soulseek_settings_repository.dart';
 import 'core/youtube_cache.dart';
@@ -32,11 +34,8 @@ import 'ui/widgets/share_link_listener.dart';
 import 'ui/widgets/song_recognition_listener.dart';
 import 'ui/desktop/desktop_layout.dart' show isDesktop;
 
-
 /// Палитра приложения. Pure-black темная тема, серые градации,
 /// никакого «цветного» акцента — по дизайну, переданному заказчиком.
-
-
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(
@@ -86,6 +85,11 @@ Future<void> main() async {
       // ===========================================
 
       // === ИНИЦИАЛИЗАЦИЯ РЕПОЗИТОРИЕВ (SQLite) ===
+      // Переименования должны быть загружены ДО плейлистов/истории:
+      // их _load() применяет override к трекам из БД.
+      await TrackMetadataRepository.instance.ensureLoaded();
+      // Ручные правки текстов песен тоже лежат в settings.
+      await LyricsOverrideRepository.instance.ensureLoaded();
       // PlaylistRepository и HistoryRepository теперь читают из БД.
       await PlaylistRepository.instance.ensureLoaded();
       await HistoryRepository.instance.ensureLoaded();
@@ -149,9 +153,7 @@ Future<void> main() async {
 
       runApp(
         ProviderScope(
-          overrides: [
-            playerServiceProvider.overrideWithValue(playerService),
-          ],
+          overrides: [playerServiceProvider.overrideWithValue(playerService)],
           child: const PlayerApp(),
         ),
       );
@@ -217,8 +219,10 @@ Future<void> _applySoulseekSettingsOnStartup() async {
     final source = SourceRegistry.instance.get('soulseek');
     if (source is! SoulseekSource) return;
     final settings = await SoulseekSettingsRepository.instance.loadAll();
-    await SoulseekSettingsRepository.instance
-        .applyToSource(source, settings: settings);
+    await SoulseekSettingsRepository.instance.applyToSource(
+      source,
+      settings: settings,
+    );
   } catch (e) {
     debugPrint('[Soulseek] startup settings apply failed: $e');
   }
@@ -305,9 +309,9 @@ class _SessionAutoSaveState extends State<_SessionAutoSave>
       // на onTaskRemoved(), который может не сработать до первого
       // взаимодействия с MediaSession.
       try {
-        ProviderScope.containerOf(context)
-            .read(playerServiceProvider)
-            .saveSession();
+        ProviderScope.containerOf(
+          context,
+        ).read(playerServiceProvider).saveSession();
       } catch (_) {
         // Провайдер может быть не готов — игнорируем.
       }
@@ -330,9 +334,9 @@ class _SessionAutoSaveState extends State<_SessionAutoSave>
     // Soulseek: загрузки встают на паузу (resume после перезапуска),
     // клиент закрывает соединения.
     try {
-      await DesktopSoulseekChannel.instance
-          .shutdown()
-          .timeout(const Duration(seconds: 2));
+      await DesktopSoulseekChannel.instance.shutdown().timeout(
+        const Duration(seconds: 2),
+      );
     } catch (_) {}
     return AppExitResponse.exit;
   }
@@ -351,12 +355,14 @@ class PlayerApp extends ConsumerWidget {
     // Навбар Android следует за фоном динамической темы.
     // setSystemUIOverlayStyle применяет стиль максимум раз за кадр — дёшево
     // даже при пересборке во время анимации палитры.
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: colors.background,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: colors.background,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
 
     final base = ThemeData(
       brightness: Brightness.dark,
@@ -417,7 +423,10 @@ class PlayerApp extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           actionTextColor: colors.textPrimary,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
         ),
         splashFactory: InkRipple.splashFactory,
       ),
@@ -429,7 +438,9 @@ class PlayerApp extends ConsumerWidget {
           ? (context, child) => DesktopFrame(child: child)
           : null,
       home: isDesktop
-          ? const _SessionAutoSave(child: ShareLinkListener(child: DesktopShell()))
+          ? const _SessionAutoSave(
+              child: ShareLinkListener(child: DesktopShell()),
+            )
           : const _SessionAutoSave(
               child: ShareLinkListener(
                 child: SongRecognitionListener(child: HomePage()),

@@ -95,7 +95,8 @@ class _FakeChannel implements SoulseekChannel {
   Future<SoulseekTransferInfo?> getTransfer(String downloadId) async => null;
 
   @override
-  Stream<SoulseekSearchProgressEvent> get searchProgress => const Stream.empty();
+  Stream<SoulseekSearchProgressEvent> get searchProgress =>
+      const Stream.empty();
 
   @override
   Future<void> cancelSearch(String requestId) async {}
@@ -105,8 +106,7 @@ class _FakeChannel implements SoulseekChannel {
     required String username,
     required String directory,
     int timeoutMs = 20000,
-  }) async =>
-      const [];
+  }) async => const [];
 
   @override
   Stream<SoulseekTransferEvent> get transferEvents =>
@@ -124,6 +124,13 @@ class _FakeChannel implements SoulseekChannel {
 
 /// Минимальный фейковый плеер (паттерн settings_subpages_test.dart).
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   @override
   bool get isLoading => false;
 
@@ -209,7 +216,6 @@ class _FakePlayer implements PlayerServiceInterface {
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
 
-
   @override
   Future<void> play() async {}
 
@@ -287,8 +293,9 @@ Widget wrap(Widget home) {
 }
 
 /// Колесо «Search timeout» — ищем по ключу.
-final Finder timeoutWheel =
-    find.byKey(const Key('soulseek_search_timeout_wheel'));
+final Finder timeoutWheel = find.byKey(
+  const Key('soulseek_search_timeout_wheel'),
+);
 
 /// Нижняя граница колеса (_minSearchTimeoutSec страницы): индекс 0.
 const int wheelMin = 3;
@@ -344,151 +351,160 @@ void main() {
     await TestHarness.tearDownDb();
   });
 
-  group('Search timeout: сохранение и восстановление (регрессия «всегда 15»)', () {
-    testWidgets(
-        'поле показывает значение из БД после асинхронной загрузки, '
-        'правка сохраняется в БД и применяется к SoulseekSource',
-        (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1000, 3000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      try {
-      await tester.runAsync(() async {
-      testerInstance = tester;
+  group(
+    'Search timeout: сохранение и восстановление (регрессия «всегда 15»)',
+    () {
+      testWidgets('поле показывает значение из БД после асинхронной загрузки, '
+          'правка сохраняется в БД и применяется к SoulseekSource', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(const Size(1000, 3000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        try {
+          await tester.runAsync(() async {
+            testerInstance = tester;
 
-      // Сидим сохранённое ранее значение (не дефолт 15).
-      await SoulseekSettingsRepository.instance.setSearchTimeoutSec(45);
+            // Сидим сохранённое ранее значение (не дефолт 15).
+            await SoulseekSettingsRepository.instance.setSearchTimeoutSec(45);
 
-      await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
+            await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            await tester.pumpAndSettle();
 
-      // Разрыв №1: без didUpdateWidget поле навсегда оставалось «15» —
-      // значение из БД (45) не отображалось после асинхронного loadAll.
-      expect(timeoutFieldText(), '45');
+            // Разрыв №1: без didUpdateWidget поле навсегда оставалось «15» —
+            // значение из БД (45) не отображалось после асинхронного loadAll.
+            expect(timeoutFieldText(), '45');
 
-      // Меняем значение колеса: 30.
-      wheelController().jumpToItem(30 - wheelMin);
-      await tester.pump();
-      // Debounce 500 мс → коммит (onChanged → _updateSearchTimeout).
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
+            // Меняем значение колеса: 30.
+            wheelController().jumpToItem(30 - wheelMin);
+            await tester.pump();
+            // Debounce 500 мс → коммит (onChanged → _updateSearchTimeout).
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            await tester.pump();
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            await tester.pumpAndSettle();
 
-      // Значение ушло в БД (не 15!).
-      final settings = await SoulseekSettingsRepository.instance.loadAll();
-      expect(settings.searchTimeoutSec, 30);
+            // Значение ушло в БД (не 15!).
+            final settings = await SoulseekSettingsRepository.instance
+                .loadAll();
+            expect(settings.searchTimeoutSec, 30);
 
-      // Разрыв №3: SoulseekSource получает изменённый таймаут сразу.
-      expect(source.searchTimeoutMs, 30000);
+            // Разрыв №3: SoulseekSource получает изменённый таймаут сразу.
+            expect(source.searchTimeoutMs, 30000);
+          });
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          debugDefaultTargetPlatformOverride = null;
+        }
       });
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
 
-    testWidgets('повторное открытие страницы показывает сохранённое значение',
+      testWidgets(
+        'повторное открытие страницы показывает сохранённое значение',
         (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1000, 3000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      try {
-      await tester.runAsync(() async {
-      testerInstance = tester;
+          await tester.binding.setSurfaceSize(const Size(1000, 3000));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          try {
+            await tester.runAsync(() async {
+              testerInstance = tester;
 
-      await SoulseekSettingsRepository.instance.setSearchTimeoutSec(77);
+              await SoulseekSettingsRepository.instance.setSearchTimeoutSec(77);
 
-      // Первое открытие.
-      await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-      expect(timeoutFieldText(), '77');
+              // Первое открытие.
+              await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
+              expect(timeoutFieldText(), '77');
 
-      // «Перезаход» на страницу: новый instance state → initState с
-      // дефолтом 15 → асинхронная загрузка → поле обязано показать 77.
-      await tester.pumpWidget(wrap(const Scaffold(body: SizedBox())));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
+              // «Перезаход» на страницу: новый instance state → initState с
+              // дефолтом 15 → асинхронная загрузка → поле обязано показать 77.
+              await tester.pumpWidget(wrap(const Scaffold(body: SizedBox())));
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
+              await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
 
-      expect(timeoutFieldText(), '77');
-      expect(
-        (await SoulseekSettingsRepository.instance.loadAll()).searchTimeoutSec,
-        77,
+              expect(timeoutFieldText(), '77');
+              expect(
+                (await SoulseekSettingsRepository.instance.loadAll())
+                    .searchTimeoutSec,
+                77,
+              );
+            });
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            debugDefaultTargetPlatformOverride = null;
+          }
+        },
       );
-      });
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
 
-    testWidgets(
+      testWidgets(
         'правка коммитится при закрытии страницы до срабатывания debounce '
         '(разрыв №2: dispose раньше отменял таймер)',
         (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1000, 3000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      try {
-      await tester.runAsync(() async {
-      testerInstance = tester;
+          await tester.binding.setSurfaceSize(const Size(1000, 3000));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          try {
+            await tester.runAsync(() async {
+              testerInstance = tester;
 
-      // Хост с кнопкой: страница пушился как маршрут — есть кнопка «назад».
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            playerServiceProvider.overrideWithValue(_FakePlayer()),
-          ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => Center(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const SoulseekSettingsPage(),
+              // Хост с кнопкой: страница пушился как маршрут — есть кнопка «назад».
+              await tester.pumpWidget(
+                ProviderScope(
+                  overrides: [
+                    playerServiceProvider.overrideWithValue(_FakePlayer()),
+                  ],
+                  child: MaterialApp(
+                    home: Scaffold(
+                      body: Builder(
+                        builder: (context) => Center(
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SoulseekSettingsPage(),
+                              ),
+                            ),
+                            child: const Text('open'),
+                          ),
+                        ),
                       ),
                     ),
-                    child: const Text('open'),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ),
+              );
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
+
+              await tester.tap(find.text('open'));
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
+
+              expect(timeoutFieldText(), '10'); // дефолт: БД пуста
+
+              // Правка < 500 мс до закрытия — debounce ещё не сработал.
+              // Тап по правому соседу — шаг +1 (анимация 200 мс).
+              final box = tester.getRect(timeoutWheel);
+              await tester.tapAt(box.centerRight - const Offset(5, 0));
+              await tester.pump(const Duration(milliseconds: 100));
+              await tester.pump(const Duration(milliseconds: 150));
+              expect(timeoutFieldText(), '11');
+
+              // Уходим со страницы: dispose обязан закоммитить pending-правку.
+              await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pumpAndSettle();
+
+              final settings = await SoulseekSettingsRepository.instance
+                  .loadAll();
+              expect(settings.searchTimeoutSec, 11);
+              expect(source.searchTimeoutMs, 11000);
+            });
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            debugDefaultTargetPlatformOverride = null;
+          }
+        },
       );
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-
-      expect(timeoutFieldText(), '10'); // дефолт: БД пуста
-
-      // Правка < 500 мс до закрытия — debounce ещё не сработал.
-      // Тап по правому соседу — шаг +1 (анимация 200 мс).
-      final box = tester.getRect(timeoutWheel);
-      await tester.tapAt(box.centerRight - const Offset(5, 0));
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(timeoutFieldText(), '11');
-
-      // Уходим со страницы: dispose обязан закоммитить pending-правку.
-      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-
-      final settings = await SoulseekSettingsRepository.instance.loadAll();
-      expect(settings.searchTimeoutSec, 11);
-      expect(source.searchTimeoutMs, 11000);
-      });
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
-  });
+    },
+  );
 }

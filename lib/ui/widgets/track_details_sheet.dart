@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/lyrics/lyrics_providers.dart';
+import '../../core/lyrics/lyrics_timing.dart';
 import '../../core/providers.dart';
 import '../../models/track.dart';
 import '../../sources/source_registry.dart';
@@ -100,15 +102,23 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = ref.watch(animatedPaletteProvider);
+    final timing = ref.watch(lyricsTimingProvider);
     final t = widget.track;
     final sourceName =
         SourceRegistry.instance.get(t.sourceId)?.displayName ?? t.sourceId;
+
+    final outputLabel =
+        timing.output == AudioOutputKind.wireless ? 'Wireless' : 'Wired';
+    final delay = timing.offset;
+    final outputValue = delay > Duration.zero
+        ? '$outputLabel · +${delay.inMilliseconds} ms'
+        : outputLabel;
 
     return SafeArea(
       top: false,
       child: Container(
         decoration: BoxDecoration(
-          color: colors.elevated,
+          color: colors.background,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Padding(
@@ -190,6 +200,7 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
                 qualityLabel: _qualityLabel,
                 colors: colors,
               ),
+              _DetailRow(label: 'Output', value: outputValue, colors: colors),
             ],
           ),
         ),

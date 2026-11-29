@@ -40,6 +40,13 @@ import '../setup/test_harness.dart';
 /// плеера, поэтому playerServiceProvider нужно подменить.
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -123,7 +130,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -211,19 +217,19 @@ void main() {
   }
 
   testWidgets(
-      'SettingsPage on the root route (desktop section) has no back button',
-      (tester) async {
-    await tester.pumpWidget(wrap(const SettingsPage()));
-    await tester.pumpAndSettle();
+    'SettingsPage on the root route (desktop section) has no back button',
+    (tester) async {
+      await tester.pumpWidget(wrap(const SettingsPage()));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(SettingsPage), findsOneWidget);
-    // Корневой маршрут: canPop() == false → кнопка «назад» не должна
-    // отрисоваться, иначе тап по ней сломал бы Navigator.
-    expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
-  });
+      expect(find.byType(SettingsPage), findsOneWidget);
+      // Корневой маршрут: canPop() == false → кнопка «назад» не должна
+      // отрисоваться, иначе тап по ней сломал бы Navigator.
+      expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
+    },
+  );
 
-  testWidgets(
-      'SettingsPage pushed over another route shows the back button '
+  testWidgets('SettingsPage pushed over another route shows the back button '
       'and tapping it pops back without breaking navigation', (tester) async {
     await tester.pumpWidget(
       wrap(
@@ -231,9 +237,9 @@ void main() {
           builder: (context) => Scaffold(
             body: Center(
               child: ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsPage()),
-                ),
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
                 child: const Text('Open settings'),
               ),
             ),

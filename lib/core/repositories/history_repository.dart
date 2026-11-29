@@ -8,6 +8,7 @@ import '../../sources/source_registry.dart';
 import '../database/app_database.dart';
 import '../artwork_helper.dart';
 import 'playlist_repository.dart';
+import 'track_metadata_repository.dart';
 
 /// Одна запись истории прослушивания: трек + момент воспроизведения.
 class HistoryEntry {
@@ -17,21 +18,21 @@ class HistoryEntry {
   const HistoryEntry({required this.track, required this.playedAt});
 
   Map<String, dynamic> toJson() => {
-        'track': track.toMap(),
-        'played_at': playedAt.millisecondsSinceEpoch,
-      };
+    'track': track.toMap(),
+    'played_at': playedAt.millisecondsSinceEpoch,
+  };
 
   factory HistoryEntry.fromJson(Map<String, dynamic> m) => HistoryEntry(
-        track: Track.fromMap((m['track'] as Map).cast<String, dynamic>()),
-        playedAt:
-            DateTime.fromMillisecondsSinceEpoch((m['played_at'] as num).toInt()),
-      );
+    track: Track.fromMap((m['track'] as Map).cast<String, dynamic>()),
+    playedAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['played_at'] as num).toInt(),
+    ),
+  );
 
   /// Идентичность записи для удаления из UI.
   bool sameAs(HistoryEntry other) =>
       other.track.globalId == track.globalId &&
-      other.playedAt.millisecondsSinceEpoch ==
-          playedAt.millisecondsSinceEpoch;
+      other.playedAt.millisecondsSinceEpoch == playedAt.millisecondsSinceEpoch;
 }
 
 /// Persistence + state-store для истории прослушивания.
@@ -117,9 +118,14 @@ class HistoryRepository {
     _limit = int.tryParse(rawLimit ?? '') ?? defaultLimit;
     _limit = _limit.clamp(1, maxLimit);
 
-    // Загружаем историю из БД.
+    // Загружаем историю из БД. Переименования применяются здесь, а не в БД:
+    // в listen_history остаются исходные имена.
     try {
-      _list = await AppDatabase.instance.loadListenHistory(_limit);
+      final loaded = await AppDatabase.instance.loadListenHistory(_limit);
+      final apply = TrackMetadataRepository.instance.apply;
+      _list = loaded
+          .map((e) => HistoryEntry(track: apply(e.track), playedAt: e.playedAt))
+          .toList();
     } catch (_) {
       _list = [];
     }
@@ -186,10 +192,10 @@ class HistoryRepository {
           ArtworkProvider.instance
               .getFreshCachedArtworkUrl(t.artist, t.title)
               .then((cached) {
-            // Свежий кэш, совпадающий с хранимым URL — менять нечего.
-            if (cached != null && cached == url) return;
-            candidates.add(t);
-          }),
+                // Свежий кэш, совпадающий с хранимым URL — менять нечего.
+                if (cached != null && cached == url) return;
+                candidates.add(t);
+              }),
         );
       }
       if (checks.isNotEmpty) await Future.wait(checks);
@@ -316,7 +322,9 @@ class HistoryRepository {
   /// тестовый хук [flushEnrichmentForTesting] дождался его завершения.
   void _trackCrossArtworkPropagation(Future<void> future) {
     _crossArtworkPropagation.add(future);
-    unawaited(future.whenComplete(() => _crossArtworkPropagation.remove(future)));
+    unawaited(
+      future.whenComplete(() => _crossArtworkPropagation.remove(future)),
+    );
   }
 
   Future<void> _persistArtworkUpdates(Map<String, String> byGlobalId) async {
@@ -340,7 +348,10 @@ class HistoryRepository {
   Future<void> add(Track track) async {
     await ensureLoaded();
     final now = DateTime.now();
-    final entry = HistoryEntry(track: track, playedAt: now);
+    final entry = HistoryEntry(
+      track: TrackMetadataRepository.instance.apply(track),
+      playedAt: now,
+    );
 
     // Сначала атомарная запись в БД: DELETE + INSERT + TRIM выполняются в
     // ОДНОЙ транзакции (один коммит вместо двух).
@@ -348,15 +359,13 @@ class HistoryRepository {
       await AppDatabase.instance.addListenHistoryEntry(entry, limit: _limit);
     } catch (e, st) {
       debugPrint(
-          '[HistoryRepository] Failed to persist history entry: $e\n$st');
+        '[HistoryRepository] Failed to persist history entry: $e\n$st',
+      );
       return; // Не обновляем память, если БД не приняла запись.
     }
 
     // Только после успешной записи обновляем in-memory список.
-    _list = [
-      entry,
-      ..._list.where((e) => e.track.globalId != track.globalId),
-    ];
+    _list = [entry, ..._list.where((e) => e.track.globalId != track.globalId)];
     if (_list.length > _limit) {
       _list = _list.sublist(0, _limit);
     }
@@ -390,7 +399,10 @@ class HistoryRepository {
     final clamped = value.clamp(1, maxLimit);
     if (clamped == _limit) return;
     _limit = clamped;
-    await AppDatabase.instance.setSetting('history_limit_v1', clamped.toString());
+    await AppDatabase.instance.setSetting(
+      'history_limit_v1',
+      clamped.toString(),
+    );
     if (_list.length > _limit) {
       _list = _list.sublist(0, _limit);
       await AppDatabase.instance.trimListenHistory(_limit);
@@ -433,7 +445,8 @@ class HistoryRepository {
       // мёртвый локальный путь и фоновое обогащение его не перезапросит —
       // трек останется без обложки. Живая кастомная обложка (файл на
       // диске есть, напр. ветка «Clear artwork cache») сохраняется.
-      final isDeadCustom = url != null &&
+      final isDeadCustom =
+          url != null &&
           url.contains('custom_artworks') &&
           ArtworkHelper.getCustomArtworkSync(e.track.id) == null;
       if (url != null &&
@@ -520,6 +533,40 @@ class HistoryRepository {
     // после завершения.
     while (_crossArtworkPropagation.isNotEmpty) {
       await Future.wait(List.of(_crossArtworkPropagation));
+    }
+  }
+
+  /// Обновляет `title`/`artist` у всех записей истории для трека [globalId].
+  /// Вызывается после ручного переименования.
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+  }) async {
+    await AppDatabase.instance.updateListenHistoryMetadata(
+      globalId,
+      title,
+      artist,
+    );
+    var changed = false;
+    final next = <HistoryEntry>[];
+    for (final e in _list) {
+      if (e.track.globalId == globalId &&
+          (e.track.title != title || e.track.artist != artist)) {
+        next.add(
+          HistoryEntry(
+            track: e.track.copyWith(title: title, artist: artist),
+            playedAt: e.playedAt,
+          ),
+        );
+        changed = true;
+      } else {
+        next.add(e);
+      }
+    }
+    if (changed) {
+      _list = next;
+      _controller.add(List.unmodifiable(_list));
     }
   }
 

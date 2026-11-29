@@ -23,7 +23,8 @@ class PlayerService extends BaseAudioHandler
     implements PlayerServiceInterface {
   static const double maxBoostDb = kMaxBoostDb;
 
-  PlayerService() : this.withEngine(QueueEngine(backend: JustAudioBackend.mobile()));
+  PlayerService()
+    : this.withEngine(QueueEngine(backend: JustAudioBackend.mobile()));
 
   PlayerService.withEngine(this._engine) {
     _engine.mediaItem.listen(mediaItem.add);
@@ -145,8 +146,9 @@ class PlayerService extends BaseAudioHandler
   Future<void> removeQueueItemAt(int index) => _engine.removeFromQueue(index);
   @override
   Future<void> removeQueueItem(MediaItem mediaItem) async {
-    final index =
-        _engine.trackQueue.indexWhere((t) => t.globalId == mediaItem.id);
+    final index = _engine.trackQueue.indexWhere(
+      (t) => t.globalId == mediaItem.id,
+    );
     if (index >= 0) await _engine.removeFromQueue(index);
   }
 
@@ -166,6 +168,19 @@ class PlayerService extends BaseAudioHandler
   @override
   Future<void> resetCustomArtwork(String trackId) =>
       _engine.resetCustomArtwork(trackId);
+
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) => _engine.updateTrackMetadata(
+    globalId,
+    title: title,
+    artist: artist,
+    artworkUrl: artworkUrl,
+  );
 
   @override
   Future<void> saveSession() => _engine.saveSession();
