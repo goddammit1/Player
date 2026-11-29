@@ -489,6 +489,10 @@ void main() {
 
     // _AddNewCard не обёрнут в DragTarget — порядок меняться не должен.
     expect(repoOrder(), orderBefore);
+
+    // createThree() в runAsync оставляет 300-мс debounce-persist —
+    // дренируем его, иначе '!timersPending' и запись в закрытую БД.
+    await tester.runAsync(() => PlaylistRepository.instance.flush());
   });
 
   testWidgets('drag down to last position moves card to the end', (
@@ -614,6 +618,10 @@ void main() {
         two.id,
         one.id,
       ], reason: 'drop на свою «дырку» не должен менять порядок');
+
+      // createThree() в runAsync оставляет 300-мс debounce-persist —
+      // дренируем его, иначе '!timersPending' и запись в закрытую БД.
+      await tester.runAsync(() => PlaylistRepository.instance.flush());
     },
   );
 

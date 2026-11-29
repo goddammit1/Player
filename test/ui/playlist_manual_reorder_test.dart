@@ -368,6 +368,11 @@ void main() {
 
     expect(find.byKey(const ValueKey('edit_order_button')), findsNothing);
     expect(find.byType(SliverReorderableList), findsNothing);
+
+    // createPlaylistWithTracks() мутирует репозиторий в runAsync и оставляет
+    // 300-мс debounce-persist. Дренируем его в реальном loop, иначе
+    // binding падает на '!timersPending', а таймер пишет в уже закрытую БД.
+    await tester.runAsync(() => PlaylistRepository.instance.flush());
   });
 
   testWidgets(
@@ -487,6 +492,9 @@ void main() {
       isTrue,
       reason: 'Date: порядок добавления A, B, C — без ручных правок',
     );
+
+    // Дренируем возможный debounce-persist до конца теста (см. A2).
+    await tester.runAsync(() => PlaylistRepository.instance.flush());
   });
 
   testWidgets(
@@ -521,6 +529,9 @@ void main() {
         isTrue,
         reason: 'C выше A выше B — сохранённый manual-порядок отображён',
       );
+
+      // Дренируем возможный debounce-persist до конца теста (см. A2).
+      await tester.runAsync(() => PlaylistRepository.instance.flush());
     },
   );
 }
