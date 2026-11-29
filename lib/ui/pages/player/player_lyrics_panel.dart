@@ -1242,18 +1242,18 @@ class _PillLabel extends StatelessWidget {
 
 class _MotionSpring {
   _MotionSpring({
+    required this.stiffness,
     required double value,
-    required double stiffness,
     required double dampingRatio,
     required this.epsilon,
-  }) : stiffness = stiffness,
-       _value = value,
-       _target = value,
-       _damping = 2 * dampingRatio * math.sqrt(stiffness);
+  }) : _value = value,
+       _target = value {
+    _damping = 2 * dampingRatio * math.sqrt(stiffness);
+  }
 
   final double stiffness;
   final double epsilon;
-  final double _damping;
+  late final double _damping;
 
   double _value;
   double _target;

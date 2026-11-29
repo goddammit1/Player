@@ -868,8 +868,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   Future<String?> _completeCachePath(String cacheKey) async {
     final entry = await _channel.getCacheEntry(cacheKey);
     if (entry == null || !entry.complete) return null;
-    if (kDebugMode)
+    if (kDebugMode) {
       debugPrint('[Soulseek] cache hit: $cacheKey → ${entry.localPath}');
+    }
     return entry.localPath;
   }
 

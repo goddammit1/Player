@@ -104,3 +104,7 @@ window_shot*.png
 /verify_*.txt
 /crash_*.txt
 /logcat*.txt
+
+# Vendored Flutter packages — don't commit their Gradle build caches
+/third_party/*/android/.gradle/
+/third_party/*/android/build/

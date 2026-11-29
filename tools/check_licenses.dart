@@ -145,7 +145,10 @@ Map<String, String> _packageDirs(File configFile) {
   final raw = jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
   final packages = raw['packages'];
   if (packages is! List) return {};
-  final base = configFile.parent.uri;
+  // Абсолютный базовый URI: у path-зависимостей rootUri относительный
+  // (`../third_party/...`), и при resolve от относительного базы получается
+  // путь без схемы `file`, который раньше молча отбрасывался.
+  final base = configFile.absolute.parent.uri;
   final out = <String, String>{};
   for (final entry in packages) {
     if (entry is! Map) continue;

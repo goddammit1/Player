@@ -50,6 +50,24 @@ because the Additional Terms require the full text with the object code.
 
 ---
 
+## audio_waveforms
+
+- **Project:** audio_waveforms — audio waveform rendering/recording plugin
+- **Upstream:** <https://github.com/SimformSolutionsPvtLtd/audio_waveforms>
+- **Version:** 2.0.2
+- **License:** MIT
+- **Vendored copy:** [`third_party/audio_waveforms/`](third_party/audio_waveforms/)
+- **Full license text:** [`third_party/audio_waveforms/LICENSE`](third_party/audio_waveforms/LICENSE)
+
+The package is vendored instead of fetched from pub.dev because the lyrics
+editor needs a native fix that upstream does not have yet: the Android
+waveform extractor is hardened against a crash on short/malformed files
+(see the comment above `dependency_overrides` in `pubspec.yaml`). The copy is
+2.0.2 plus that patch; MIT permits modification provided the copyright and
+permission notice are kept, and `LICENSE` is shipped next to the source.
+
+---
+
 ## Other third-party packages
 
 Dart/Flutter dependencies keep their own licenses; their texts are registered
@@ -61,9 +79,10 @@ A machine-readable audit is available via:
 dart run tools/check_licenses.dart
 ```
 
-It resolves every package from `.dart_tool/package_config.json`, reads its
-`LICENSE`/`COPYING` files, and flags incompatible or unknown licenses. Current
-result: **179 packages, 0 incompatible, 0 needing review**.
+It resolves every package from `.dart_tool/package_config.json` (including
+path-based `dependency_overrides`), reads its `LICENSE`/`COPYING` files, and
+flags incompatible or unknown licenses. Current result: **181 packages,
+0 incompatible, 0 needing review**.
 
 The dependency set is MIT, BSD-2/3-Clause, Apache-2.0, ISC, Zlib, BSL-1.0 and
 MPL-2.0. All are compatible with GPL-3.0:

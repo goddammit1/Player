@@ -992,8 +992,9 @@ class ArtworkProvider {
         for (final apiRaw in apiArtists) {
           final api = apiRaw.toLowerCase();
           if (api == want) return true;
-          if (want.length > 2 && (api.contains(want) || want.contains(api)))
+          if (want.length > 2 && (api.contains(want) || want.contains(api))) {
             return true;
+          }
         }
       }
       return false;
