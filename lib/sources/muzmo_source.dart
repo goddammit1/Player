@@ -16,14 +16,21 @@ import 'playback_source.dart';
 import 'track_source.dart';
 
 class MuzmoSource implements TrackSource {
-  static const String _baseUrl = 'https://rmr.muzmo.cc';
+  /// Зеркало по умолчанию; пользователь может переопределить его в
+  /// Settings → Sources (ключ [settingsKey]) — при блокировке/переезде
+  /// домена старые версии не остаются без источника.
+  static const String defaultBaseUrl = 'https://rmr.muzmo.cc';
+  static const String settingsKey = 'muzmo_base_url';
+
   static const String _userAgent =
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
+  String _baseUrl = defaultBaseUrl;
+
   final Dio _dio = Dio(
     BaseOptions(
-      baseUrl: _baseUrl,
+      baseUrl: defaultBaseUrl,
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
       followRedirects: true,
@@ -31,7 +38,7 @@ class MuzmoSource implements TrackSource {
         'User-Agent': _userAgent,
         'Accept': 'text/html,application/xhtml+xml',
         'Accept-Language': 'ru,en;q=0.9',
-        'Referer': '$_baseUrl/',
+        'Referer': '$defaultBaseUrl/',
       },
       validateStatus: (code) => code != null && code < 500,
       responseType: ResponseType.plain,
@@ -60,9 +67,55 @@ class MuzmoSource implements TrackSource {
   @override
   String get displayName => 'Muzmo';
 
-  MuzmoSource({YoutubeCache? cache})
+  MuzmoSource({YoutubeCache? cache, String? baseUrl})
       : cache = cache ?? YoutubeCache.instance {
     _dio.interceptors.add(CookieManager(CookieJar()));
+    if (baseUrl != null) setBaseUrl(baseUrl);
+  }
+
+  /// Текущее зеркало (без завершающего слэша).
+  String get baseUrl => _baseUrl;
+
+  /// Нормализует адрес зеркала: добавляет `https://`, убирает завершающие
+  /// слэши и отклоняет query/fragment. `null` — адрес невалиден.
+  static String? normalizeBaseUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+    final uri = Uri.tryParse(withScheme);
+    final hostValid = uri != null &&
+        (RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(uri.host) ||
+            RegExp(r'^\[[0-9a-fA-F:]+\]$').hasMatch(uri.host));
+    if (uri == null ||
+        !hostValid ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    var normalized = withScheme;
+    while (normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
+  }
+
+  /// Переключает источник на другое зеркало без перезапуска: сбрасывает
+  /// сессию и кэши, чтобы новые запросы не смешивались со старым доменом.
+  /// Возвращает `false`, если адрес невалиден.
+  bool setBaseUrl(String raw) {
+    final normalized = normalizeBaseUrl(raw);
+    if (normalized == null) return false;
+    if (normalized == _baseUrl) return true;
+    _baseUrl = normalized;
+    _dio.options.baseUrl = normalized;
+    _dio.options.headers['Referer'] = '$normalized/';
+    _initialized = false;
+    _initFuture = null;
+    _type2Cache.clear();
+    _cdnResolveCache.clear();
+    return true;
   }
 
   Future<void> _ensureSession() {
@@ -435,7 +488,7 @@ class MuzmoSource implements TrackSource {
 
     return RemoteStream(
       Uri.parse(directUrl),
-      headers: const {
+      headers: {
         'User-Agent': _userAgent,
         'Referer': '$_baseUrl/',
       },

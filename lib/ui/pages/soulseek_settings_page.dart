@@ -408,6 +408,49 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     }
   }
 
+  /// Генерирует случайный свободный аккаунт Soulseek, сохраняет его и
+  /// сразу подключается. В Soulseek нет регистрации на сайте: любой
+  /// свободный логин и пароль регистрируются при первом подключении.
+  Future<void> _generateAccount() async {
+    final typedUsername = _usernameController.text.trim();
+    final hasRealCredential = _passwordController.text.isNotEmpty ||
+        (typedUsername.isNotEmpty && typedUsername != _savedUsername);
+    if (hasRealCredential) {
+      final confirmed = await showAppConfirmDialog(
+        context: context,
+        title: 'Generate new account?',
+        subtitle:
+            'The current username and password will be replaced by a new '
+            'random Soulseek account and the app will reconnect.',
+        confirmLabel: 'Generate',
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    HapticHelper.medium(ref: ref);
+    final account = SoulseekCredentials.generateAccount();
+    final username = account.username;
+    final password = account.password;
+
+    _usernameController.text = username;
+    _passwordController.text = password;
+    setState(() => _obscurePassword = true);
+
+    final saved = await _trySaveCredentials(username, password);
+    if (!mounted) return;
+    if (!saved) {
+      HapticHelper.error(ref: ref);
+      showErrorSnack(
+        context,
+        "Account generated, but credentials couldn't be saved on this "
+        'device. See Advanced → Storage diagnostics.',
+      );
+      return;
+    }
+    showSnack(context, 'Account $username created. Connecting…');
+    await _connect();
+  }
+
   Future<void> _cancelConnect() async {
     HapticHelper.weak(ref: ref);
     if (!_connectInFlight) {
@@ -701,10 +744,18 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
           key: _connectionSectionKey,
           child: _buildStatusCard(colors),
         ),
-        _buildP2PNote(colors),
+        _buildInfoCard(colors),
 
         _SectionLabel(title: 'Account', colors: colors),
         _buildAccountGroup(colors),
+        if (_usernameController.text.trim().isEmpty ||
+            _passwordController.text.isEmpty)
+          _Caption(
+            text: 'No sign-up needed: Soulseek registers any free username '
+                'and password on first connect. Generate a ready account '
+                'below or pick your own.',
+            colors: colors,
+          ),
 
         _SectionLabel(title: 'Search', colors: colors),
         _buildSearchGroup(colors),
@@ -841,33 +892,52 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     }
   }
 
-  Widget _buildP2PNote(AppColors colors) {
+  Widget _buildInfoCard(AppColors colors) {
+    final textStyle = TextStyle(
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      height: 1.4,
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.elevated,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.outline),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
               Icons.info_outline_rounded,
-              size: 14,
-              color: colors.textTertiary,
+              size: 16,
+              color: colors.textSecondary,
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Soulseek is a peer-to-peer network: you download directly '
-              'from other users, and your shared folder is visible to them.',
-              style: TextStyle(
-                color: colors.textTertiary,
-                fontSize: 12,
-                height: 1.4,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Soulseek is a peer-to-peer network: you download directly '
+                    'from other users, and your shared folder is visible to '
+                    'them.',
+                    style: textStyle,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Soulseek support includes a modified version of '
+                    'Soulseek.NET. It is not maintained by, endorsed by, or '
+                    'affiliated with the Soulseek.NET project or its authors.',
+                    style: textStyle,
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -912,6 +982,37 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               },
             ),
           ),
+          if (!connected)
+            Material(
+              color: colors.elevatedVariant,
+              child: InkWell(
+                onTap: busy ? null : _generateAccount,
+                child: SizedBox(
+                  height: 56,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        color: colors.textPrimary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Generate account',
+                        style: TextStyle(
+                          color: busy
+                              ? colors.textTertiary
+                              : colors.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (_accountDirty)
             Material(
               color: colors.accent,

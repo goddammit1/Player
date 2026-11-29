@@ -24,6 +24,7 @@ import 'appearance_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'soulseek_settings_page.dart';
+import 'sources_page.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -85,6 +86,17 @@ class SettingsPage extends ConsumerWidget {
                         onTap: () => Navigator.of(
                           context,
                         ).push(MaterialPageRoute(builder: (_) => const CachePage())),
+                      ),
+                      _SectionTile(
+                        colors: colors,
+                        icon: Icons.language_rounded,
+                        title: 'Sources',
+                        subtitle: 'Muzmo mirror and availability',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const SourcesPage(),
+                          ),
+                        ),
                       ),
                       _SectionTile(
                         colors: colors,

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'core/database/app_database.dart';
+import 'core/app_licenses.dart';
 import 'core/artwork_helper.dart';
 import 'core/platform/app_paths.dart';
 import 'core/platform/haptic_helper.dart';
@@ -19,7 +20,9 @@ import 'core/backup/playlist_backup.dart';
 import 'core/repositories/playlist_repository.dart';
 import 'core/providers.dart';
 import 'core/soulseek_settings_repository.dart';
+import 'core/session_log_buffer.dart';
 import 'core/youtube_cache.dart';
+import 'sources/muzmo_source.dart';
 import 'sources/soulseek_desktop/soulseek_desktop_channel.dart';
 import 'sources/soulseek_session_transfers.dart';
 import 'sources/soulseek_source.dart';
@@ -41,7 +44,15 @@ import 'ui/desktop/desktop_layout.dart' show isDesktop;
 Future<void> main() async {
   runZonedGuarded<Future<void>>(
     () async {
+      // Кольцевой буфер логов — до инициализации биндинга, чтобы поймать
+      // максимум диагностики первых секунд (DIAG-01).
+      SessionLogBuffer.install();
+
       WidgetsFlutterBinding.ensureInitialized();
+
+      // GPL-3.0 и сторонние компоненты — в общий реестр лицензий
+      // (Settings → About → Open-source licenses).
+      AppLicenses.register();
 
       // === ДЕСКТОП: ИНИЦИАЛИЗАЦИЯ SQLITE FFI (Windows/Linux) ===
       // На Android/iOS sqflite работает через нативные плагины.
@@ -122,6 +133,7 @@ Future<void> main() async {
       // применяем их сразу после registerDefaults — фильтры работают
       // после рестарта без открытия страницы настроек.
       await _applySoulseekSettingsOnStartup();
+      await _applyMuzmoMirrorOnStartup();
       // ==========================================================
 
       // === SOULSEEK: СИНК В НАТИВ (Фаза B, разрыв №3) ===
@@ -221,6 +233,23 @@ Future<void> _applySoulseekSettingsOnStartup() async {
         .applyToSource(source, settings: settings);
   } catch (e) {
     debugPrint('[Soulseek] startup settings apply failed: $e');
+  }
+}
+
+/// Применяет сохранённое зеркало Muzmo из настроек. Пустое/битое значение
+/// игнорируется — источник остаётся на [MuzmoSource.defaultBaseUrl].
+Future<void> _applyMuzmoMirrorOnStartup() async {
+  try {
+    final raw = await AppDatabase.instance.getSetting(MuzmoSource.settingsKey);
+    if (raw == null || raw.trim().isEmpty) return;
+    final source = SourceRegistry.instance.get('muzmo');
+    if (source is MuzmoSource) {
+      if (!source.setBaseUrl(raw)) {
+        debugPrint('[Muzmo] ignoring invalid mirror in settings: $raw');
+      }
+    }
+  } catch (e) {
+    debugPrint('[Muzmo] startup mirror apply failed: $e');
   }
 }
 

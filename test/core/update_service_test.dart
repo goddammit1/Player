@@ -106,6 +106,9 @@ void main() {
       dio = Dio();
       adapter = DioAdapter(dio: dio);
       UpdateService.setDioForTesting(dio);
+      // Существующие тесты покрывают REST-фолбэк; манифест проверяется
+      // отдельной группой ниже.
+      UpdateService.setManifestEnabledForTesting(false);
       // Тесты идут и на Windows-хосте: по умолчанию проверяем APK-сценарий.
       UpdateService.setAssetNameForTesting(UpdateService.androidAssetName);
       _mockPackageInfo('2.5.2');
@@ -114,6 +117,7 @@ void main() {
     tearDown(() {
       UpdateService.setDioForTesting(null);
       UpdateService.setAssetNameForTesting(null);
+      UpdateService.setManifestEnabledForTesting(true);
     });
 
     Map<String, dynamic> ghRelease({
@@ -280,6 +284,192 @@ void main() {
           contains('player-windows-x64.zip'),
         )),
       );
+    });
+  });
+
+  group('UpdateService.check (static version.json)', () {
+    late Dio dio;
+    late DioAdapter adapter;
+
+    setUp(() {
+      dio = Dio();
+      adapter = DioAdapter(dio: dio);
+      UpdateService.setDioForTesting(dio);
+      UpdateService.setManifestEnabledForTesting(true);
+      UpdateService.setAssetNameForTesting(UpdateService.androidAssetName);
+      _mockPackageInfo('2.5.2');
+    });
+
+    tearDown(() {
+      UpdateService.setDioForTesting(null);
+      UpdateService.setAssetNameForTesting(null);
+      UpdateService.setManifestEnabledForTesting(true);
+    });
+
+    Map<String, dynamic> manifest({
+      String version = '3.0.0',
+      Map<String, String>? assets,
+    }) =>
+        {
+          'schema': 1,
+          'version': version,
+          'name': 'Player $version',
+          'notes': 'manifest notes',
+          'page_url':
+              'https://github.com/goddammit1/Player/releases/tag/v$version',
+          'assets': assets ??
+              {
+                'android':
+                    'https://github.com/goddammit1/Player/releases/download/'
+                        'v$version/app-release.apk',
+                'windows':
+                    'https://github.com/goddammit1/Player/releases/download/'
+                        'v$version/player-windows-x64.zip',
+              },
+        };
+
+    test('берёт версию и ассет из манифеста, не трогая REST API', () async {
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(200, manifest()),
+      );
+
+      final result = await UpdateService.check();
+      expect(result.currentVersion, '2.5.2');
+      expect(result.updateAvailable, isTrue);
+      expect(result.release.version, '3.0.0');
+      expect(result.release.notes, 'manifest notes');
+      expect(
+        result.release.assetUrl,
+        endsWith('/v3.0.0/app-release.apk'),
+      );
+    });
+
+    test('Windows: из манифеста берётся zip', () async {
+      UpdateService.setAssetNameForTesting(UpdateService.windowsAssetName);
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(200, manifest()),
+      );
+
+      final result = await UpdateService.check();
+      expect(
+        result.release.assetUrl,
+        endsWith('/v3.0.0/player-windows-x64.zip'),
+      );
+    });
+
+    test('манифест недоступен — прозрачный фолбэк на REST API', () async {
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(404, {'message': 'Not Found'}),
+      );
+      adapter.onGet(
+        'https://api.github.com/repos/goddammit1/Player/releases?per_page=10',
+        (server) => server.reply(200, [
+          {
+            'tag_name': 'v3.1.0',
+            'name': '',
+            'body': '',
+            'draft': false,
+            'prerelease': false,
+            'html_url':
+                'https://github.com/goddammit1/Player/releases/tag/v3.1.0',
+            'assets': [
+              {
+                'name': 'app-release.apk',
+                'browser_download_url':
+                    'https://github.com/goddammit1/Player/releases/download/'
+                        'x/app-release.apk',
+              },
+            ],
+          },
+        ]),
+      );
+
+      final result = await UpdateService.check();
+      expect(result.release.version, '3.1.0');
+    });
+
+    test('stable без обновления — API не вызывается', () async {
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(200, manifest(version: '2.5.2')),
+      );
+
+      // Если бы сервис пошёл в API, мок не нашёл бы маршрут и тест упал.
+      final result = await UpdateService.check();
+      expect(result.updateAvailable, isFalse);
+    });
+
+    test('бета-сборка без обновления в манифесте — ищет бету в API',
+        () async {
+      _mockPackageInfo('3.0.0-beta.1');
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(200, manifest(version: '2.5.2')),
+      );
+      adapter.onGet(
+        'https://api.github.com/repos/goddammit1/Player/releases?per_page=10',
+        (server) => server.reply(200, [
+          {
+            'tag_name': 'v3.0.0-beta.2',
+            'name': '',
+            'body': '',
+            'draft': false,
+            'prerelease': true,
+            'html_url':
+                'https://github.com/goddammit1/Player/releases/tag/v3.0.0-beta.2',
+            'assets': [
+              {
+                'name': 'app-release.apk',
+                'browser_download_url':
+                    'https://github.com/goddammit1/Player/releases/download/'
+                        'x/app-release.apk',
+              },
+            ],
+          },
+        ]),
+      );
+
+      final result = await UpdateService.check();
+      expect(result.release.version, '3.0.0-beta.2');
+      expect(result.updateAvailable, isTrue);
+    });
+
+    test('манифест без ассета платформы — фолбэк на REST API', () async {
+      adapter.onGet(
+        UpdateService.versionManifestUrl,
+        (server) => server.reply(
+          200,
+          manifest(assets: {'windows': 'https://example.com/p.zip'}),
+        ),
+      );
+      adapter.onGet(
+        'https://api.github.com/repos/goddammit1/Player/releases?per_page=10',
+        (server) => server.reply(200, [
+          {
+            'tag_name': 'v3.2.0',
+            'name': '',
+            'body': '',
+            'draft': false,
+            'prerelease': false,
+            'html_url':
+                'https://github.com/goddammit1/Player/releases/tag/v3.2.0',
+            'assets': [
+              {
+                'name': 'app-release.apk',
+                'browser_download_url':
+                    'https://github.com/goddammit1/Player/releases/download/'
+                        'x/app-release.apk',
+              },
+            ],
+          },
+        ]),
+      );
+
+      final result = await UpdateService.check();
+      expect(result.release.version, '3.2.0');
     });
   });
 }

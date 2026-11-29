@@ -1,0 +1,15 @@
+This is a modified version of Soulseek.NET.  It is not maintained by,
+endorsed by, or affiliated with the Soulseek.NET project or its author(s).
+
+The copy bundled with Player includes the SeekerAndroid modifications
+(Latin-1 filename fallback, address resolver support, listener state and
+transfer lookup methods). The unmodified Windows build uses Soulseek.NET
+10.0.2 from NuGet.
+
+Full license and Additional Terms pursuant to Section 7 of the GPLv3:
+`LICENSE` in this directory (also shipped as an app asset and available in
+Settings → About → Licenses → Soulseek.NET).
+
+Source: https://github.com/goddammit1/Player
+Upstream: https://github.com/jpdillingham/Soulseek.NET
+SeekerAndroid: https://github.com/nicholasgcoles/Seeker

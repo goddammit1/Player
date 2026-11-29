@@ -4,6 +4,33 @@
 > **Платформы:** Android (основная), Windows (десктоп), iOS (сборка без подписи через Codemagic)
 > **Цель:** перевести плеер из режима «для личного использования» в продукт, готовый к публичной раздаче сотням и тысячам пользователей без падения инфраструктуры, юридических конфликтов и тупиков в UX.
 
+**Прогресс:** 7 пунктов выполнено полностью, 1 частично (INF-02), 10 не начато.
+
+## Журнал выполнения
+
+| Дата | Пункт | Что сделано |
+|---|---|---|
+| 2026-11-29 | **LEG-01** ✅ | Добавлен корневой `LICENSE` (GPL-3.0), корневой `THIRD_PARTY_NOTICES.md` (Vibra + Soulseek.NET), раздел «Лицензия» в `README.md` переписан под GPL-3.0. |
+| 2026-11-29 | **LEG-02** ✅ | Собственный экран Settings → About → Licenses: шапка с иконкой/версией/копирайтом, кнопки Source code / GPL-3.0 / Report issue, поиск, группы (прямые, транзитивные, Flutter engine), версии и чипы типов, анимированная детальная страница с моноширинным текстом. `LICENSE` подключён как первый пункт через `LicenseRegistry`. Также закрыты Additional Terms §7 Soulseek.NET: `soulseek-wrapper/NOTICE`, уведомление на экране Soulseek, полный LICENSE в ассетах и в деталях пакета. |
+| 2026-11-29 | **LEG-аудит** ✅ | `tools/check_licenses.dart`: 179 пакетов, 0 несовместимых, 0 требующих проверки. MIT/BSD/Apache-2.0/MPL-2.0 совместимы с GPL-3.0; GPL-2.0-only/AGPL/проприетарных нет. Результат и пояснения — в `THIRD_PARTY_NOTICES.md`. |
+| 2026-11-29 | **INF-02** 🟡 | Сжаты лимиты: `MAX_COMPRESSED_BYTES` 256 КБ, `MAX_DECOMPRESSED_BYTES` 4 МБ, `MAX_TRACKS` 3 000 (сервер + клиент). KV-снимкам добавлен `expirationTtl` 180 дней. Осталось: домен, отключение ECH, rate limit на `/api/genius` (нужен доступ к Cloudflare). |
+| 2026-11-29 | **INF-03** ✅ | `UpdateService` сначала читает статический `releases/latest/download/version.json` с CDN, при ошибке/бете — REST API. Добавлены `tools/build_version_manifest.ps1` и тесты манифеста (6 сценариев). |
+| 2026-11-29 | **SRC-01** ✅ | В `SoulseekSettingsPage` — кнопка Generate account (случайные `user_<8hex>` + 16-символьный пароль, сохранение и немедленное подключение) и подпись, что регистрация на сайте не нужна. Генератор вынесен в `SoulseekCredentials.generateAccount()` и покрыт тестами. |
+| 2026-11-29 | **DIAG-01** ✅ | `lib/core/session_log_buffer.dart`: перехват `debugPrint`, кольцевой буфер на 1 000 строк, маскирование паролей/токенов/путей пользователя. В `AboutPage` — плитка Diagnostic logs (Copy/Share) с шапкой: версия, ОС, источники, Soulseek, лимиты кэша. |
+| 2026-11-29 | **SRC-02** ✅ | Зеркало Muzmo хранится в `settings` (`muzmo_base_url`), применяется на старте и сразу при сохранении. Новая страница Settings → Sources: валидация URL, Save, Reset на `https://rmr.muzmo.cc`. Удалённый `config.json` (опциональный пункт) пока не подключён. |
+| 2026-11-29 | **DIST-03** ✅ | README: раздел «Установка» с Obtainium, ручной установкой APK, обходом Play Protect/SmartScreen и отпечатком SHA-256 сертификата подписи (`42:C1:…:EE:08`). Инструкция для iOS. Публикация тех же шагов на странице релиза — при первом релизе. |
+
+**Проверено на устройстве** (OnePlus PLC110, Android 16, debug `com.player.player.debug`, 4.1.0+38):
+
+- About: все новые плитки; экран лицензий и полный текст GPL-3.0 для `Soulseek.NET`.
+- Licenses: шапка с иконкой/версией/копирайтом, поиск (`gpl` → Player, Soulseek.NET, Vibra), чипы типов, детальная страница GPL с сохранёнными абзацами; «Source code» открывает браузер.
+- Licenses (после правок): без тире у Vibra/Player, GPL-абзацы с пустыми строками и обычным шрифтом, кликабельный «GitHub» в копирайте, ссылка на `/tree/v4.1.0`, MPL-чип голубой; нижний отступ под системную навигацию.
+- Diagnostic logs: отчёт на 183–226 строк, версия/ОС/источники/Soulseek/лимиты кэша; токен в логе замаскирован до `<redacted>`.
+- Sources: невалидный URL отклоняется, валидное зеркало сохраняется и нормализуется, Reset возвращает `https://rmr.muzmo.cc`.
+- Soulseek: Generate account создал `user_bc904157`, сохранил и подключил к сети; на экране видно уведомление о модифицированном Soulseek.NET (Additional Terms §7).
+- Check for updates: `version.json` вернул 404 → прозрачный фолбэк на GitHub API → «You're up to date».
+- Логи: `build/device_logs_2026-11-29.txt`; скриншоты: `build/device_screens/`.
+
 ---
 
 ## 0. Каналы распространения и ограничения площадок
@@ -22,16 +49,16 @@
 
 | ID | Приоритет | Блок | Задача | Ключевые файлы |
 |---|:---:|---|---|---|
-| **LEG-01** | **P0** | Лицензии | Открыть проект под GPL-3.0 (требование Soulseek.NET и Vibra) | `LICENSE`, `README.md`, `soulseek-wrapper/THIRD_PARTY_NOTICES.md` |
-| **LEG-02** | **P0** | Лицензии | Экран лицензий и правовой дисклеймер в приложении | `lib/ui/pages/about_page.dart` |
+| **LEG-01** | **P0** | Лицензии | ✅ Открыть проект под GPL-3.0 (требование Soulseek.NET и Vibra) | `LICENSE`, `README.md`, `soulseek-wrapper/THIRD_PARTY_NOTICES.md` |
+| **LEG-02** | **P0** | Лицензии | ✅ Экран лицензий и правовой дисклеймер в приложении | `lib/ui/pages/about_page.dart` |
 | **ID-01** | **P0** | Брендинг | Уникальное имя, `applicationId`, схема deep-link и пути данных (до первого релиза) | `android/app/build.gradle.kts`, `AndroidManifest.xml`, `windows/runner/Runner.rc`, `lib/main.dart` |
 | **INF-01** | **P0** | Инфраструктура | Вынести токены Genius из клиента на Cloudflare Worker (`share-server`): пул ключей (`N × 10 000 req/24h`) с ротацией по `x-ratelimit-*` + edge-кэш без добавления новых источников обложек | `share-server/src/index.ts`, `lib/sources/artwork_provider.dart`, `env.json.example` |
-| **INF-02** | **P0** | Инфраструктура | Свой домен для `share-server`, отключение ECH, защита от лимитов KV и блокировок в РФ. Этап 1 — Cloudflare Worker; будущий этап 2 — перенос на VPS под тем же доменом | `share-server/wrangler.jsonc`, `share-server/src/limits.ts`, `share-server/src/storage.ts` |
-| **INF-03** | **P1** | Инфраструктура | Перевести проверку обновлений с GitHub REST API (лимит 60 req/ч с IP) на статический `version.json` | `lib/core/update_service.dart` |
-| **SRC-01** | **P0** | Источники | Автосоздание/подсказка аккаунта Soulseek в 1 тап («из коробки» для новичков) | `lib/ui/pages/soulseek_settings_page.dart`, `lib/core/soulseek_credentials.dart` |
-| **SRC-02** | **P1** | Источники | Удалённый конфиг + ручная настройка зеркала Muzmo (на случай смены домена `rmr.muzmo.cc`) | `lib/sources/muzmo_source.dart`, `lib/ui/pages/settings_page.dart` |
+| **INF-02** | **P0** | Инфраструктура | 🟡 Свой домен для `share-server`, отключение ECH, защита от лимитов KV и блокировок в РФ. Этап 1 — Cloudflare Worker; будущий этап 2 — перенос на VPS под тем же доменом (лимиты и TTL уже сделаны) | `share-server/wrangler.jsonc`, `share-server/src/limits.ts`, `share-server/src/storage.ts` |
+| **INF-03** | **P1** | Инфраструктура | ✅ Перевести проверку обновлений с GitHub REST API (лимит 60 req/ч с IP) на статический `version.json` | `lib/core/update_service.dart` |
+| **SRC-01** | **P0** | Источники | ✅ Автосоздание/подсказка аккаунта Soulseek в 1 тап («из коробки» для новичков) | `lib/ui/pages/soulseek_settings_page.dart`, `lib/core/soulseek_credentials.dart` |
+| **SRC-02** | **P1** | Источники | ✅ Удалённый конфиг + ручная настройка зеркала Muzmo (на случай смены домена `rmr.muzmo.cc`) | `lib/sources/muzmo_source.dart`, `lib/ui/pages/settings_page.dart` |
 | **SRC-03** | **P1** | Источники | Настройка HTTP/SOCKS5-прокси и индикация недоступности источника в регионе (SoundCloud) | `lib/sources/soundcloud_source.dart`, `lib/search/search.dart`, `lib/ui/pages/search_page.dart` |
-| **DIAG-01**| **P0** | Диагностика | Кольцевой буфер логов сессии и кнопка «Share debug logs» для пользовательских баг-репортов | `lib/core/session_log_buffer.dart` *(новое)*, `lib/ui/pages/about_page.dart`, `lib/ui/widgets/app_dialogs.dart` |
+| **DIAG-01**| **P0** | Диагностика | ✅ Кольцевой буфер логов сессии и кнопка «Share debug logs» для пользовательских баг-репортов | `lib/core/session_log_buffer.dart` *(новое)*, `lib/ui/pages/about_page.dart`, `lib/ui/widgets/app_dialogs.dart` |
 | **DIAG-02**| **P2** | Диагностика | Опциональный сбор крэшей (Sentry / GlitchTip) с переключателем в настройках | `lib/main.dart`, `lib/ui/pages/settings_page.dart` |
 | **UX-01** | **P1** | UX / Локализация | Локализация интерфейса (`ru` + `en`) через `flutter_localizations` | `pubspec.yaml`, `lib/l10n/`, `lib/ui/**` |
 | **UX-02** | **P1** | UX / Онбординг | Короткий онбординг при первом запуске (источники, Soulseek lossless, плитка Shazam, бэкапы) | `lib/ui/pages/home_page.dart`, `lib/ui/widgets/` |
@@ -39,13 +66,15 @@
 | **UX-04** | **P2** | Источники | Поддержка локальных аудиофайлов с устройства (MP3/FLAC/M4A) | `lib/sources/local_files_source.dart` *(новое)* |
 | **DIST-01**| **P1** | Доставка | HTTPS Android App Links (`assetlinks.json` на своём домене) вместо только `playerapp://` | `android/app/src/main/AndroidManifest.xml`, `share-server/src/index.ts` |
 | **DIST-02**| **P1** | Доставка | CI/CD (GitHub Actions): автосборка `--split-per-abi` APK, Windows-инсталлятора и SHA-256 | `.github/workflows/release.yml` *(новое)*, `tools/build_release.ps1`, `tools/build_windows.ps1` |
-| **DIST-03**| **P1** | Доставка | Поддержка Obtainium и понятный гайд по обходу Google Play Protect / Windows SmartScreen | `README.md`, страница релиза |
+| **DIST-03**| **P1** | Доставка | ✅ Поддержка Obtainium и понятный гайд по обходу Google Play Protect / Windows SmartScreen | `README.md`, страница релиза |
 
 ---
 
 ## 2. Блок 1 — Лицензии, юридическая чистота и идентификация (P0)
 
-### LEG-01. Соответствие GPL-3.0
+### LEG-01. Соответствие GPL-3.0 ✅
+**Статус:** выполнено 2026-11-29. Корневой `LICENSE` (полный текст GPL-3.0), `THIRD_PARTY_NOTICES.md` с Vibra и Soulseek.NET, README обновлён.
+
 **Проблема:**
 - В `soulseek-wrapper/` используется `Soulseek.NET` под лицензией **GPLv3** (`soulseek-wrapper/LICENSE`, `soulseek-wrapper/THIRD_PARTY_NOTICES.md`).
 - Нативный модуль распознавания музыки (`android/app/src/main/cpp/player_vibra.cpp`) линкует библиотеку **Vibra** под **GPL-3.0** (`CHANGELOG.md:91`).
@@ -55,7 +84,9 @@
 1. Добавить корневой файл `LICENSE` с текстом GNU GPL v3.0.
 2. Обновить раздел «Лицензия» в `README.md`: указать GPL-3.0 и перечислить сторонние GPL-компоненты (`Soulseek.NET`, `Vibra`).
 
-### LEG-02. Экран лицензий и дисклеймер в `AboutPage`
+### LEG-02. Экран лицензий и дисклеймер в `AboutPage` ✅
+**Статус:** выполнено 2026-11-29, переработано в собственный экран. `LicenseRegistry` + каталог из `pubspec.lock`, поиск, группы, чипы типов, анимация деталей; `LICENSE` — первый пункт. Аудит зависимостей: `tools/check_licenses.dart` (179/179 совместимы).
+
 **Проблема:**
 В `lib/ui/pages/about_page.dart` сейчас только версия и кнопка «Check for updates».
 
@@ -122,7 +153,8 @@ Cache-Control: public, s-maxage=300
    - Для локальной разработки и обратной совместимости: если задан локальный `--dart-define=GENIUS_TOKEN=...`, клиент может ходить напрямую в `https://api.genius.com/search`.
    - При статусе `429` (если пул на сервере всё же исчерпан) `_fetchGenius` сразу прекращает перебор остальных вариантов `variants` для текущего трека (как сейчас делает для `401`/`403` на строке 827), чтобы не тратить впустую попытки и сразу отдать управление фолбэку iTunes.
 
-### INF-02. Свой домен, доступность в РФ и защита `share-server`
+### INF-02. Свой домен, доступность в РФ и защита `share-server` 🟡
+**Статус:** частично выполнено 2026-11-29. Лимиты и TTL сделаны; домен/ECH/rate limit требуют доступа к Cloudflare и остаются за оператором.
 
 **Проблема:**
 - На бесплатном плане Cloudflare Workers KV лимит записи — **1 000 `put`-операций в сутки** и **1 ГБ хранилища**.
@@ -158,7 +190,8 @@ Cache-Control: public, s-maxage=300
 - **Что это даёт:** нет подсетей `104.21.*`/`172.67.*` и лимита 16 КБ; нет лимита 1 000 записей KV в сутки; состояние пула токенов Genius хранится в памяти одного процесса и всегда точное.
 - **Что не меняется:** домен, `SHARE_BASE_URL`, пути API и клиент — переключение делается на уровне DNS/прокси, без пересборки приложения.
 
-### INF-03. Проверка обновлений без лимита GitHub REST API
+### INF-03. Проверка обновлений без лимита GitHub REST API ✅
+**Статус:** выполнено 2026-11-29. Манифест читается с CDN GitHub, REST API — фолбэк; генератор `tools/build_version_manifest.ps1` готов к подключению в CI (DIST-02).
 **Проблема:**
 - `UpdateService` (`lib/core/update_service.dart:67`) ходит напрямую в `https://api.github.com/repos/goddammit1/Player/releases`.
 - Неавторизованный лимит GitHub API — 60 запросов в час с одного IP. За мобильным CGNAT или популярным VPN-сервером пользователи будут получать `403 Rate limit exceeded`.
@@ -171,7 +204,8 @@ Cache-Control: public, s-maxage=300
 
 ## 4. Блок 3 — Живучесть и доступность источников музыки (P0/P1)
 
-### SRC-01. Вход в Soulseek «в 1 тап» для новых пользователей
+### SRC-01. Вход в Soulseek «в 1 тап» для новых пользователей ✅
+**Статус:** выполнено 2026-11-29. Кнопка Generate account, подсказка про отсутствие регистрации, автосохранение и подключение.
 **Проблема:**
 - В `lib/ui/pages/soulseek_settings_page.dart` пользователь видит поля `Username` и `Password` и статус `Disconnected`.
 - Обычный пользователь не знает, что на сервере Soulseek **нет отдельной регистрации**: любой свободный логин и пароль автоматически регистрируются при первом подключении. Из-за этого большинство пользователей даже не попробуют включить главный источник lossless-музыки.
@@ -181,7 +215,8 @@ Cache-Control: public, s-maxage=300
    *«В Soulseek не нужно регистрироваться на сайте — придумайте любой свободный логин и пароль или сгенерируйте их автоматически»*.
 2. Добавить кнопку **«Quick setup / Generate account»**: генерирует случайные `user_<8 hex>` и пароль из 16 символов, сохраняет через `SoulseekCredentials` и сразу вызывает подключение.
 
-### SRC-02. Динамическое зеркало для Muzmo
+### SRC-02. Динамическое зеркало для Muzmo ✅
+**Статус:** выполнено 2026-11-29. URL хранится в настройках, есть страница Settings → Sources с валидацией и сбросом; удалённый config.json оставлен на будущее.
 **Проблема:**
 - В `lib/sources/muzmo_source.dart` базовый адрес зеркала (`https://rmr.muzmo.cc`) зашитый в код.
 - При блокировке или переезде зеркала источник перестанет работать у всех пользователей старых версий.
@@ -204,7 +239,8 @@ Cache-Control: public, s-maxage=300
 
 ## 5. Блок 4 — Диагностика и обратная связь (P0/P2)
 
-### DIAG-01. Встроенный экспорт логов сессии («Share debug logs»)
+### DIAG-01. Встроенный экспорт логов сессии («Share debug logs») ✅
+**Статус:** выполнено 2026-11-29. Буфер логов с маскированием, отчёт в AboutPage, тесты на sanitize/ring/report.
 **Проблема:**
 - У внешних пользователей нет `adb logcat`. Когда на конкретной прошивке (MIUI/HyperOS, OneUI) убивается foreground-сервис или не качается трек с пира, получить диагностику сейчас невозможно.
 - При этом в проекте уже есть готовый UI-компонент для шаринга отчётов: `showAppReportDialog` / `_AppReportDialog` в `lib/ui/widgets/app_dialogs.dart:322-415`.
@@ -277,7 +313,8 @@ Cache-Control: public, s-maxage=300
    - Сборка Windows: `player-windows-x64.zip` (для встроенного апдейтера `WindowsUpdateInstaller`) + опциональный установщик Inno Setup (`Player-Setup-x64.exe`).
    - Публикация `SHA256SUMS.txt` и `version.json` в GitHub Release.
 
-### DIST-03. Obtainium и инструкция по Play Protect / SmartScreen
+### DIST-03. Obtainium и инструкция по Play Protect / SmartScreen ✅
+**Статус:** выполнено 2026-11-29 (README). Добавлены Obtainium, обход Play Protect/SmartScreen, SHA-256 сертификата APK; те же шаги продублировать в описании первого релиза.
 **Проблема:**
 - Самоподписанный APK с разрешениями `REQUEST_INSTALL_PACKAGES` и `RECORD_AUDIO` вызывает у Google Play Protect предупреждение «Неизвестное приложение / Высокий риск».
 - Неподписанный `player.exe` на Windows вызывает окно SmartScreen («Система Windows защитила ваш компьютер»).

@@ -104,6 +104,14 @@ SPDX-License-Identifier: GPL-3.0-only
 ## License Summary
 
 The `soulseek-wrapper` project and the bundled (modified, Android) Soulseek.NET
-are licensed under **GPL-3.0-only**. See `LICENSE` for the full text. The
-Windows build ships the unmodified Soulseek.NET under GPLv3 with Additional
-Terms (`LICENSE.Soulseek.NET.txt`).
+are licensed under **GPL-3.0-only**. See `LICENSE` for the full text and the
+Additional Terms pursuant to Section 7 of the GPLv3. The Windows build ships the
+unmodified Soulseek.NET under GPLv3 with Additional Terms
+(`LICENSE.Soulseek.NET.txt`).
+
+The Additional Terms require a prominent modified-version notice. It is in
+[`NOTICE`](NOTICE), shown on the Soulseek settings screen and under
+**Settings → About → Licenses → Soulseek.NET** in the app. Distribution
+packages must include this `LICENSE` next to the object code (the Windows build
+script copies both `LICENSE` and `NOTICE` into `soulseek\`; the Android build
+bundles them in `assets/`).

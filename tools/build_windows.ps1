@@ -77,6 +77,12 @@ try {
     }
     $bridgeSize = (Get-ChildItem $bridgeDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
 
+    # Additional Terms §7 require the full GPLv3 text + Additional Terms in a
+    # file named LICENSE next to the object code, and the modified-version
+    # NOTICE. Keep both in soulseek\ so they ship in the zip.
+    Copy-Item (Join-Path $root 'soulseek-wrapper\LICENSE') (Join-Path $bridgeDir 'LICENSE') -Force
+    Copy-Item (Join-Path $root 'soulseek-wrapper\NOTICE') (Join-Path $bridgeDir 'NOTICE') -Force
+
     Write-Host ''
     Write-Host 'Build succeeded.' -ForegroundColor Green
     $exeSize = (Get-Item $exe).Length

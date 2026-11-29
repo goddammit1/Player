@@ -305,7 +305,7 @@ void main() {
     await tester.tap(find.text('Connect'));
     // До нативного connect — secure storage и startService: под нагрузкой
     // (полный прогон) фиксированных 100 мс бывает мало.
-    for (var i = 0; i < 20 && connectCalls == callsBefore; i++) {
+    for (var i = 0; i < 60 && connectCalls == callsBefore; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     await tester.pump();

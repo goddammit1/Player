@@ -8,6 +8,9 @@ interface SnapshotMeta {
 
 const key = (id: string) => `p:${id}`;
 
+/** Снимок живёт 180 дней — дальше KV сам удаляет запись (лимит 1 000 записей/сутки). */
+const SNAPSHOT_TTL_SECONDS = 60 * 60 * 24 * 180;
+
 /**
  * Сохраняет снимок и возвращает его id. Тот же плейлист → тот же id без
  * повторной записи (KV бесплатно даёт лишь 1000 записей в день).
@@ -20,7 +23,10 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
   for (const id of idCandidates(hash)) {
     const existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
     if (existing.value === null) {
-      await kv.put(key(id), await gzip(canonical), { metadata: { sha } satisfies SnapshotMeta });
+      await kv.put(key(id), await gzip(canonical), {
+        metadata: { sha } satisfies SnapshotMeta,
+        expirationTtl: SNAPSHOT_TTL_SECONDS,
+      });
       return id;
     }
     // Тело не нужно — только метаданные.

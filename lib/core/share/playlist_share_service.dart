@@ -38,7 +38,7 @@ class PlaylistShareService {
   static const String appScheme = 'playerapp';
 
   /// Лимит сервера на сжатое тело (`share-server/src/limits.ts`).
-  static const int maxCompressedBytes = 2 * 1024 * 1024;
+  static const int maxCompressedBytes = 256 * 1024;
 
   static final RegExp _idPattern = RegExp(r'^[0-9A-Za-z]{10}$');
   static final RegExp _idInText = RegExp(
@@ -67,7 +67,7 @@ class PlaylistShareService {
         'Playlist is empty — nothing to share',
       );
     }
-    // JSON + gzip большого плейлиста (до 20 000 треков) — сотни мс:
+    // JSON + gzip большого плейлиста (до 3 000 треков) — сотни мс:
     // не в UI-изоляте, иначе замирает даже спиннер.
     final body = await _encodeOffThread(playlist);
     if (body.length > maxCompressedBytes) {

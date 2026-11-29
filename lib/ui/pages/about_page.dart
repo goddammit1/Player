@@ -13,9 +13,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/providers.dart';
+import '../../core/session_log_buffer.dart';
 import '../desktop/desktop_layout.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/update_dialog.dart';
+import 'licenses_page.dart';
 
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
@@ -128,6 +131,80 @@ class AboutPage extends ConsumerWidget {
                                   onTap: () =>
                                       showUpdateFlow(context, colors),
                                 ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.bug_report_outlined,
+                                  color: colors.textPrimary,
+                                ),
+                                title: Text(
+                                  'Diagnostic logs',
+                                  style: TextStyle(color: colors.textPrimary),
+                                ),
+                                subtitle: Text(
+                                  'Last ${SessionLogBuffer.maxLines} lines, '
+                                  'credentials masked',
+                                  style: TextStyle(color: colors.textSecondary),
+                                ),
+                                onTap: () => showAppReportDialog(
+                                  context: context,
+                                  title: 'Diagnostic logs',
+                                  subtitle:
+                                      'Send this report to the developer if '
+                                      'something goes wrong',
+                                  report: SessionLogBuffer.buildReport(),
+                                  shareSubject: 'Player: diagnostic logs',
+                                ),
+                              ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.description_outlined,
+                                  color: colors.textPrimary,
+                                ),
+                                title: Text(
+                                  'Open-source licenses',
+                                  style: TextStyle(color: colors.textPrimary),
+                                ),
+                                subtitle: Text(
+                                  'Packages, source and license texts',
+                                  style: TextStyle(color: colors.textSecondary),
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const LicensesPage(),
+                                  ),
+                                ),
+                              ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.gavel_rounded,
+                                  color: colors.textPrimary,
+                                ),
+                                title: Text(
+                                  'Disclaimer',
+                                  style: TextStyle(color: colors.textPrimary),
+                                ),
+                                subtitle: Text(
+                                  'How sources and content are handled',
+                                  style: TextStyle(color: colors.textSecondary),
+                                ),
+                                onTap: () => showAppInfoDialog(
+                                  context: context,
+                                  title: 'Disclaimer',
+                                  subtitle:
+                                      'Player is an open-source client for '
+                                      'publicly available music sources and '
+                                      'the Soulseek peer-to-peer network. '
+                                      'It does not host, store, or stream '
+                                      'copyrighted content from its own '
+                                      'servers: audio is requested directly '
+                                      'from third-party services or peers.\n\n'
+                                      'The app is not affiliated with Muzmo, '
+                                      'SoundCloud, Soulseek, Genius, or their '
+                                      'rightsholders. You are responsible for '
+                                      'complying with the laws and terms of '
+                                      'service that apply to you.',
+                                ),
+                              ),
                             ],
                           );
                         },

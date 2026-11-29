@@ -9,6 +9,8 @@
 // обращения к Keystore (которое на некоторых устройствах требует
 // разблокировки и занимает время).
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -35,6 +37,24 @@ class SoulseekCredentials {
 
   // ── Ключ SQLite (только username, для быстрого отображения) ──
   static const String dbKeyUsername = 'soulseek_username';
+
+  /// Генерирует свободный аккаунт Soulseek.
+  ///
+  /// На сервере Soulseek нет отдельной регистрации: любой свободный логин
+  /// и пароль создают аккаунт при первом подключении. Логин — `user_` и
+  /// 8 hex-символов, пароль — 16 символов без визуально похожих (0/O, 1/l/I).
+  static ({String username, String password}) generateAccount() {
+    final random = Random.secure();
+    final username =
+        'user_${List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join()}';
+    const alphabet = 'abcdefghijkmnopqrstuvwxyz'
+        'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final password = List.generate(
+      16,
+      (_) => alphabet[random.nextInt(alphabet.length)],
+    ).join();
+    return (username: username, password: password);
+  }
 
   /// Загружает учётные данные из secure storage.
   ///

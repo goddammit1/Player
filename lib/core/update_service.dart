@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:meta/meta.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -97,6 +97,20 @@ class UpdateService {
   /// Имя пакета обновления для Android: канонический fat APK.
   static const androidAssetName = 'app-release.apk';
 
+  /// Статический манифест релиза. Отдаётся CDN GitHub
+  /// (`releases/latest/download/...`) без лимита 60 запросов/час, который
+  /// действует на REST API с одного IP. Генерируется при публикации
+  /// релиза (`tools/build_version_manifest.ps1`).
+  static const String versionManifestUrl =
+      'https://github.com/$repository/releases/latest/download/version.json';
+
+  static bool _manifestEnabled = true;
+
+  /// Отключает статический манифест в тестах GitHub-API-фолбэка.
+  @visibleForTesting
+  static void setManifestEnabledForTesting(bool enabled) =>
+      _manifestEnabled = enabled;
+
   static String? _assetNameOverride;
 
   /// Подменяет платформу в [releaseAssetName] (тесты идут на Windows-хосте,
@@ -129,6 +143,32 @@ class UpdateService {
       );
     }
 
+    // 1) Статический манифест с CDN GitHub: не расходует квоту REST API
+    //    (60 запросов/час на IP), поэтому им пользуются все stable-сборки.
+    if (_manifestEnabled) {
+      try {
+        final result = await _checkVersionManifest(packageInfo);
+        // `releases/latest` не отдаёт prerelease. Если пользователь уже
+        // сидит на бете, манифест может «не видеть» следующую бету —
+        // для таких сборок дополнительно смотрим полный список релизов.
+        final onPrerelease = packageInfo.version.contains('-');
+        if (result.updateAvailable || !onPrerelease) return result;
+      } catch (e) {
+        debugPrint(
+          '[UpdateService] version.json unavailable, '
+          'falling back to GitHub API: $e',
+        );
+      }
+    }
+
+    // 2) Запасной путь — REST API GitHub (может отдать 403 при исчерпании
+    //    лимита на общем IP; тогда UpdateService.check пробрасывает ошибку).
+    return _checkGitHub(packageInfo);
+  }
+
+  static Future<UpdateCheckResult> _checkGitHub(
+    PackageInfo packageInfo,
+  ) async {
     // `releases/latest` never returns prereleases (nor drafts), so a
     // release published as a GitHub prerelease was invisible to the
     // updater. List recent releases instead: GitHub sorts them by
@@ -197,6 +237,103 @@ class UpdateService {
       updateAvailable:
           compareVersions(release.version, packageInfo.version) > 0,
     );
+  }
+
+  /// Разбирает статический `version.json` (см. [versionManifestUrl] и
+  /// `tools/build_version_manifest.ps1`).
+  ///
+  /// Схема v1:
+  /// ```json
+  /// {
+  ///   "schema": 1,
+  ///   "version": "4.1.0",
+  ///   "name": "Player 4.1.0",
+  ///   "notes": "release notes",
+  ///   "page_url": "https://github.com/.../releases/tag/v4.1.0",
+  ///   "assets": {
+  ///     "android": "https://.../app-release.apk",
+  ///     "windows": "https://.../player-windows-x64.zip"
+  ///   }
+  /// }
+  /// ```
+  static Future<UpdateCheckResult> _checkVersionManifest(
+    PackageInfo packageInfo,
+  ) async {
+    final response = await _dio.get<Map<String, dynamic>>(versionManifestUrl);
+    final data = response.data;
+    if (response.statusCode != 200 || data == null) {
+      throw StateError('version.json returned HTTP ${response.statusCode}.');
+    }
+    final schema = data['schema'];
+    if (schema is int && schema != 1) {
+      throw StateError('Unsupported version.json schema $schema.');
+    }
+
+    final rawVersion = data['version']?.toString().trim() ?? '';
+    if (rawVersion.isEmpty) {
+      throw StateError('version.json has no version.');
+    }
+    final version = rawVersion.replaceFirst(
+      RegExp(r'^v', caseSensitive: false),
+      '',
+    );
+
+    final assetUrl = _manifestAssetUrl(data['assets']);
+    if (assetUrl == null) {
+      throw StateError(
+        'version.json does not contain $releaseAssetName '
+        'for this platform.',
+      );
+    }
+
+    final pageUrl = data['page_url']?.toString().trim() ?? '';
+    return UpdateCheckResult(
+      currentVersion: packageInfo.version,
+      release: AppRelease(
+        version: version,
+        name: data['name']?.toString().trim() ?? '',
+        notes: data['notes']?.toString().trim() ?? '',
+        assetUrl: assetUrl,
+        pageUrl: pageUrl.isNotEmpty
+            ? pageUrl
+            : 'https://github.com/$repository/releases/tag/v$version',
+      ),
+      updateAvailable: compareVersions(version, packageInfo.version) > 0,
+    );
+  }
+
+  /// Достаёт URL пакета текущей платформы из `assets` манифеста.
+  /// Поддерживает `{ "android": "url" }`, `{ "android": { "url": "url" } }`
+  /// и GitHub-подобный список `[ { "name": "...", "url": "..." } ]`.
+  static String? _manifestAssetUrl(Object? assets) {
+    // Ключ берём из releaseAssetName, а не из Platform: так тесты могут
+    // проверить APK- и Windows-сценарий на любой хост-платформе.
+    final platformKey =
+        releaseAssetName == windowsAssetName ? 'windows' : 'android';
+
+    if (assets is Map) {
+      final entry = assets[platformKey];
+      if (entry is String && entry.trim().isNotEmpty) return entry.trim();
+      if (entry is Map) {
+        final url = entry['url']?.toString().trim() ?? '';
+        if (url.isNotEmpty) return url;
+      }
+    }
+
+    final list = assets is List
+        ? assets
+        : (assets is Map && assets['files'] is List ? assets['files'] as List : null);
+    if (list is List) {
+      for (final entry in list) {
+        if (entry is! Map) continue;
+        final name = entry['name']?.toString().toLowerCase() ?? '';
+        final url = entry['url']?.toString().trim() ?? '';
+        if (name == releaseAssetName.toLowerCase() && url.isNotEmpty) {
+          return url;
+        }
+      }
+    }
+    return null;
   }
 
   /// Скачивает пакет обновления (APK / zip) один раз и кэширует его во

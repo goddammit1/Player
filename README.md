@@ -16,7 +16,8 @@
 - Динамическая цветовая схема по обложке, светлая и тёмная темы.
 - Фоновое воспроизведение и управление с экрана блокировки на мобильных.
 - Очередь, таймер сна, детали трека (битрейт, источник, качество).
-- Проверка обновлений через GitHub Releases, включая бета-релизы.
+- Проверка обновлений через GitHub Releases (статический `version.json` с
+  CDN, REST API — запасной путь), включая бета-релизы.
 
 ## Платформы
 
@@ -42,7 +43,9 @@
 
 YouTube остаётся зарегистрированным, чтобы старые треки в плейлистах не
 ломали загрузку. Soulseek включается в настройках и требует учётную запись
-Soulseek.
+Soulseek; свободный аккаунт можно сгенерировать прямо на экране Soulseek.
+Зеркало Muzmo переопределяется в Settings → Sources (ключ
+`muzmo_base_url` в таблице `settings`), по умолчанию — `https://rmr.muzmo.cc`.
 
 Стрим-URL временные, поэтому в БД хранятся только метаданные трека, а
 ссылка получается при воспроизведении.
@@ -112,7 +115,10 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
    | `tools\build_release.ps1` | release APK, падает при пустом токене |
    | `tools\install_release.ps1` | установка собранного APK на устройство |
    | `tools\build_windows.ps1 [-Zip]` | release-сборка `player.exe`, опционально zip |
+   | `tools\build_version_manifest.ps1 -Version <x.y.z>` | `build\version.json` для релиза (INF-03) |
    | `tools\backup_keystore.ps1` | резервная копия ключа подписи |
+
+   Аудит лицензий зависимостей: `dart run tools/check_licenses.dart`.
 
    В VS Code конфигурации из `.vscode/launch.json` уже передают `env.json`.
    При ручном запуске флаг указывается явно:
@@ -201,15 +207,56 @@ APK с другой подписью Android поверх не ставит. П�
 копию через `tools\backup_keystore.ps1` (сохраняет в
 `Documents\Player-Keystore-Backup\<дата>`).
 
-Play Protect может пометить локально собранный самоподписанный APK как
-«высокий риск». Для установки временно отключите сканирование в
-Play Маркет → Play Protect → настройки, установите APK и включите обратно.
+## Установка
+
+### Android
+
+APK распространяется только через
+[GitHub Releases](https://github.com/goddammit1/Player/releases).
+
+1. **Obtainium (автообновления).** Установите
+   [Obtainium](https://github.com/ImranR98/Obtainium), нажмите **Add App**
+   и вставьте `https://github.com/goddammit1/Player`. Obtainium сам выберет
+   `app-release.apk` из последнего релиза и будет ставить обновления.
+2. **Вручную.** Скачайте `app-release.apk` со страницы релиза и откройте.
+   Play Protect покажет «Неизвестное приложение» / «Высокий риск»:
+   **Подробнее → Всё равно установить**. Если кнопки нет — разрешите
+   установку из этого источника в настройках Android.
+
+APK подписан постоянным сертификатом (CN=Player). Отпечаток SHA-256:
+
+```
+42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+```
+
+Проверить подпись: `apksigner verify --print-certs app-release.apk`.
+
+### Windows
+
+1. Скачайте `player-windows-x64.zip` из последнего релиза и распакуйте в
+   отдельную папку (не запускайте из архива — рядом должны лежать `data/`
+   и `soulseek/`).
+2. Запустите `player.exe`. SmartScreen: **Подробнее → Выполнить в любом
+   случае**.
+3. Обновления ставит встроенный апдейтер, скачивая новый zip.
+
+`.exe` не подписан сертификатом Windows, поэтому SmartScreen и некоторые
+антивирусы могут показать предупреждение. Если к релизу приложен
+`SHA256SUMS.txt`, сверьте хеш файла перед запуском.
+
+### iOS
+
+Сборка из Codemagic не подписана. `Runner.app` можно установить через
+AltStore/Sideloadly или собрать самостоятельно из исходников; Soulseek на
+iOS недоступен.
 
 ## Релизы и CI
 
 - **Android / Windows** — собираются локально, APK публикуется в
   [GitHub Releases](https://github.com/goddammit1/Player/releases).
-  Приложение проверяет релизы через GitHub API. Теги с суффиксом `-beta`
+  Приложение проверяет обновления по статическому
+  `releases/latest/download/version.json` (CDN, без лимита REST API);
+  при его недоступности — через GitHub API. Теги с суффиксом `-beta`
   считаются бета-версиями.
 - **iOS** — [codemagic.yaml](codemagic.yaml), запускается пушем тега `ios-*`,
   собирает `Runner.app` без подписи. `GENIUS_TOKEN` задаётся в Codemagic:
@@ -243,6 +290,32 @@ plans/                 планы и заметки по отдельным за
 
 ## Лицензия
 
-Проект для личного использования, лицензия на код не выдаётся.
-Soulseek.NET и обёртка в `soulseek-wrapper/` распространяются под GPLv3,
-подробности в [`soulseek-wrapper/THIRD_PARTY_NOTICES.md`](soulseek-wrapper/THIRD_PARTY_NOTICES.md).
+Проект распространяется под **GNU General Public License v3.0**
+([`LICENSE`](LICENSE)). Исходный код открыт; при распространении собранных
+APK/`.exe` действуют условия GPL-3.0, включая предоставление исходников.
+
+Сторонние GPL-компоненты:
+
+| Компонент | Лицензия | Где используется |
+|-----------|----------|------------------|
+| **Soulseek.NET** (в т. ч. модификации SeekerAndroid) | GPL-3.0-only (+ Additional Terms §7) | `soulseek-wrapper/`, Android/Windows Soulseek |
+| **Vibra** | GPL-3.0 | `android/app/src/main/cpp/vibra/`, распознавание музыки |
+
+Подробности — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) и
+[`soulseek-wrapper/THIRD_PARTY_NOTICES.md`](soulseek-wrapper/THIRD_PARTY_NOTICES.md).
+Android-сборка содержит модифицированный Soulseek.NET: действуют
+Additional Terms §7, уведомление — в
+[`soulseek-wrapper/NOTICE`](soulseek-wrapper/NOTICE), полный текст — в
+[`soulseek-wrapper/LICENSE`](soulseek-wrapper/LICENSE); он же показан в
+приложении (Soulseek → предупреждение и Settings → About → **Licenses** →
+Soulseek.NET).
+Проверка совместимости зависимостей с GPL-3.0:
+
+```bash
+dart run tools/check_licenses.dart
+```
+
+Исходники в приложении открываются по тегу текущей сборки
+(`https://github.com/goddammit1/Player/tree/vX.Y.Z`). GPL-3.0 несовместима с
+условиями Apple App Store, поэтому iOS-сборки распространяются неподписанными
+вне магазина; для Android, GitHub Releases, Obtainium и F-Droid ограничений нет.
