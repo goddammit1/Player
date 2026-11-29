@@ -24,12 +24,19 @@ import '../database/app_database.dart';
 import '../player_conversions.dart';
 import '../repositories/history_repository.dart';
 import '../repositories/playlist_repository.dart';
+import '../repositories/track_metadata_repository.dart';
 import '../youtube_cache.dart';
 
 /// Сохранённая сессия плеера.
 typedef SavedSession = ({List<Track> queue, int currentIndex, int positionMs});
 
 abstract class QueueEnvironment {
+  /// Применяет пользовательское переименование к треку перед попаданием
+  /// в очередь (set/add/restore). Реализация по умолчанию позволяет фейкам
+  /// в тестах не реализовывать этот метод.
+  Track applyMetadata(Track track) =>
+      TrackMetadataRepository.instance.apply(track);
+
   /// Что играть для трека (см. [TrackSource.createPlaybackSource]).
   Future<PlaybackSource> resolve(Track track);
 
@@ -83,8 +90,13 @@ class DefaultQueueEnvironment implements QueueEnvironment {
   const DefaultQueueEnvironment();
 
   @override
-  Future<PlaybackSource> resolve(Track track) =>
-      SourceRegistry.instance.require(track.sourceId).createPlaybackSource(track);
+  Track applyMetadata(Track track) =>
+      TrackMetadataRepository.instance.apply(track);
+
+  @override
+  Future<PlaybackSource> resolve(Track track) => SourceRegistry.instance
+      .require(track.sourceId)
+      .createPlaybackSource(track);
 
   @override
   void cancelPendingResolves() {
@@ -101,15 +113,15 @@ class DefaultQueueEnvironment implements QueueEnvironment {
   /// сброс Dart-индекса cache keys, для остальных — YoutubeCache.evict.
   @override
   Future<void> evictCache(Track track) => evictTrackCache(
-        track,
-        removeSoulseekCache: (cacheKey) =>
-            SoulseekPlatformChannel.instance.removeCache(cacheKey),
-        forgetSoulseekCacheKey: (cacheKey) {
-          final source = SourceRegistry.instance.get(SoulseekSource.sourceId);
-          if (source is SoulseekSource) source.forgetCacheKey(cacheKey);
-        },
-        evictYoutubeCache: (cacheId) => YoutubeCache.instance.evict(cacheId),
-      );
+    track,
+    removeSoulseekCache: (cacheKey) =>
+        SoulseekPlatformChannel.instance.removeCache(cacheKey),
+    forgetSoulseekCacheKey: (cacheKey) {
+      final source = SourceRegistry.instance.get(SoulseekSource.sourceId);
+      if (source is SoulseekSource) source.forgetCacheKey(cacheKey);
+    },
+    evictYoutubeCache: (cacheId) => YoutubeCache.instance.evict(cacheId),
+  );
 
   @override
   bool isRetryable(Object error) =>
@@ -117,8 +129,8 @@ class DefaultQueueEnvironment implements QueueEnvironment {
 
   @override
   void protectCache(Track track) => YoutubeCache.instance.setProtectedId(
-        YoutubeCache.cacheIdFor(sourceId: track.sourceId, trackId: track.id),
-      );
+    YoutubeCache.cacheIdFor(sourceId: track.sourceId, trackId: track.id),
+  );
 
   /// Если у трека уже есть «родная» обложка источника (SoundCloud
   /// `sndcdn.com`, YouTube `i.ytimg.com`, локальный файл) — не трогаем её:
@@ -157,8 +169,11 @@ class DefaultQueueEnvironment implements QueueEnvironment {
         // Падение источника не мешает фолбэку на Genius/iTunes.
       }
     }
-    return ArtworkProvider.instance
-        .findArtwork(track.artist, track.title, preferredSize: 600);
+    return ArtworkProvider.instance.findArtwork(
+      track.artist,
+      track.title,
+      preferredSize: 600,
+    );
   }
 
   @override
@@ -227,10 +242,9 @@ class DefaultQueueEnvironment implements QueueEnvironment {
     required List<Track> queue,
     required int currentIndex,
     required int positionMs,
-  }) =>
-      AppDatabase.instance.savePlaybackSession(
-        queueRows: queue.map(PlayerConversions.trackToRow).toList(),
-        currentIndex: currentIndex,
-        positionMs: positionMs,
-      );
+  }) => AppDatabase.instance.savePlaybackSession(
+    queueRows: queue.map(PlayerConversions.trackToRow).toList(),
+    currentIndex: currentIndex,
+    positionMs: positionMs,
+  );
 }

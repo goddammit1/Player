@@ -357,6 +357,53 @@ void main() {
         await future;
         expect(controller.state.isolatedResults, isEmpty);
       });
+
+      test('progressive snapshots do not wipe found artwork', () async {
+        controller.setSourceId('fake_p');
+        final future = controller.search('test');
+        await Future<void>.delayed(Duration.zero);
+
+        progressive.controller!.add([
+          _t('p1', 'fake_p').copyWith(artworkUrl: 'https://img/1.jpg'),
+        ]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.results.single.artworkUrl, 'https://img/1.jpg');
+
+        // Soulseek пересобирает каждый снимок заново, без artworkUrl.
+        progressive.controller!.add([_t('p1', 'fake_p')]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.results.single.artworkUrl, 'https://img/1.jpg');
+
+        await progressive.controller!.close();
+        await future;
+      });
+
+      test('switching to Soulseek keeps artwork from isolated section',
+          () async {
+        final future = controller.search('test');
+        await Future<void>.delayed(Duration.zero);
+
+        progressive.controller!.add([
+          _t('p1', 'fake_p').copyWith(artworkUrl: 'https://img/1.jpg'),
+        ]);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          controller.state.isolatedResults.single.artworkUrl,
+          'https://img/1.jpg',
+        );
+
+        // «Все» → «Soulseek»: isolatedResults очищаются, но обложка
+        // должна пережить первый сырой снимок нового поиска.
+        controller.setSourceId('fake_p');
+        await Future<void>.delayed(Duration.zero);
+
+        progressive.controller!.add([_t('p1', 'fake_p')]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.results.single.artworkUrl, 'https://img/1.jpg');
+
+        await progressive.controller!.close();
+        await future;
+      });
     });
 
     test('loading flag is set during search', () {

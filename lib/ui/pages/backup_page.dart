@@ -1,4 +1,4 @@
- // lib/ui/pages/backup_page.dart
+// lib/ui/pages/backup_page.dart
 //
 // Страница-раздел «Backup»: экспорт/импорт полного бэкапа всех данных
 // приложения (плейлисты, история, настройки). Логика перенесена без
@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/repositories/history_repository.dart';
 import '../../core/backup/playlist_backup.dart';
+import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/repositories/playlist_repository.dart';
 import '../../core/providers.dart';
 import '../desktop/desktop_layout.dart';
@@ -34,11 +35,16 @@ class BackupPage extends ConsumerWidget {
               backgroundColor: colors.background,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              toolbarHeight: 132,                       // ← было 134
+              toolbarHeight: 132, // ← было 134
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               title: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 64, 16, 8), // ← было 16,16,16,8
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  64,
+                  16,
+                  8,
+                ), // ← было 16,16,16,8
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -75,7 +81,9 @@ class BackupPage extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 8,
-                      bottom: 8 + NowPlayingOverlay.miniHeight +
+                      bottom:
+                          8 +
+                          NowPlayingOverlay.miniHeight +
                           MediaQuery.of(context).padding.bottom,
                     ),
                     children: [
@@ -149,6 +157,26 @@ class BackupPage extends ConsumerWidget {
                                 .reload();
                             await ref
                                 .read(searchHistoryProvider.notifier)
+                                .reload();
+                            // Настройки lyrics тоже лежат в таблице settings
+                            // и попадают в бэкап: без reload UI показывает
+                            // старые размер/вес и переключатели до перезапуска.
+                            await ref
+                                .read(lyricsTextSizeProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(lyricsTextWeightProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(lyricsGradientEnabledProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(lyricsBlurEnabledProvider.notifier)
+                                .reload();
+                            // Компенсация реакции при ручной синхронизации
+                            // тоже хранится в settings и попадает в бэкап.
+                            await ref
+                                .read(lyricsSyncReactionProvider.notifier)
                                 .reload();
                             // Инвалидируем Riverpod-провайдеры, чтобы они
                             // подхватили новые значения из репозиториев.

@@ -34,12 +34,12 @@ class DynamicPalette {
   final Color gradientBottom;
 
   static const empty = DynamicPalette(
-    seed: Color(0xFF747474),
+    seed: Color(0xFF898D94),
     primary: Color(0xFFF9F8F8),
-    elevated: Color(0xFF212124),
-    accent: Color(0xFF747474),
-    gradientTop: Color(0xFF161618),
-    gradientBottom: Color(0xFF000000),
+    elevated: Color(0xFF383C42),
+    accent: Color(0xFF898D94),
+    gradientTop: Color(0xFF32353A),
+    gradientBottom: Color(0xFF0A0D0F),
   );
 
   @override
@@ -110,7 +110,7 @@ class _DefaultRoles implements PaletteRoles {
 
   @override
   PaletteRole get elevated => const PaletteRole(
-        targetSaturation: 0.40,
+        targetSaturation: 0.30,
         targetLightness: 0.18,
         minContrast: 4.5,
         contrastAgainst: Color(0xFFF9F8F8),
@@ -121,7 +121,7 @@ class _DefaultRoles implements PaletteRoles {
 
   @override
   PaletteRole get accent => const PaletteRole(
-        targetSaturation: 0.70,
+        targetSaturation: 0.55,
         targetLightness: 0.50,
         minContrast: 4.5,
         contrastAgainst: Color(0xFFF9F8F8),
@@ -132,20 +132,21 @@ class _DefaultRoles implements PaletteRoles {
 
   @override
   PaletteRole get gradientTop => const PaletteRole(
-        targetSaturation: 0.45,
+        targetSaturation: 0.34,
         targetLightness: 0.14,
       );
 
   @override
   PaletteRole get gradientBottom => const PaletteRole(
-        targetSaturation: 0.30,
+        targetSaturation: 0.22,
         targetLightness: 0.03,
       );
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Single-seed extractor
-//  Strategy: most frequent non-monochrome colour, hue locked.
+//  Strategy: score = saturationWeight * saturation + populationWeight *
+//  population share over non-monochrome swatches; hue locked.
 // ═══════════════════════════════════════════════════════════════════════════
 
 class PaletteExtractor {
@@ -153,14 +154,17 @@ class PaletteExtractor {
     this.minSaturationLight = 0.08,   // value > 0.80 (pastels)
     this.minSaturationMedium = 0.12,  // value > 0.50
     this.minSaturationDark = 0.18,    // value <= 0.50
-    this.enhanceSaturationFactor = 3.0,
+    this.enhanceSaturationFactor = 1.8,
     this.greyscaleSaturationThreshold = 0.15,
+    this.saturationWeight = 0.35,
+    this.populationWeight = 0.65,
     this.roles = const _DefaultRoles(),
+    this.intensity = 1.0,
   });
 
   // --- Colourfulness thresholds (adaptive by brightness) ---
   // Lower = more colours pass, but risk of noisy hue.
-  // These are intentionally low: we trust population over saturation.
+  // These are intentionally low: seed choice is driven by the saturation/popularity score.
 
   final double minSaturationLight;
   final double minSaturationMedium;
@@ -174,12 +178,38 @@ class PaletteExtractor {
 
   // --- Hard greyscale guard ---
 
-  /// Weighted saturation below which the cover is truly greyscale.
+  /// Взвешенная насыщенность, ниже которой обложка считается серой.
   final double greyscaleSaturationThreshold;
+
+  // --- Scoring: saturation-first with popularity bonus ---
+
+  /// Вес насыщенности в скоринге seed'а: насыщенные цвета получают бонус,
+  /// но распространённый цвет обложки не проигрывает редкому яркому
+  /// (популярность весит почти вдвое больше).
+  final double saturationWeight;
+
+  /// Вес распространённости: доля свотча в «цветной» части обложки.
+  final double populationWeight;
 
   // --- Roles ---
 
   final PaletteRoles roles;
+
+  // --- Color intensity (calmness) ---
+
+  /// Интенсивность цвета [0..1]. 1.0 — поведение без изменений; меньшие
+  /// значения приглушают все производные цвета: снижается буст насыщенности
+  /// seed'а и целевые насыщенности ролей, оттенок (hue) сохраняется.
+  /// 0.0 — почти монохром с лёгким оттенком обложки.
+  final double intensity;
+
+  /// Множитель целевых насыщенностей ролей: не опускается ниже 0.20, чтобы
+  /// при нуле оставался едва заметный оттенок обложки, а не чистый серый.
+  double get _roleSatFactor => 0.20 + 0.80 * intensity.clamp(0.0, 1.0);
+
+  /// Множитель буста насыщенности seed'а: при нуле буст полностью отключён.
+  double get _enhanceFactor =>
+      1.0 + (enhanceSaturationFactor - 1.0) * intensity.clamp(0.0, 1.0);
 
   // --- Public API ---
 
@@ -235,10 +265,25 @@ class PaletteExtractor {
       return _buildFromSeed(_enhance(mostSat.color));
     }
 
-    // ── 3. Pick seed: most frequent non-monochrome ───────────────────────
-    // Sort by population (descending). The first one is our seed.
-    nonMono.sort((a, b) => b.population.compareTo(a.population));
-    final seed = _enhance(nonMono.first.color);
+    // ── 3. Pick seed: saturation-first score with popularity bonus ───────
+    // score = saturationWeight * sat_norm + populationWeight * pop_norm.
+    // sat_norm — насыщенность HSV [0..1] (учитывает и value через порог,
+    // уже отфильтрованный выше). pop_norm — доля свотча среди цветных.
+    final nonMonoPop = math.max(
+      1,
+      nonMono.fold<int>(0, (sum, s) => sum + s.population),
+    );
+    final best = nonMono
+        .map((s) {
+          final hsv = _toHsv(s.color);
+          final satScore = hsv.saturation;
+          final popScore = s.population / nonMonoPop;
+          final score = saturationWeight * satScore +
+              populationWeight * popScore;
+          return _ScoredSwatch(s, score);
+        })
+        .reduce((a, b) => a.score >= b.score ? a : b);
+    final seed = _enhance(best.swatch.color);
 
     return _buildFromSeed(seed);
   }
@@ -269,7 +314,8 @@ class PaletteExtractor {
 
   Color _enhance(Color color) {
     final hsv = _toHsv(color);
-    final newSat = (hsv.saturation * enhanceSaturationFactor).clamp(0.0, 1.0);
+    final newSat =
+        (hsv.saturation * _enhanceFactor).clamp(0.0, 1.0);
     return _fromHsv(_HsvColor(hsv.hue, newSat, hsv.value));
   }
 
@@ -284,7 +330,10 @@ class PaletteExtractor {
       // targetSaturation is a fraction of the seed's saturation.
       // e.g. seedSat=0.30 (pastel pink), role.targetSaturation=0.85
       // → resultSat=0.255 (still pastel, not neon)
-      final sat = (seedSat * role.targetSaturation).clamp(0.0, 1.0);
+      // [_roleSatFactor] дополнительно приглушает цвет по ползунку
+      // «Color intensity».
+      final sat = (seedSat * role.targetSaturation * _roleSatFactor)
+          .clamp(0.0, 1.0);
       var light = role.targetLightness.clamp(role.lightnessMin, role.lightnessMax);
       var candidate = HSLColor.fromAHSL(1.0, hue, sat, light).toColor();
 
@@ -374,4 +423,13 @@ class _HsvColor {
   final double hue;
   final double saturation;
   final double value;
+}
+
+/// Свотч с итоговым баллом скоринга seed'а.
+@immutable
+class _ScoredSwatch {
+  const _ScoredSwatch(this.swatch, this.score);
+
+  final PaletteColor swatch;
+  final double score;
 }

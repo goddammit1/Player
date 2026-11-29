@@ -47,6 +47,13 @@ import '../setup/test_harness.dart';
 /// Минимальный фейковый плеер (паттерн settings_subpages_test.dart).
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -130,7 +137,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -240,9 +246,9 @@ class _FakePlaylistCacheService implements PlaylistCacheService {
       // с cancelled=true, как настоящий сервис. `whenCancel` ЗАВЕРШАЕТСЯ
       // ОШИБКОЙ (DioException), поэтому ловим через catchError, иначе
       // unhandled async error уронит тест.
-      cancelToken?.whenCancel.then((_) => _completeCancelled(g)).catchError(
-        (Object _) => _completeCancelled(g),
-      );
+      cancelToken?.whenCancel
+          .then((_) => _completeCancelled(g))
+          .catchError((Object _) => _completeCancelled(g));
       return g.future;
     }
     return Future.value(result);
@@ -268,21 +274,17 @@ void main() {
   late Directory tempDir;
   late _FakePlaylistCacheService fakeService;
 
-  Track track(String id) => Track(
-        id: id,
-        sourceId: 'muzmo',
-        title: 'Song $id',
-        artist: 'Artist $id',
-      );
+  Track track(String id) =>
+      Track(id: id, sourceId: 'muzmo', title: 'Song $id', artist: 'Artist $id');
 
   /// Плейлисты только в памяти — никакого реального I/O, поэтому
   /// всё происходит синхронно внутри FakeAsync-зоны без дедлока.
   Playlist makePlaylist(String name, List<Track> tracks) => Playlist(
-        id: 'pl-$name',
-        name: name,
-        tracks: List.unmodifiable(tracks),
-        createdAt: DateTime(2024),
-      );
+    id: 'pl-$name',
+    name: name,
+    tracks: List.unmodifiable(tracks),
+    createdAt: DateTime(2024),
+  );
 
   setUp(() {
     PackageInfo.setMockInitialValues(
@@ -299,7 +301,6 @@ void main() {
     fakeService = _FakePlaylistCacheService();
     // ignore: invalid_use_of_visible_for_testing_member
     PlaylistPage.playlistCacheServiceFactoryOverride = () => fakeService;
-
   });
 
   tearDown(() {
@@ -412,8 +413,9 @@ void main() {
       await flush(tester);
     });
 
-    testWidgets('Cancel disables itself and ends with cancelled snack',
-        (tester) async {
+    testWidgets('Cancel disables itself and ends with cancelled snack', (
+      tester,
+    ) async {
       fakeService.gate = Completer<PlaylistCacheResult>();
       final p = makePlaylist('Mix', [track('1'), track('2')]);
       await pumpPage(tester, p);
@@ -481,8 +483,9 @@ void main() {
       expect(find.textContaining('1 of 2 failed'), findsOneWidget);
     });
 
-    testWidgets('empty playlist shows "Nothing to cache" and no sheet',
-        (tester) async {
+    testWidgets('empty playlist shows "Nothing to cache" and no sheet', (
+      tester,
+    ) async {
       final p = makePlaylist('Empty', const []);
       await pumpPage(tester, p);
 

@@ -118,7 +118,8 @@ class _TestChannel implements SoulseekChannel {
       transferInfo;
 
   @override
-  Stream<SoulseekSearchProgressEvent> get searchProgress => const Stream.empty();
+  Stream<SoulseekSearchProgressEvent> get searchProgress =>
+      const Stream.empty();
 
   @override
   Future<void> cancelSearch(String requestId) async {}
@@ -128,8 +129,7 @@ class _TestChannel implements SoulseekChannel {
     required String username,
     required String directory,
     int timeoutMs = 20000,
-  }) async =>
-      const [];
+  }) async => const [];
 
   @override
   Stream<SoulseekTransferEvent> get transferEvents =>
@@ -154,6 +154,13 @@ class _TestChannel implements SoulseekChannel {
 /// Минимальный фейковый плеер (паттерн playlist_cache_menu_test.dart) с
 /// записью вызовов setQueue.
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   final List<(List<Track>, int)> setQueueCalls = [];
 
   @override
@@ -240,7 +247,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -350,10 +356,9 @@ Future<void> _openAndLoad(WidgetTester tester) async {
 }
 
 /// Открывает единый список кэш-треков (бывшая Soulseek cache sheet).
-Future<void> _openCachedTracks(BuildContext context) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
-    );
+Future<void> _openCachedTracks(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
 
 /// Soulseek-трек с полным extra (как из поиска) — для Download-тайла.
 Track _soulseekTrack({String cacheKey = 'ck1'}) {
@@ -382,8 +387,9 @@ Widget _host(Future<void> Function(BuildContext) opener, _FakePlayer player) {
       playerServiceProvider.overrideWithValue(player),
       // Без чтения настройки из БД: плитки списка зовут HapticHelper,
       // а lazy-load переживал бы dispose ProviderScope.
-      vibrationEnabledProvider
-          .overrideWith((ref) => VibrationNotifier.seeded(false)),
+      vibrationEnabledProvider.overrideWith(
+        (ref) => VibrationNotifier.seeded(false),
+      ),
     ],
     child: MaterialApp(
       home: Scaffold(
@@ -418,17 +424,17 @@ void main() {
   const methodsChannel = MethodChannel('soulseek/methods');
 
   Map<String, dynamic> entryToMap(SoulseekCacheEntry e) => {
-        'cacheKey': e.cacheKey,
-        'localPath': e.localPath,
-        'sizeBytes': e.sizeBytes,
-        'complete': e.complete,
-        'pinned': e.pinned,
-        'title': e.title,
-        'artist': e.artist,
-        'durationSeconds': e.durationSeconds,
-        'extension': e.extension,
-        'cachedAt': e.cachedAt?.millisecondsSinceEpoch,
-      };
+    'cacheKey': e.cacheKey,
+    'localPath': e.localPath,
+    'sizeBytes': e.sizeBytes,
+    'complete': e.complete,
+    'pinned': e.pinned,
+    'title': e.title,
+    'artist': e.artist,
+    'durationSeconds': e.durationSeconds,
+    'extension': e.extension,
+    'cachedAt': e.cachedAt?.millisecondsSinceEpoch,
+  };
 
   // Вызовы MethodChannel (removeCache / pinCache) для проверок действий.
   late List<MethodCall> methodCalls;
@@ -454,22 +460,22 @@ void main() {
     // Downloads слушает transfer-события платформенного канала.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(
-      const EventChannel('soulseek/events'),
-      MockStreamHandler.inline(onListen: (_, _) {}),
-    );
+          const EventChannel('soulseek/events'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
     methodCalls = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methodsChannel, (call) async {
-      methodCalls.add(call);
-      switch (call.method) {
-        case 'getCacheEntries':
-          return channel.cacheEntries.map(entryToMap).toList();
-        case 'removeCache':
-          return true;
-        default:
-          return null;
-      }
-    });
+          methodCalls.add(call);
+          switch (call.method) {
+            case 'getCacheEntries':
+              return channel.cacheEntries.map(entryToMap).toList();
+            case 'removeCache':
+              return true;
+            default:
+              return null;
+          }
+        });
   });
 
   tearDown(() async {
@@ -490,8 +496,9 @@ void main() {
   // ── CACHE-UI-01 ────────────────────────────────────────────────────────
 
   group('CACHE-UI-01: единый список кэш-треков', () {
-    testWidgets('тап по плитке вызывает setQueue с Track.extra.cacheKey',
-        (tester) async {
+    testWidgets('тап по плитке вызывает setQueue с Track.extra.cacheKey', (
+      tester,
+    ) async {
       channel.cacheEntries = [
         _entry('ck1', 'Title A'),
         _entry('ck2', 'Title B'),
@@ -520,8 +527,9 @@ void main() {
       expect(tracks[0].sourceId, SoulseekSource.sourceId);
     });
 
-    testWidgets('группирует по дате и показывает треки общего кэша',
-        (tester) async {
+    testWidgets('группирует по дате и показывает треки общего кэша', (
+      tester,
+    ) async {
       final now = DateTime.now();
       channel.cacheEntries = [
         _entry('old', 'Old Soul', cachedAt: DateTime(2025, 1, 15, 12)),
@@ -529,16 +537,18 @@ void main() {
       ];
       // Стриминговый трек: файл в аудио-кэше + запись индекса.
       File('${tempDir.path}/muzmo_9.mp3').writeAsStringSync('x' * 2048);
-      await tester.runAsync(() => AppDatabase.instance.upsertAudioCacheEntry(
-            'muzmo_9',
-            const Track(
-              id: '9',
-              sourceId: 'muzmo',
-              title: 'Muzmo Song',
-              artist: 'Streamer',
-            ),
-            cachedAt: now.subtract(const Duration(minutes: 1)),
-          ));
+      await tester.runAsync(
+        () => AppDatabase.instance.upsertAudioCacheEntry(
+          'muzmo_9',
+          const Track(
+            id: '9',
+            sourceId: 'muzmo',
+            title: 'Muzmo Song',
+            artist: 'Streamer',
+          ),
+          cachedAt: now.subtract(const Duration(minutes: 1)),
+        ),
+      );
 
       await tester.pumpWidget(_host(_openCachedTracks, player));
       await _openAndLoad(tester);
@@ -556,8 +566,9 @@ void main() {
       expect(muzmoY, lessThan(oldY));
     });
 
-    testWidgets('свайп влево удаляет Soulseek-трек из нативного кэша',
-        (tester) async {
+    testWidgets('свайп влево удаляет Soulseek-трек из нативного кэша', (
+      tester,
+    ) async {
       channel.cacheEntries = [_entry('ck1', 'Title A')];
 
       await tester.pumpWidget(_host(_openCachedTracks, player));
@@ -589,36 +600,39 @@ void main() {
     });
 
     testWidgets(
-        'ART-CACHE-01: long-press sheet подхватывает обложку из mem-кэша '
-        '(трек играл в этой сессии)', (tester) async {
-      final ap = ArtworkProvider.instance;
-      ap.clearMemCache();
-      addTearDown(ap.clearMemCache);
+      'ART-CACHE-01: long-press sheet подхватывает обложку из mem-кэша '
+      '(трек играл в этой сессии)',
+      (tester) async {
+        final ap = ArtworkProvider.instance;
+        ap.clearMemCache();
+        addTearDown(ap.clearMemCache);
 
-      channel.cacheEntries = [_entry('ck1', 'Title A')];
+        channel.cacheEntries = [_entry('ck1', 'Title A')];
 
-      await tester.pumpWidget(_host(_openCachedTracks, player));
-      await _openAndLoad(tester);
-      // Трек уже играл: findArtwork при воспроизведении положил найденный
-      // URL в mem-кэш — эмулируем это тестовым хуком (сеть не трогаем).
-      // Кладём после загрузки списка, чтобы плитка списка не тянула
-      // CachedNetworkImage (в тестах нет path_provider): проверяется
-      // обогащение именно в settings sheet.
-      ap.cacheArtworkForTesting('Artist', 'Title A', 'https://img/cov.jpg');
+        await tester.pumpWidget(_host(_openCachedTracks, player));
+        await _openAndLoad(tester);
+        // Трек уже играл: findArtwork при воспроизведении положил найденный
+        // URL в mem-кэш — эмулируем это тестовым хуком (сеть не трогаем).
+        // Кладём после загрузки списка, чтобы плитка списка не тянула
+        // CachedNetworkImage (в тестах нет path_provider): проверяется
+        // обогащение именно в settings sheet.
+        ap.cacheArtworkForTesting('Artist', 'Title A', 'https://img/cov.jpg');
 
-      await tester.longPress(find.text('Title A'));
-      await tester.pumpAndSettle();
+        await tester.longPress(find.text('Title A'));
+        await tester.pumpAndSettle();
 
-      // trackFromCacheEntry не несёт artworkUrl; sheet обязан обогатить
-      // трек синхронно из mem-кэша — Artwork получает URL вместо null.
-      final artworks =
-          tester.widgetList<Artwork>(find.byType(Artwork)).toList();
-      expect(
-        artworks.any((a) => a.url == 'https://img/cov.jpg'),
-        isTrue,
-        reason: 'settings sheet должен передать Artwork URL из mem-кэша',
-      );
-    });
+        // trackFromCacheEntry не несёт artworkUrl; sheet обязан обогатить
+        // трек синхронно из mem-кэша — Artwork получает URL вместо null.
+        final artworks = tester
+            .widgetList<Artwork>(find.byType(Artwork))
+            .toList();
+        expect(
+          artworks.any((a) => a.url == 'https://img/cov.jpg'),
+          isTrue,
+          reason: 'settings sheet должен передать Artwork URL из mem-кэша',
+        );
+      },
+    );
   });
 
   // ── PLAYER-DL-01 ───────────────────────────────────────────────────────
@@ -627,10 +641,12 @@ void main() {
     testWidgets('native cache hit → «Cached»', (tester) async {
       channel.cacheEntry = _entry('ck1', 'Soul Track');
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+          player,
+        ),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
@@ -638,87 +654,104 @@ void main() {
       expect(find.text('Download'), findsNothing);
     });
 
-    testWidgets('тап Download → prefetch (native startDownload), прогресс и Cached из transferEvents',
-        (tester) async {
-      // Не в кэше, активного трансфера нет.
-      channel.cacheEntry = null;
-      channel.transferInfo = null;
+    testWidgets(
+      'тап Download → prefetch (native startDownload), прогресс и Cached из transferEvents',
+      (tester) async {
+        // Не в кэше, активного трансфера нет.
+        channel.cacheEntry = null;
+        channel.transferInfo = null;
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _host(
+            (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+            player,
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Download'), findsOneWidget);
+        expect(find.text('Download'), findsOneWidget);
 
-      await tester.tap(find.text('Download'));
-      await tester.pump();
+        await tester.tap(find.text('Download'));
+        await tester.pump();
 
-      // Prefetch запустил нативную загрузку (dedupe downloadId = dl_ck1).
-      expect(channel.startDownloadCalls, hasLength(1));
-      expect(channel.startDownloadCalls.single['downloadId'], 'dl_ck1');
+        // Prefetch запустил нативную загрузку (dedupe downloadId = dl_ck1).
+        expect(channel.startDownloadCalls, hasLength(1));
+        expect(channel.startDownloadCalls.single['downloadId'], 'dl_ck1');
 
-      // Прогресс из transferEvents → «Downloading… N%».
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-        bytesReceived: 25500000,
-        totalBytes: 51000000,
-      ));
-      await tester.pump();
-      expect(find.text('Downloading… 50%'), findsOneWidget);
+        // Прогресс из transferEvents → «Downloading… N%».
+        channel.emitTransfer(
+          const SoulseekTransferInfo(
+            downloadId: 'dl_ck1',
+            state: SoulseekTransferState.downloading,
+            bytesReceived: 25500000,
+            totalBytes: 51000000,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Downloading… 50%'), findsOneWidget);
 
-      // Завершение → «Cached».
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.completed,
-        bytesReceived: 51000000,
-        totalBytes: 51000000,
-        localPath: '/data/cache/ck1.flac',
-      ));
-      await tester.pump();
-      expect(find.text('Cached'), findsOneWidget);
-    });
+        // Завершение → «Cached».
+        channel.emitTransfer(
+          const SoulseekTransferInfo(
+            downloadId: 'dl_ck1',
+            state: SoulseekTransferState.completed,
+            bytesReceived: 51000000,
+            totalBytes: 51000000,
+            localPath: '/data/cache/ck1.flac',
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Cached'), findsOneWidget);
+      },
+    );
 
-    testWidgets('скорость загрузки — подпись под прогрессом; queued без скорости',
-        (tester) async {
-      channel.cacheEntry = null;
-      channel.transferInfo = null;
+    testWidgets(
+      'скорость загрузки — подпись под прогрессом; queued без скорости',
+      (tester) async {
+        channel.cacheEntry = null;
+        channel.transferInfo = null;
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _host(
+            (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+            player,
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Download'));
-      await tester.pump();
+        await tester.tap(find.text('Download'));
+        await tester.pump();
 
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.queued,
-      ));
-      await tester.pump();
-      expect(find.text('Downloading…'), findsOneWidget);
-      expect(find.text('Queued'), findsOneWidget);
+        channel.emitTransfer(
+          const SoulseekTransferInfo(
+            downloadId: 'dl_ck1',
+            state: SoulseekTransferState.queued,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Downloading…'), findsOneWidget);
+        expect(find.text('Queued'), findsOneWidget);
 
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-        bytesReceived: 25500000,
-        totalBytes: 51000000,
-        bytesPerSecond: 1258291,
-      ));
-      await tester.pump();
-      expect(find.text('Downloading… 50%'), findsOneWidget);
-      expect(find.text('1.2 MB/s'), findsOneWidget);
-    });
+        channel.emitTransfer(
+          const SoulseekTransferInfo(
+            downloadId: 'dl_ck1',
+            state: SoulseekTransferState.downloading,
+            bytesReceived: 25500000,
+            totalBytes: 51000000,
+            bytesPerSecond: 1258291,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Downloading… 50%'), findsOneWidget);
+        expect(find.text('1.2 MB/s'), findsOneWidget);
+      },
+    );
 
-    testWidgets('загрузка на паузе: меню показывает её как живую, «Paused»',
-        (tester) async {
+    testWidgets('загрузка на паузе: меню показывает её как живую, «Paused»', (
+      tester,
+    ) async {
       channel.cacheEntry = null;
       channel.transferInfo = const SoulseekTransferInfo(
         downloadId: 'dl_ck1',
@@ -727,10 +760,12 @@ void main() {
         totalBytes: 100,
       );
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+          player,
+        ),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
@@ -741,26 +776,31 @@ void main() {
       expect(find.byKey(const Key('track_download_progress')), findsOneWidget);
     });
 
-    testWidgets('тап по идущей загрузке открывает список загрузок Soulseek',
-        (tester) async {
+    testWidgets('тап по идущей загрузке открывает список загрузок Soulseek', (
+      tester,
+    ) async {
       channel.cacheEntry = null;
       channel.transferInfo = null;
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+          player,
+        ),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Download'));
       await tester.pump();
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-        bytesReceived: 100,
-        totalBytes: 1000,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.downloading,
+          bytesReceived: 100,
+          totalBytes: 1000,
+        ),
+      );
       await tester.pump();
 
       await tester.tap(find.byKey(const Key('track_download_progress')));
@@ -775,27 +815,32 @@ void main() {
       expect(find.byType(DownloadsPage), findsOneWidget);
     });
 
-    testWidgets('failed-событие сбрасывает состояние и показывает ошибку',
-        (tester) async {
+    testWidgets('failed-событие сбрасывает состояние и показывает ошибку', (
+      tester,
+    ) async {
       channel.cacheEntry = null;
       channel.transferInfo = null;
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+          player,
+        ),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Download'));
       await tester.pump();
 
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.failed,
-        errorCode: 'PEER_DISCONNECTED',
-        message: 'peer gone',
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.failed,
+          errorCode: 'PEER_DISCONNECTED',
+          message: 'peer gone',
+        ),
+      );
       await tester.pump();
 
       expect(find.textContaining('Download failed'), findsOneWidget);
@@ -806,35 +851,36 @@ void main() {
       expect(find.text('Download'), findsOneWidget);
     });
 
-    testWidgets('не-Soulseek трек: YoutubeCache-путь без native startDownload',
-        (tester) async {
-      const track = Track(
-        id: 'mz_1',
-        sourceId: 'muzmo',
-        title: 'Web Track',
-        artist: 'Artist',
-      );
+    testWidgets(
+      'не-Soulseek трек: YoutubeCache-путь без native startDownload',
+      (tester) async {
+        const track = Track(
+          id: 'mz_1',
+          sourceId: 'muzmo',
+          title: 'Web Track',
+          artist: 'Artist',
+        );
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackSettingsSheet(ctx, track: track),
-        player,
-      ));
-      // Запускаем построение sheet и файловую проверку в реальной async-зоне.
-      await tester.runAsync(() async {
-        await tester.tap(find.text('open'));
-        await tester.pump();
-        for (var i = 0; i < 50; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pumpWidget(
+          _host((ctx) => showTrackSettingsSheet(ctx, track: track), player),
+        );
+        // Запускаем построение sheet и файловую проверку в реальной async-зоне.
+        await tester.runAsync(() async {
+          await tester.tap(find.text('open'));
           await tester.pump();
-          if (find.text('Download').evaluate().isNotEmpty) break;
-        }
-      });
-      await tester.pumpAndSettle();
+          for (var i = 0; i < 50; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+            if (find.text('Download').evaluate().isNotEmpty) break;
+          }
+        });
+        await tester.pumpAndSettle();
 
-      // YoutubeCache пуст → «Download», soulseek-канал не тронут.
-      expect(find.text('Download'), findsOneWidget);
-      expect(channel.startDownloadCalls, isEmpty);
-    });
+        // YoutubeCache пуст → «Download», soulseek-канал не тронут.
+        expect(find.text('Download'), findsOneWidget);
+        expect(channel.startDownloadCalls, isEmpty);
+      },
+    );
   });
 
   // ── QUALITY-01 ─────────────────────────────────────────────────────────
@@ -849,10 +895,9 @@ void main() {
         qualityScore: 320,
       );
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackDetailsSheet(ctx, track),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host((ctx) => showTrackDetailsSheet(ctx, track), player),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
@@ -860,29 +905,30 @@ void main() {
       expect(find.text('unavailable'), findsNothing);
     });
 
-    testWidgets('без qualityScore → qualityLabel «FLAC 24/96» вместо unavailable',
-        (tester) async {
-      final track = _soulseekTrack();
+    testWidgets(
+      'без qualityScore → qualityLabel «FLAC 24/96» вместо unavailable',
+      (tester) async {
+        final track = _soulseekTrack();
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackDetailsSheet(ctx, track),
-        player,
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _host((ctx) => showTrackDetailsSheet(ctx, track), player),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('FLAC 24/96'), findsOneWidget);
-      expect(find.text('unavailable'), findsNothing);
-    });
+        expect(find.text('FLAC 24/96'), findsOneWidget);
+        expect(find.text('unavailable'), findsNothing);
+      },
+    );
 
-    testWidgets('кэш-трек: метка из extension (extra), без точного битрейта',
-        (tester) async {
+    testWidgets('кэш-трек: метка из extension (extra), без точного битрейта', (
+      tester,
+    ) async {
       final track = source.trackFromCacheEntry(_entry('ck9', 'Cache Track'));
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackDetailsSheet(ctx, track),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host((ctx) => showTrackDetailsSheet(ctx, track), player),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
@@ -899,10 +945,9 @@ void main() {
         artist: 'Artist',
       );
 
-      await tester.pumpWidget(_host(
-        (ctx) => showTrackDetailsSheet(ctx, track),
-        player,
-      ));
+      await tester.pumpWidget(
+        _host((ctx) => showTrackDetailsSheet(ctx, track), player),
+      );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
@@ -916,11 +961,11 @@ void main() {
     const badge = Key('player_menu_badge');
 
     MediaItem itemFor(Track t) => MediaItem(
-          id: t.globalId,
-          title: t.title,
-          artist: t.artist,
-          extras: {'sourceId': t.sourceId, 'trackId': t.id, ...t.extra},
-        );
+      id: t.globalId,
+      title: t.title,
+      artist: t.artist,
+      extras: {'sourceId': t.sourceId, 'trackId': t.id, ...t.extra},
+    );
 
     // Событие доставляется в микротаске после кадра pump — setState
     // рисуется следующим кадром.
@@ -932,97 +977,110 @@ void main() {
     Future<void> pumpActions(WidgetTester tester, Track track) async {
       final queueCtrl = QueueSheetController(vsync: tester);
       addTearDown(queueCtrl.dispose);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [playerServiceProvider.overrideWithValue(player)],
-        child: MaterialApp(
-          home: Scaffold(
-            body: PlayerBottomActions(
-              player: player,
-              item: itemFor(track),
-              queueCtrl: queueCtrl,
-              colors: AppColors.fixed,
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [playerServiceProvider.overrideWithValue(player)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PlayerBottomActions(
+                player: player,
+                item: itemFor(track),
+                queueCtrl: queueCtrl,
+                colors: AppColors.fixed,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pump();
     }
 
-    testWidgets('transfer-события текущего трека включают и гасят точку',
-        (tester) async {
+    testWidgets('transfer-события текущего трека включают и гасят точку', (
+      tester,
+    ) async {
       channel.cacheEntry = null;
       channel.transferInfo = null;
       await pumpActions(tester, _soulseekTrack());
       expect(find.byKey(badge), findsNothing);
 
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-        bytesReceived: 10,
-        totalBytes: 100,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.downloading,
+          bytesReceived: 10,
+          totalBytes: 100,
+        ),
+      );
       await settle(tester);
       expect(find.byKey(badge), findsOneWidget);
 
       // Чужая загрузка не влияет.
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_other',
-        state: SoulseekTransferState.completed,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_other',
+          state: SoulseekTransferState.completed,
+        ),
+      );
       await settle(tester);
       expect(find.byKey(badge), findsOneWidget);
 
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.completed,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.completed,
+        ),
+      );
       await settle(tester);
       expect(find.byKey(badge), findsNothing);
     });
 
     testWidgets(
-        'точка красная и держится на паузе; гаснет на ручной отмене и на '
-        'обрыве пира', (tester) async {
-      channel.cacheEntry = null;
-      channel.transferInfo = null;
-      await pumpActions(tester, _soulseekTrack());
+      'точка красная и держится на паузе; гаснет на ручной отмене и на '
+      'обрыве пира',
+      (tester) async {
+        channel.cacheEntry = null;
+        channel.transferInfo = null;
+        await pumpActions(tester, _soulseekTrack());
 
-      Future<void> emit(
-        SoulseekTransferState state, {
-        String? errorCode,
-      }) async {
-        channel.emitTransfer(SoulseekTransferInfo(
-          downloadId: 'dl_ck1',
-          state: state,
-          errorCode: errorCode,
-        ));
-        await settle(tester);
-      }
+        Future<void> emit(
+          SoulseekTransferState state, {
+          String? errorCode,
+        }) async {
+          channel.emitTransfer(
+            SoulseekTransferInfo(
+              downloadId: 'dl_ck1',
+              state: state,
+              errorCode: errorCode,
+            ),
+          );
+          await settle(tester);
+        }
 
-      Color dotColor() {
-        final box = tester.widget<Container>(find.byKey(badge));
-        return (box.decoration! as BoxDecoration).color!;
-      }
+        Color dotColor() {
+          final box = tester.widget<Container>(find.byKey(badge));
+          return (box.decoration! as BoxDecoration).color!;
+        }
 
-      await emit(SoulseekTransferState.downloading);
-      expect(dotColor(), Colors.redAccent);
+        await emit(SoulseekTransferState.downloading);
+        expect(dotColor(), Colors.redAccent);
 
-      // Пауза — загрузка жива, её возобновят.
-      await emit(SoulseekTransferState.paused);
-      expect(find.byKey(badge), findsOneWidget);
+        // Пауза — загрузка жива, её возобновят.
+        await emit(SoulseekTransferState.paused);
+        expect(find.byKey(badge), findsOneWidget);
 
-      // Временный сбой → менеджер возвращает в очередь (ретрай).
-      await emit(SoulseekTransferState.queued);
-      expect(find.byKey(badge), findsOneWidget);
+        // Временный сбой → менеджер возвращает в очередь (ретрай).
+        await emit(SoulseekTransferState.queued);
+        expect(find.byKey(badge), findsOneWidget);
 
-      await emit(SoulseekTransferState.cancelled);
-      expect(find.byKey(badge), findsNothing);
+        await emit(SoulseekTransferState.cancelled);
+        expect(find.byKey(badge), findsNothing);
 
-      await emit(SoulseekTransferState.downloading);
-      expect(find.byKey(badge), findsOneWidget);
-      await emit(SoulseekTransferState.failed, errorCode: 'PEER_OFFLINE');
-      expect(find.byKey(badge), findsNothing);
-    });
+        await emit(SoulseekTransferState.downloading);
+        expect(find.byKey(badge), findsOneWidget);
+        await emit(SoulseekTransferState.failed, errorCode: 'PEER_OFFLINE');
+        expect(find.byKey(badge), findsNothing);
+      },
+    );
 
     testWidgets('пауза до открытия плеера — точка по снимку', (tester) async {
       channel.cacheEntry = null;
@@ -1035,8 +1093,9 @@ void main() {
       expect(find.byKey(badge), findsOneWidget);
     });
 
-    testWidgets('загрузка шла до открытия плеера — точка по снимку',
-        (tester) async {
+    testWidgets('загрузка шла до открытия плеера — точка по снимку', (
+      tester,
+    ) async {
       channel.cacheEntry = null;
       channel.transferInfo = const SoulseekTransferInfo(
         downloadId: 'dl_ck1',
@@ -1051,10 +1110,12 @@ void main() {
       channel.cacheEntry = null;
       channel.transferInfo = null;
       await pumpActions(tester, _soulseekTrack());
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.downloading,
+        ),
+      );
       await settle(tester);
       expect(find.byKey(badge), findsOneWidget);
 
@@ -1074,10 +1135,12 @@ void main() {
       expect(find.byKey(badge), findsNothing);
 
       // События прошлого трека больше не влияют.
-      channel.emitTransfer(const SoulseekTransferInfo(
-        downloadId: 'dl_ck1',
-        state: SoulseekTransferState.downloading,
-      ));
+      channel.emitTransfer(
+        const SoulseekTransferInfo(
+          downloadId: 'dl_ck1',
+          state: SoulseekTransferState.downloading,
+        ),
+      );
       await settle(tester);
       expect(find.byKey(badge), findsNothing);
     });

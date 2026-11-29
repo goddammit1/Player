@@ -128,15 +128,21 @@ class AppDatabase {
   /// из полного бэкапа при первом запуске.
   Future<bool> isEmptyForImport() async {
     final db = await database;
-    final playlistCount = (await db.rawQuery(
-      'SELECT COUNT(*) AS cnt FROM playlists',
-    )).first['cnt'] as int;
-    final historyCount = (await db.rawQuery(
-      'SELECT COUNT(*) AS cnt FROM listen_history',
-    )).first['cnt'] as int;
-    final settingsCount = (await db.rawQuery(
-      "SELECT COUNT(*) AS cnt FROM settings WHERE key NOT LIKE 'migration\\_%' ESCAPE '\\'",
-    )).first['cnt'] as int;
+    final playlistCount =
+        (await db.rawQuery(
+              'SELECT COUNT(*) AS cnt FROM playlists',
+            )).first['cnt']
+            as int;
+    final historyCount =
+        (await db.rawQuery(
+              'SELECT COUNT(*) AS cnt FROM listen_history',
+            )).first['cnt']
+            as int;
+    final settingsCount =
+        (await db.rawQuery(
+              "SELECT COUNT(*) AS cnt FROM settings WHERE key NOT LIKE 'migration\\_%' ESCAPE '\\'",
+            )).first['cnt']
+            as int;
 
     return playlistCount == 0 && historyCount == 0 && settingsCount == 0;
   }
@@ -196,38 +202,31 @@ class AppDatabase {
         // --- Настройки ---
         for (final entry in allSettings.entries) {
           if (entry.key.startsWith('flutter.')) continue;
-          await txn.insert(
-            'settings',
-            {'key': entry.key, 'value': entry.value},
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          await txn.insert('settings', {
+            'key': entry.key,
+            'value': entry.value,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
-        await txn.insert(
-          'settings',
-          {'key': 'history_limit_v1', 'value': historyLimit.toString()},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert('settings', {
+          'key': 'history_limit_v1',
+          'value': historyLimit.toString(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         // --- История поиска ---
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         int sOrder = 0;
         for (final query in searchHistory) {
-          await txn.insert(
-            'search_history',
-            {
-              'query': query,
-              'searched_at_ms': nowMs - sOrder * 1000,
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
+          await txn.insert('search_history', {
+            'query': query,
+            'searched_at_ms': nowMs - sOrder * 1000,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
           sOrder++;
         }
 
-        await txn.insert(
-          'settings',
-          {'key': 'migration_v1_done', 'value': '1'},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert('settings', {
+          'key': 'migration_v1_done',
+          'value': '1',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       });
     }
 
@@ -279,8 +278,9 @@ class AppDatabase {
                     'artist': track.artist,
                     'duration_ms': track.duration?.inMilliseconds,
                     'artwork_url': track.artworkUrl,
-                    'extra_json':
-                        jsonEncode(TrackRowCodec.extraPrimitives(track.extra)),
+                    'extra_json': jsonEncode(
+                      TrackRowCodec.extraPrimitives(track.extra),
+                    ),
                     'quality_score': track.qualityScore,
                     'quality_label': track.qualityLabel,
                     'sort_order': tOrder++,
@@ -299,8 +299,7 @@ class AppDatabase {
             final arr = (jsonDecode(listenHistoryJson) as List)
                 .cast<Map<String, dynamic>>();
             for (final entry in arr) {
-              final trackMap =
-                  (entry['track'] as Map).cast<String, dynamic>();
+              final trackMap = (entry['track'] as Map).cast<String, dynamic>();
               final track = Track.fromMap(trackMap);
               await txn.rawInsert(
                 'INSERT OR IGNORE INTO listen_history '
@@ -328,11 +327,10 @@ class AppDatabase {
           }
         }
 
-        await txn.insert(
-          'settings',
-          {'key': 'migration_v2_fixed', 'value': '1'},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert('settings', {
+          'key': 'migration_v2_fixed',
+          'value': '1',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       });
     }
 
@@ -351,11 +349,10 @@ class AppDatabase {
             [entry.key, spValue],
           );
         }
-        await txn.insert(
-          'settings',
-          {'key': migrationV3SoulseekFlag, 'value': '1'},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert('settings', {
+          'key': migrationV3SoulseekFlag,
+          'value': '1',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       });
     }
 
@@ -429,9 +426,15 @@ class AppDatabase {
 
   /// Добавляет запись в историю (одну) и подрезает её до [limit] (если > 0)
   /// в той же транзакции — один коммит вместо двух.
-  Future<void> addListenHistoryEntry(HistoryEntry entry, {int limit = 0}) async {
+  Future<void> addListenHistoryEntry(
+    HistoryEntry entry, {
+    int limit = 0,
+  }) async {
     await _listenHistoryDao.addListenHistoryEntry(
-        await database, entry, limit: limit);
+      await database,
+      entry,
+      limit: limit,
+    );
   }
 
   /// Удаляет конкретную запись из истории.
@@ -447,9 +450,29 @@ class AppDatabase {
   /// Обновляет [artworkUrl] во всех записях истории для трека с указанным
   /// [globalId]. Используется после ленивой подгрузки обложки.
   Future<void> updateListenHistoryArtwork(
-      String globalId, String? artworkUrl) async {
+    String globalId,
+    String? artworkUrl,
+  ) async {
     await _listenHistoryDao.updateListenHistoryArtwork(
-        await database, globalId, artworkUrl);
+      await database,
+      globalId,
+      artworkUrl,
+    );
+  }
+
+  /// Обновляет отображаемые `title`/`artist` во всех записях истории для
+  /// трека с указанным [globalId] (после ручного переименования).
+  Future<void> updateListenHistoryMetadata(
+    String globalId,
+    String title,
+    String artist,
+  ) async {
+    await _listenHistoryDao.updateListenHistoryMetadata(
+      await database,
+      globalId,
+      title,
+      artist,
+    );
   }
 
   /// Подрезает историю до лимита (удаляет старые записи).
@@ -515,6 +538,11 @@ class AppDatabase {
     return _settingsDao.getAllSettings(await database);
   }
 
+  /// Возвращает настройки с указанным префиксом ключа.
+  Future<Map<String, String>> getSettingsByPrefix(String prefix) async {
+    return _settingsDao.getSettingsByPrefix(await database, prefix);
+  }
+
   /// Полная очистка кэша URL обложек (artwork_v3_*) из таблицы settings.
   Future<void> clearArtworkCacheDb() async {
     await _settingsDao.clearArtworkCacheDb(await database);
@@ -547,7 +575,8 @@ class AppDatabase {
 
   /// Возвращает все кастомные обложки (trackId -> path), которые есть на диске.
   Future<Map<String, String>> loadCustomArtworks(
-      Set<String> existingFiles) async {
+    Set<String> existingFiles,
+  ) async {
     return _settingsDao.loadCustomArtworks(await database, existingFiles);
   }
 
@@ -629,15 +658,16 @@ class AppDatabase {
     required int positionMs,
   }) async {
     await _playbackDao.savePlaybackSession(
-        await database,
-        queueRows: queueRows,
-        currentIndex: currentIndex,
-        positionMs: positionMs);
+      await database,
+      queueRows: queueRows,
+      currentIndex: currentIndex,
+      positionMs: positionMs,
+    );
   }
 
   /// Загружает сохранённое состояние плеера.
   Future<({List<Track> queue, int currentIndex, int positionMs})?>
-      loadPlaybackSession() async {
+  loadPlaybackSession() async {
     return _playbackDao.loadPlaybackSession(await database);
   }
 

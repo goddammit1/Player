@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cached_tracks_service.dart';
+import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/repositories/history_repository.dart';
 import '../../core/providers.dart';
 import '../../core/repositories/playlist_repository.dart';
@@ -24,6 +25,8 @@ import 'downloads_page.dart';
 ///   (у каждого своя LRU-эвикция). Список треков — [DownloadsPage].
 /// - Artwork cache: обложки (CachedNetworkImage хранит сам, мы лишь
 ///   ограничиваем его размер через ImageCache + свой дисковый кэш)
+/// - Lyrics cache: найденные тексты песен (JSON в `<cache>/lyrics`), размер
+///   и очистка; память LRU очищается вместе с диском.
 class CachePage extends ConsumerStatefulWidget {
   const CachePage({super.key});
 
@@ -36,6 +39,8 @@ class _CachePageState extends ConsumerState<CachePage> {
   CacheUsage? _audioUsage;
   int? _artworkSize;
   int? _artworkCount;
+  int? _lyricsSize;
+  int? _lyricsCount;
 
   late int _audioLimitMB;
   late int _artworkLimitMB;
@@ -91,12 +96,15 @@ class _CachePageState extends ConsumerState<CachePage> {
 
     final cached = await _tracks.loadAll();
     final artworkStats = await _calcDirStats(artworkDir);
+    final lyricsStats = await ref.read(lyricsServiceProvider).cacheStats();
 
     if (mounted) {
       setState(() {
         _audioUsage = CacheUsage.of(cached);
         _artworkSize = artworkStats.$1;
         _artworkCount = artworkStats.$2;
+        _lyricsSize = lyricsStats.bytes;
+        _lyricsCount = lyricsStats.count;
       });
     }
   }
@@ -133,9 +141,9 @@ class _CachePageState extends ConsumerState<CachePage> {
   // ===== Действия =====
 
   Future<void> _openCachedTracks() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DownloadsPage()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const DownloadsPage()));
     // Треки могли удалить в списке.
     if (mounted) await _refreshStats();
   }
@@ -143,7 +151,8 @@ class _CachePageState extends ConsumerState<CachePage> {
   Future<void> _clearAudioCache() async {
     final confirmed = await _showConfirmDialog(
       title: 'Clear audio cache?',
-      body: 'All cached tracks from every source, including Soulseek '
+      body:
+          'All cached tracks from every source, including Soulseek '
           'downloads, will be deleted. They will be re-downloaded on next play.',
     );
     if (confirmed != true) return;
@@ -184,11 +193,26 @@ class _CachePageState extends ConsumerState<CachePage> {
     if (mounted) _showSnack('Artwork cache cleared');
   }
 
+  Future<void> _clearLyricsCache() async {
+    final confirmed = await _showConfirmDialog(
+      title: 'Clear lyrics cache?',
+      body:
+          'Downloaded lyrics will be deleted. They will be downloaded again '
+          'the next time a track is opened. Your edited lyrics are kept.',
+    );
+    if (confirmed != true) return;
+
+    await ref.read(lyricsServiceProvider).clearCache();
+    await _refreshStats();
+    if (mounted) _showSnack('Lyrics cache cleared');
+  }
+
   Future<void> _clearAllCache() async {
     final confirmed = await _showConfirmDialog(
       title: 'Clear all cache?',
       body:
-          'All cached tracks and artwork will be deleted. This cannot be undone.',
+          'All cached tracks, artwork and lyrics will be deleted. '
+          'This cannot be undone.',
     );
     if (confirmed != true) return;
 
@@ -203,6 +227,7 @@ class _CachePageState extends ConsumerState<CachePage> {
     PlaylistRepository.instance.resetAllTrackArtworks();
     HistoryRepository.instance.resetAllTrackArtworks();
 
+    await ref.read(lyricsServiceProvider).clearCache();
     await _refreshStats();
 
     if (mounted) _showSnack(error ?? 'All cache cleared');
@@ -271,11 +296,16 @@ class _CachePageState extends ConsumerState<CachePage> {
         backgroundColor: colors.background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        toolbarHeight: 132,                       // ← было 134
+        toolbarHeight: 132, // ← было 134
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 64, 16, 8), // ← было 16,16,16,8
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            64,
+            16,
+            8,
+          ), // ← было 16,16,16,8
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -298,7 +328,6 @@ class _CachePageState extends ConsumerState<CachePage> {
               ),
               const SizedBox(height: 48), // ← добавить
             ],
-
           ),
         ),
         actions: [
@@ -354,6 +383,26 @@ class _CachePageState extends ConsumerState<CachePage> {
                         await YoutubeCache.setArtworkLimitMB(mb);
                         await _refreshStats();
                       },
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // === LYRICS CACHE ===
+                _buildSectionHeader('Lyrics Cache', colors),
+                _buildCard(
+                  colors: colors,
+                  children: [
+                    _buildCardHeader(
+                      icon: Icons.format_quote_rounded,
+                      title: 'Cached lyrics',
+                      subtitle: _sizeSummary(
+                        _lyricsSize,
+                        _lyricsCount == null ? null : '$_lyricsCount files',
+                      ),
+                      colors: colors,
+                      onClear: _clearLyricsCache,
                     ),
                   ],
                 ),
@@ -516,10 +565,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
                 ),
               ],
             ),
@@ -759,5 +805,3 @@ class _CircleButton extends StatelessWidget {
     );
   }
 }
-
-

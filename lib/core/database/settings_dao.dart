@@ -26,11 +26,10 @@ class SettingsDao {
   /// Записывает значение настройки.
   Future<void> setSetting(Database db, String key, String value) async {
     try {
-      await db.insert(
-        'settings',
-        {'key': key, 'value': value},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('settings', {
+        'key': key,
+        'value': value,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     } catch (e, st) {
       debugPrint('[AppDatabase] Failed to persist setting $key: $e\n$st');
     }
@@ -47,16 +46,30 @@ class SettingsDao {
     return {for (final r in rows) r['key'] as String: r['value'] as String};
   }
 
+  /// Возвращает настройки с ключами, начинающимися с [prefix].
+  ///
+  /// Используется для загрузки пользовательских переименований треков
+  /// (`track_meta_v1_*`) без чтения всей таблицы настроек.
+  Future<Map<String, String>> getSettingsByPrefix(
+    Database db,
+    String prefix,
+  ) async {
+    final rows = await db.query(
+      'settings',
+      columns: ['key', 'value'],
+      where: 'key LIKE ?',
+      whereArgs: ['$prefix%'],
+    );
+    return {for (final r in rows) r['key'] as String: r['value'] as String};
+  }
+
   /// Полная очистка кэша URL обложек (artwork_v3_*) из таблицы settings.
   ///
   /// Удаляет все записи, которые ArtworkProvider сохраняет как результат
   /// поиска обложек через Genius / iTunes. После очистки обложки будут
   /// перезапрошены заново при следующем воспроизведении трека.
   Future<void> clearArtworkCacheDb(Database db) async {
-    await db.delete(
-      'settings',
-      where: "key LIKE 'artwork_v3_%'",
-    );
+    await db.delete('settings', where: "key LIKE 'artwork_v3_%'");
   }
 
   /// Удаляет все кэш-данные из SQLite, сохраняя пользовательские данные
@@ -92,12 +105,14 @@ class SettingsDao {
 
   /// Сохраняет путь к кастомной обложке трека (REPLACE).
   Future<void> setCustomArtworkPath(
-      Database db, String trackId, String path) async {
-    await db.insert(
-      'settings',
-      {'key': customArtworkKey(trackId), 'value': path},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    Database db,
+    String trackId,
+    String path,
+  ) async {
+    await db.insert('settings', {
+      'key': customArtworkKey(trackId),
+      'value': path,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Удаляет запись о кастомной обложке трека.
@@ -112,7 +127,9 @@ class SettingsDao {
   /// Возвращает все кастомные обложки (trackId -> path), которые есть на диске.
   /// [existingFiles] — set путей, реально существующих (проверено вызывающей стороной).
   Future<Map<String, String>> loadCustomArtworks(
-      Database db, Set<String> existingFiles) async {
+    Database db,
+    Set<String> existingFiles,
+  ) async {
     final rows = await db.query(
       'settings',
       columns: ['key', 'value'],

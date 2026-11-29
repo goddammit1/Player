@@ -53,6 +53,13 @@ import '../setup/test_harness.dart';
 /// плеера, поэтому playerServiceProvider нужно подменить.
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -136,7 +143,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -292,7 +298,8 @@ void main() {
 
   /// Порядок ДОБАВЛЕНИЯ в репозитории (режим «По дате»).
   List<String> trackIdsInRepo(String playlistId) => PlaylistRepository
-      .instance.current
+      .instance
+      .current
       .firstWhere((p) => p.id == playlistId)
       .tracks
       .map((t) => t.id)
@@ -300,72 +307,68 @@ void main() {
 
   /// Отображаемый РУЧНОЙ порядок в репозитории (режим «Manual»).
   List<String> manualIdsInRepo(String playlistId) => PlaylistRepository
-      .instance.current
+      .instance
+      .current
       .firstWhere((p) => p.id == playlistId)
       .applyManualOrder()
       .map((t) => t.id)
       .toList();
 
-  testWidgets(
-    'A: manual mode shows edit button; tap enters reorder mode',
-    (tester) async {
-      setupViewport(tester);
-      late Playlist p;
-      await tester.runAsync(() async {
-        p = await createPlaylistWithTracks();
-      });
-      await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.manual));
-      await pumpFrames(tester);
+  testWidgets('A: manual mode shows edit button; tap enters reorder mode', (
+    tester,
+  ) async {
+    setupViewport(tester);
+    late Playlist p;
+    await tester.runAsync(() async {
+      p = await createPlaylistWithTracks();
+    });
+    await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.manual));
+    await pumpFrames(tester);
 
-      // Кнопка редактирования видна в manual-режиме.
-      expect(find.byKey(const ValueKey('edit_order_button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('done_editing_button')), findsNothing);
-      expect(find.byType(SliverReorderableList), findsNothing);
+    // Кнопка редактирования видна в manual-режиме.
+    expect(find.byKey(const ValueKey('edit_order_button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('done_editing_button')), findsNothing);
+    expect(find.byType(SliverReorderableList), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('edit_order_button')));
-      await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('edit_order_button')));
+    await pumpFrames(tester);
 
-      // Reorder-режим: drag-хендлы на каждом треке, кнопка Done,
-      // индикатор режима, кнопка редактирования скрыта.
-      expect(find.byType(SliverReorderableList), findsOneWidget);
-      expect(
-        find.byType(ReorderableDragStartListener),
-        findsNWidgets(3),
-      );
-      expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
-      expect(find.byKey(const ValueKey('done_editing_button')), findsOneWidget);
-      expect(find.text('Reorder tracks'), findsOneWidget);
-      expect(find.byKey(const ValueKey('edit_order_button')), findsNothing);
+    // Reorder-режим: drag-хендлы на каждом треке, кнопка Done,
+    // индикатор режима, кнопка редактирования скрыта.
+    expect(find.byType(SliverReorderableList), findsOneWidget);
+    expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('done_editing_button')), findsOneWidget);
+    expect(find.text('Reorder tracks'), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit_order_button')), findsNothing);
 
-      // Done возвращает обычный режим. Тап — в runAsync: _finishEditingOrder
-      // вызывает flush() с реальным sqflite I/O, который в FakeAsync-зоне
-      // повис бы на 10-сек. lock-таймере (PendingTimerException).
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const ValueKey('done_editing_button')));
-        // Даём flush() дойти до БД в реальном loop.
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      });
-      await pumpFrames(tester);
-      expect(find.byType(SliverReorderableList), findsNothing);
-      expect(find.byKey(const ValueKey('edit_order_button')), findsOneWidget);
-    },
-  );
+    // Done возвращает обычный режим. Тап — в runAsync: _finishEditingOrder
+    // вызывает flush() с реальным sqflite I/O, который в FakeAsync-зоне
+    // повис бы на 10-сек. lock-таймере (PendingTimerException).
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('done_editing_button')));
+      // Даём flush() дойти до БД в реальном loop.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await pumpFrames(tester);
+    expect(find.byType(SliverReorderableList), findsNothing);
+    expect(find.byKey(const ValueKey('edit_order_button')), findsOneWidget);
+  });
 
-  testWidgets(
-    'A2: edit button is hidden for non-manual sort mode',
-    (tester) async {
-      setupViewport(tester);
-      late Playlist p;
-      await tester.runAsync(() async {
-        p = await createPlaylistWithTracks();
-      });
-      await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.date));
-      await pumpFrames(tester);
+  testWidgets('A2: edit button is hidden for non-manual sort mode', (
+    tester,
+  ) async {
+    setupViewport(tester);
+    late Playlist p;
+    await tester.runAsync(() async {
+      p = await createPlaylistWithTracks();
+    });
+    await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.date));
+    await pumpFrames(tester);
 
-      expect(find.byKey(const ValueKey('edit_order_button')), findsNothing);
-      expect(find.byType(SliverReorderableList), findsNothing);
-    },
-  );
+    expect(find.byKey(const ValueKey('edit_order_button')), findsNothing);
+    expect(find.byType(SliverReorderableList), findsNothing);
+  });
 
   testWidgets(
     'B: drag track from 0 to 2, Done persists order (flush + reload)',
@@ -384,8 +387,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('edit_order_button')));
       await pumpFrames(tester);
 
-      final firstHandle =
-          find.byIcon(Icons.drag_handle_rounded).first;
+      final firstHandle = find.byIcon(Icons.drag_handle_rounded).first;
       expect(firstHandle, findsOneWidget);
       final start = tester.getCenter(firstHandle);
       final thirdHandle = find.byIcon(Icons.drag_handle_rounded).at(2);
@@ -443,50 +445,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'D: manual reorder does not leak into date mode (regression)',
-    (tester) async {
-      setupViewport(tester);
-      late Playlist p;
-      await tester.runAsync(() async {
-        p = await createPlaylistWithTracks();
-      });
-      await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.manual));
-      await pumpFrames(tester);
+  testWidgets('D: manual reorder does not leak into date mode (regression)', (
+    tester,
+  ) async {
+    setupViewport(tester);
+    late Playlist p;
+    await tester.runAsync(() async {
+      p = await createPlaylistWithTracks();
+    });
+    await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.manual));
+    await pumpFrames(tester);
 
-      // Задаём ручной порядок через репозиторий: C, A, B.
-      await tester.runAsync(() async {
-        PlaylistRepository.instance.reorderTracks(p.id, 2, 0);
-        await PlaylistRepository.instance.flush();
-        await PlaylistRepository.instance.reload();
-      });
-      await pumpFrames(tester);
+    // Задаём ручной порядок через репозиторий: C, A, B.
+    await tester.runAsync(() async {
+      PlaylistRepository.instance.reorderTracks(p.id, 2, 0);
+      await PlaylistRepository.instance.flush();
+      await PlaylistRepository.instance.reload();
+    });
+    await pumpFrames(tester);
 
-      // Manual показывает ручной порядок: C выше A выше B.
-      expect(
-        tester.getCenter(find.text('Song C')).dy <
-                tester.getCenter(find.text('Song A')).dy &&
-            tester.getCenter(find.text('Song A')).dy <
-                tester.getCenter(find.text('Song B')).dy,
-        isTrue,
-        reason: 'Manual: C, A, B',
-      );
+    // Manual показывает ручной порядок: C выше A выше B.
+    expect(
+      tester.getCenter(find.text('Song C')).dy <
+              tester.getCenter(find.text('Song A')).dy &&
+          tester.getCenter(find.text('Song A')).dy <
+              tester.getCenter(find.text('Song B')).dy,
+      isTrue,
+      reason: 'Manual: C, A, B',
+    );
 
-      // Переключаемся на «По дате» — порядок добавления A, B, C
-      // НЕ должен быть затронут ручной перестановкой.
-      await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.date));
-      await pumpFrames(tester);
+    // Переключаемся на «По дате» — порядок добавления A, B, C
+    // НЕ должен быть затронут ручной перестановкой.
+    await tester.pumpWidget(buildApp(p.id, PlaylistSortMode.date));
+    await pumpFrames(tester);
 
-      expect(
-        tester.getCenter(find.text('Song A')).dy <
-                tester.getCenter(find.text('Song B')).dy &&
-            tester.getCenter(find.text('Song B')).dy <
-                tester.getCenter(find.text('Song C')).dy,
-        isTrue,
-        reason: 'Date: порядок добавления A, B, C — без ручных правок',
-      );
-    },
-  );
+    expect(
+      tester.getCenter(find.text('Song A')).dy <
+              tester.getCenter(find.text('Song B')).dy &&
+          tester.getCenter(find.text('Song B')).dy <
+              tester.getCenter(find.text('Song C')).dy,
+      isTrue,
+      reason: 'Date: порядок добавления A, B, C — без ручных правок',
+    );
+  });
 
   testWidgets(
     'C: saved custom order is displayed when manual mode is selected',
@@ -508,17 +509,18 @@ void main() {
 
       // Порядок заголовков треков на странице = сохранённому (C, A, B).
       // Тайлы идут в CustomScrollView — берём тексты в порядке hit-test.
-      final titles = tester
-          .widgetList<Text>(find.text('Song C'))
-          .toList();
+      final titles = tester.widgetList<Text>(find.text('Song C')).toList();
       expect(titles, isNotEmpty);
 
       // Строгая проверка порядка: центры тайлов по Y возрастают сверху вниз.
       final yC = tester.getCenter(find.text('Song C')).dy;
       final yA = tester.getCenter(find.text('Song A')).dy;
       final yB = tester.getCenter(find.text('Song B')).dy;
-      expect(yC < yA && yA < yB, isTrue,
-          reason: 'C выше A выше B — сохранённый manual-порядок отображён');
+      expect(
+        yC < yA && yA < yB,
+        isTrue,
+        reason: 'C выше A выше B — сохранённый manual-порядок отображён',
+      );
     },
   );
 }

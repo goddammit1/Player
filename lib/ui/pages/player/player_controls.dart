@@ -3,14 +3,18 @@
 // Кнопки управления воспроизведением: prev / play-pause / next
 // с анимированным нажатием.
 
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart'
     show PlaybackState, AudioProcessingState;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/lyrics/lyrics_providers.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
+import 'play_pause_icon.dart';
 
 class PlayerControls extends ConsumerStatefulWidget {
   const PlayerControls({super.key, required this.player, required this.colors});
@@ -34,7 +38,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   static const double _gapSmall = 5;
   static const double _gapMedium = 10;
   static const double _iconSizeSide = 28;
-  static const double _iconSizePlay = 36;
+
+  /// Размер иконки: визуально совпадает со старым Icons.play_arrow_rounded(36).
+  static const double _morphIconSize = 24;
   static const double _progressIndicatorSize = 24;
 
   // --- Длительности анимаций ---
@@ -42,6 +48,14 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   static const Duration _animDurationShort = Duration(milliseconds: 200);
   static const Duration _pressDuration = Duration(milliseconds: 100);
   static const Duration _releaseDuration = Duration(milliseconds: 450);
+
+  /// Довод фазы нажатия до конца при быстром тапе (контроллер не успел
+  /// дойти до expanded за [_pressDuration]).
+  static const Duration _pressCompleteDuration = Duration(milliseconds: 80);
+
+  /// Радиусы кнопки: круг (пауза) → «пилюля» (играет), как в MD3-плеере.
+  static const double _playRadiusPaused = 32;
+  static const double _playRadiusPlaying = 20;
 
   late final AnimationController _playAnim = AnimationController(
     vsync: this,
@@ -63,8 +77,22 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   bool _isPrevPressed = false;
   bool _isNextPressed = false;
 
+  StreamSubscription<Duration>? _positionSub;
+  Duration _position = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _positionSub = widget.player.positionStream.listen(
+      (position) => _position = position,
+      onError: (Object error) =>
+          debugPrint('PlayerControls: position stream error: $error'),
+    );
+  }
+
   @override
   void dispose() {
+    _positionSub?.cancel();
     _playAnim.dispose();
     _prevAnim.dispose();
     _nextAnim.dispose();
@@ -87,34 +115,86 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   void _onRelease(
     bool isPressed,
     VoidCallback setUnpressed,
+    bool Function() stillPressed,
     AnimationController anim,
   ) {
     if (isPressed) {
       setUnpressed();
-      anim.animateTo(0, duration: _releaseDuration, curve: Curves.easeOutBack);
+      if (anim.value >= 0.999) {
+        anim.animateTo(
+          0,
+          duration: _releaseDuration,
+          curve: Curves.easeOutBack,
+        );
+      } else {
+        // Принудительная анимация при быстром тапе: фаза нажатия телефона
+        // короче [_pressDuration], контроллер не доходит до expanded и
+        // откат начинается почти с нуля — движения не видно. Доводим
+        // нажатие до 1 коротким рывком, затем откат. Если кнопку нажали
+        // снова во время довода — откат не запускаем.
+        anim
+            .animateTo(
+              1.0,
+              duration: _pressCompleteDuration,
+              curve: Curves.easeOutCubic,
+            )
+            .then((_) {
+              if (!stillPressed()) {
+                anim.animateTo(
+                  0,
+                  duration: _releaseDuration,
+                  curve: Curves.easeOutBack,
+                );
+              }
+            });
+      }
     }
   }
 
   void _onPlayPointerDown(PointerDownEvent event) =>
       _onPointerDown(_isPlayPressed, () => _isPlayPressed = true, _playAnim);
-  void _onPlayPointerUp(PointerUpEvent event) =>
-      _onRelease(_isPlayPressed, () => _isPlayPressed = false, _playAnim);
-  void _onPlayPointerCancel(PointerCancelEvent event) =>
-      _onRelease(_isPlayPressed, () => _isPlayPressed = false, _playAnim);
+  void _onPlayPointerUp(PointerUpEvent event) => _onRelease(
+    _isPlayPressed,
+    () => _isPlayPressed = false,
+    () => _isPlayPressed,
+    _playAnim,
+  );
+  void _onPlayPointerCancel(PointerCancelEvent event) => _onRelease(
+    _isPlayPressed,
+    () => _isPlayPressed = false,
+    () => _isPlayPressed,
+    _playAnim,
+  );
 
   void _onPrevPointerDown(PointerDownEvent event) =>
       _onPointerDown(_isPrevPressed, () => _isPrevPressed = true, _prevAnim);
-  void _onPrevPointerUp(PointerUpEvent event) =>
-      _onRelease(_isPrevPressed, () => _isPrevPressed = false, _prevAnim);
-  void _onPrevPointerCancel(PointerCancelEvent event) =>
-      _onRelease(_isPrevPressed, () => _isPrevPressed = false, _prevAnim);
+  void _onPrevPointerUp(PointerUpEvent event) => _onRelease(
+    _isPrevPressed,
+    () => _isPrevPressed = false,
+    () => _isPrevPressed,
+    _prevAnim,
+  );
+  void _onPrevPointerCancel(PointerCancelEvent event) => _onRelease(
+    _isPrevPressed,
+    () => _isPrevPressed = false,
+    () => _isPrevPressed,
+    _prevAnim,
+  );
 
   void _onNextPointerDown(PointerDownEvent event) =>
       _onPointerDown(_isNextPressed, () => _isNextPressed = true, _nextAnim);
-  void _onNextPointerUp(PointerUpEvent event) =>
-      _onRelease(_isNextPressed, () => _isNextPressed = false, _nextAnim);
-  void _onNextPointerCancel(PointerCancelEvent event) =>
-      _onRelease(_isNextPressed, () => _isNextPressed = false, _nextAnim);
+  void _onNextPointerUp(PointerUpEvent event) => _onRelease(
+    _isNextPressed,
+    () => _isNextPressed = false,
+    () => _isNextPressed,
+    _nextAnim,
+  );
+  void _onNextPointerCancel(PointerCancelEvent event) => _onRelease(
+    _isNextPressed,
+    () => _isNextPressed = false,
+    () => _isNextPressed,
+    _nextAnim,
+  );
 
   /// Универсальный построитель боковых кнопок (prev / next).
   Widget _buildSideButton({
@@ -148,8 +228,17 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
     );
   }
 
+  void _seekBy(Duration delta) {
+    final target = _position + delta;
+    unawaited(
+      widget.player.seek(target < Duration.zero ? Duration.zero : target),
+    );
+    HapticHelper.light(ref: ref);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final syncMode = ref.watch(lyricsSyncModeProvider);
     return StreamBuilder<PlaybackState>(
       stream: widget.player.playbackState,
       builder: (context, snap) {
@@ -167,13 +256,16 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
             final prevExpanded = _prevAnim.value;
             final nextExpanded = _nextAnim.value;
 
-            final prevWidth = _sideButtonBaseWidth -
+            final prevWidth =
+                _sideButtonBaseWidth -
                 _sideButtonCompressed * playExpanded +
                 _sideButtonExpanded * prevExpanded;
-            final nextWidth = _sideButtonBaseWidth -
+            final nextWidth =
+                _sideButtonBaseWidth -
                 _sideButtonCompressed * playExpanded +
                 _sideButtonExpanded * nextExpanded;
-            final playWidth = _playButtonBaseWidth +
+            final playWidth =
+                _playButtonBaseWidth +
                 _playButtonExpanded * playExpanded -
                 _playWidthSideReduction * (prevExpanded + nextExpanded);
 
@@ -189,11 +281,15 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                 const SizedBox(width: _gapSmall),
                 _buildSideButton(
                   width: prevWidth,
-                  icon: Icons.skip_previous_rounded,
-                  onTap: () {
-                    widget.player.skipToPrevious();
-                    HapticHelper.light(ref: ref);
-                  },
+                  icon: syncMode
+                      ? Icons.replay_5_rounded
+                      : Icons.skip_previous_rounded,
+                  onTap: syncMode
+                      ? () => _seekBy(const Duration(seconds: -5))
+                      : () {
+                          widget.player.skipToPrevious();
+                          HapticHelper.light(ref: ref);
+                        },
                   onPointerDown: _onPrevPointerDown,
                   onPointerUp: _onPrevPointerUp,
                   onPointerCancel: _onPrevPointerCancel,
@@ -210,7 +306,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                     },
                     child: Material(
                       color: widget.colors.elevatedHi,
-                      borderRadius: BorderRadius.circular(playing ? 20 : 32),
+                      // Радиус меняется мгновенно вместе со статусом — без
+                      // задержки морфа, как и было изначально.
+                      borderRadius: BorderRadius.circular(
+                        playing ? _playRadiusPlaying : _playRadiusPaused,
+                      ),
                       child: SizedBox(
                         width: playWidth,
                         height: _buttonHeight,
@@ -224,12 +324,10 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                                     color: widget.colors.textPrimary,
                                   ),
                                 )
-                              : Icon(
-                                  playing
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
+                              : PlayPauseIcon(
+                                  playing: playing,
                                   color: widget.colors.textPrimary,
-                                  size: _iconSizePlay,
+                                  size: _morphIconSize,
                                 ),
                         ),
                       ),
@@ -239,11 +337,15 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                 const SizedBox(width: _gapMedium),
                 _buildSideButton(
                   width: nextWidth,
-                  icon: Icons.skip_next_rounded,
-                  onTap: () {
-                    HapticHelper.light(ref: ref);
-                    widget.player.skipToNext();
-                  },
+                  icon: syncMode
+                      ? Icons.forward_5_rounded
+                      : Icons.skip_next_rounded,
+                  onTap: syncMode
+                      ? () => _seekBy(const Duration(seconds: 5))
+                      : () {
+                          HapticHelper.light(ref: ref);
+                          widget.player.skipToNext();
+                        },
                   onPointerDown: _onNextPointerDown,
                   onPointerUp: _onNextPointerUp,
                   onPointerCancel: _onNextPointerCancel,

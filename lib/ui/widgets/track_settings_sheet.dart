@@ -6,11 +6,15 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/player_service_interface.dart';
 import '../../core/providers.dart';
 import '../../core/track_actions.dart';
+import '../../core/repositories/track_metadata_repository.dart';
 import '../../models/track.dart';
 import 'add_to_playlist_sheet.dart';
+import 'lyrics_editor_sheet.dart';
+import 'track_edit_sheet.dart';
 import '../../sources/artwork_provider.dart';
 import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_source.dart';
@@ -31,6 +35,7 @@ Future<void> showTrackSettingsSheet(
   BuildContext context, {
   required Track track,
   MediaItem? currentMediaItem,
+  VoidCallback? onSyncLyrics,
 }) {
   // Поверх другой шторки не открываем. Контекст без маршрута (десктопный
   // плеер-бар выше Navigator'а, rootNavigatorKey) — допустим.
@@ -43,8 +48,11 @@ Future<void> showTrackSettingsSheet(
     isScrollControlled: true,
     showDragHandle: false,
     useRootNavigator: true,
-    builder: (sheetCtx) =>
-        _TrackSettingsSheet(track: track, currentMediaItem: currentMediaItem),
+    builder: (sheetCtx) => _TrackSettingsSheet(
+      track: track,
+      currentMediaItem: currentMediaItem,
+      onSyncLyrics: onSyncLyrics,
+    ),
   );
 }
 
@@ -53,10 +61,15 @@ Future<void> showTrackSettingsSheet(
 // =============================================================================
 
 class _TrackSettingsSheet extends ConsumerStatefulWidget {
-  const _TrackSettingsSheet({required this.track, this.currentMediaItem});
+  const _TrackSettingsSheet({
+    required this.track,
+    this.currentMediaItem,
+    this.onSyncLyrics,
+  });
 
   final Track track;
   final MediaItem? currentMediaItem;
+  final VoidCallback? onSyncLyrics;
 
   @override
   ConsumerState<_TrackSettingsSheet> createState() =>
@@ -74,22 +87,49 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
   /// Play Next), чтобы трек уходил дальше уже с обложкой.
   Track? _enrichedTrack;
 
+  /// Ручное переименование из вложенной шторки: сохраняем здесь, чтобы
+  /// заголовок и все действия шторки сразу использовали новые имена.
+  Track? _editedTrack;
+
+  /// Защита от старого in-flight запроса обложки: после переименования
+  /// результат, запрошенный по прежним именам, не применяется.
+  int _artworkRequestId = 0;
+  StreamSubscription<({String globalId, String artworkUrl})>? _artworkSub;
+
   @override
   void initState() {
     super.initState();
+    // Трек мог прийти из старого списка — override применяем всегда.
     _resolveArtworkIfNeeded();
+    _artworkSub = ref.read(trackArtworkRefreshProvider).updates.listen((u) {
+      if (!mounted || u.globalId != _track.globalId) return;
+      setState(() {
+        _editedTrack = _track.copyWith(artworkUrl: u.artworkUrl);
+        _enrichedTrack = null;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _artworkSub?.cancel();
+    super.dispose();
   }
 
   void _resolveArtworkIfNeeded() {
-    final t = widget.track;
+    final base = TrackMetadataRepository.instance.apply(widget.track);
+    final t = _editedTrack ?? base;
     if (t.artworkUrl != null && t.artworkUrl!.isNotEmpty) return;
     // Soulseek: запрос, очищенный из пути файла (как в поиске).
     final q = t.sourceId == SoulseekSource.sourceId
         ? SoulseekSource.artworkQuery(t)
         : (artist: t.artist, title: t.title);
     if (q.artist.trim().isEmpty || q.title.trim().isEmpty) return;
-    final url =
-        ArtworkProvider.instance.getMemCachedArtworkUrl(q.artist, q.title);
+    final requestId = ++_artworkRequestId;
+    final url = ArtworkProvider.instance.getMemCachedArtworkUrl(
+      q.artist,
+      q.title,
+    );
     if (url != null && url.isNotEmpty) {
       _enrichedTrack = t.copyWith(artworkUrl: url);
       return;
@@ -98,13 +138,17 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
       LazyArtworkLoader.instance
           .resolve(q.artist, q.title, isWanted: () => mounted)
           .then((found) {
-        if (!mounted || found == null || found.isEmpty) return;
-        setState(() => _enrichedTrack = t.copyWith(artworkUrl: found));
-      }),
+            if (!mounted || found == null || found.isEmpty) return;
+            if (requestId != _artworkRequestId) return;
+            setState(() => _enrichedTrack = t.copyWith(artworkUrl: found));
+          }),
     );
   }
 
-  Track get _track => _enrichedTrack ?? widget.track;
+  Track get _track =>
+      _enrichedTrack ??
+      _editedTrack ??
+      TrackMetadataRepository.instance.apply(widget.track);
 
   @override
   Widget build(BuildContext context) {
@@ -119,98 +163,107 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
           color: colors.background,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Drag handle ──
-            Center(
-              child: Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.textPrimary,
-                  borderRadius: BorderRadius.circular(2),
+        child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Drag handle ──
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10, bottom: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.textPrimary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
 
-            // ── Track header ──
-            _TrackHeader(
-              track: t,
-              mediaItem: widget.currentMediaItem,
-              colors: colors,
-            ),
-
-            const SizedBox(height: 12),
-
-            // ── Action buttons ──
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _ActionButton(
-                      icon: Icons.playlist_add_rounded,
-                      label: 'Add to playlist',
-                      onTap: () => _showAddToPlaylist(context, t),
-                      colors: colors,
-                      position: _ButtonPosition.left,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: _ActionButton(
-                      icon: Icons.queue_play_next_rounded,
-                      label: 'Play Next',
-                      onTap: () => _addToQueueNext(context, player, t),
-                      colors: colors,
-                      position: _ButtonPosition.right,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // ── Boost slider ──
-            // Android: AndroidLoudnessEnhancer, Windows: громкость mpv > 100%.
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: BoostSlider(player: player, colors: colors),
-            ),
-
-            const SizedBox(height: 20),
-
-            // ── Settings label ──
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Settings',
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // ── Settings group (Download + Sleep Timer + Details) ──
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TrackActionsGroup(
+              // ── Track header ──
+              _TrackHeader(
                 track: t,
+                mediaItem: widget.currentMediaItem,
                 colors: colors,
-                player: player, // <--- передаем player
               ),
-            ),
 
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 12),
+
+              // ── Action buttons ──
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _ActionButton(
+                        icon: Icons.playlist_add_rounded,
+                        label: 'Add to playlist',
+                        onTap: () => _showAddToPlaylist(context, t),
+                        colors: colors,
+                        position: _ButtonPosition.left,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: _ActionButton(
+                        icon: Icons.queue_play_next_rounded,
+                        label: 'Play Next',
+                        onTap: () => _addToQueueNext(context, player, t),
+                        colors: colors,
+                        position: _ButtonPosition.right,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // ── Boost slider ──
+              // Android: AndroidLoudnessEnhancer, Windows: громкость mpv > 100%.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: BoostSlider(player: player, colors: colors),
+              ),
+
+              const SizedBox(height: 20),
+
+              // ── Settings label ──
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Settings',
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // ── Settings group (Download + Sleep Timer + Details) ──
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TrackActionsGroup(
+                  track: t,
+                  colors: colors,
+                  player: player, // <--- передаем player
+                  onSyncLyrics: widget.onSyncLyrics,
+                  onTrackUpdated: (updated) => setState(() {
+                    _editedTrack = updated;
+                    // Обложка из старого имени больше не актуальна.
+                    _enrichedTrack = null;
+                  }),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -676,14 +729,23 @@ class TrackActionsGroup extends ConsumerStatefulWidget {
     required this.colors,
     required this.player,
     this.insideSheet = true,
+    this.onSyncLyrics,
     this.tileColor,
     this.separatorColor,
+    this.onTrackUpdated,
   });
 
   final Track track;
   final AppColors colors;
   final PlayerServiceInterface player;
   final bool insideSheet;
+
+  /// Есть владелец, который умеет открыть lyrics-панель в sync-режиме.
+  final VoidCallback? onSyncLyrics;
+
+  /// Вызывается после сохранения ручного переименования, чтобы владелец
+  /// группы обновил заголовок/действия без переоткрытия шторки.
+  final ValueChanged<Track>? onTrackUpdated;
 
   /// Фон плиток (по умолчанию `colors.elevated`, как в шторке).
   final Color? tileColor;
@@ -708,6 +770,7 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
   SoulseekTransferInfo? _transfer;
   StreamSubscription<SoulseekTransferEvent>? _transferSub;
   StreamSubscription<String>? _cacheChangesSub;
+  StreamSubscription<String>? _lyricsChangesSub;
 
   @override
   void initState() {
@@ -715,6 +778,13 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
     _cacheChangesSub = TrackActions.cacheChanges
         .where((id) => id == widget.track.globalId)
         .listen((_) => _checkCache());
+    _lyricsChangesSub = ref
+        .read(lyricsOverridesProvider)
+        .changes
+        .where((id) => id == widget.track.globalId)
+        .listen((_) {
+          if (mounted) setState(() {});
+        });
     _checkCache();
   }
 
@@ -722,6 +792,7 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
   void dispose() {
     _transferSub?.cancel();
     _cacheChangesSub?.cancel();
+    _lyricsChangesSub?.cancel();
     super.dispose();
   }
 
@@ -729,7 +800,8 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
     setState(() => _checking = true);
     final status = await TrackActions.cacheStatus(widget.track);
     if (!mounted) return;
-    final joinStreaming = status.isDownloading &&
+    final joinStreaming =
+        status.isDownloading &&
         !_downloading &&
         TrackActions.soulseekDownloadId(widget.track) == null;
     setState(() {
@@ -807,9 +879,8 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
     if (_bytesPerSecond > 0) return formatSpeed(_bytesPerSecond);
     return switch (_transferState) {
       SoulseekTransferState.queued => 'Queued',
-      SoulseekTransferState.queuedRemotely => _transfer == null
-          ? 'Queued at peer'
-          : soulseekQueueLabel(_transfer!),
+      SoulseekTransferState.queuedRemotely =>
+        _transfer == null ? 'Queued at peer' : soulseekQueueLabel(_transfer!),
       SoulseekTransferState.connecting => 'Connecting to peer…',
       SoulseekTransferState.paused => 'Paused',
       _ => null,
@@ -894,6 +965,32 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
     showTrackDetailsSheet(context, widget.track);
   }
 
+  Future<void> _editInfo(BuildContext context) async {
+    final updated = await showTrackEditSheet(context, track: widget.track);
+    if (updated != null) widget.onTrackUpdated?.call(updated);
+  }
+
+  Future<void> _editLyrics(BuildContext context) async {
+    final result = await showLyricsEditorSheet(
+      context,
+      track: widget.track,
+      globalId: widget.track.globalId,
+      canSync: widget.onSyncLyrics != null,
+    );
+    if (!mounted || !context.mounted) return;
+    switch (result) {
+      case LyricsEditorResult.savedAndSync:
+        if (widget.insideSheet) Navigator.of(context).pop();
+        widget.onSyncLyrics?.call();
+      case LyricsEditorResult.saved:
+      case LyricsEditorResult.unsynced:
+      case LyricsEditorResult.reset:
+        setState(() {});
+      case LyricsEditorResult.cancelled:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = widget.colors;
@@ -942,14 +1039,37 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
                 onLoadingTap: _downloading && isSoulseek
                     ? () => _openTransfers(context)
                     : null,
-                loadingSubtitle:
-                    _downloading && isSoulseek ? _transferSubtitle : null,
+                loadingSubtitle: _downloading && isSoulseek
+                    ? _transferSubtitle
+                    : null,
               ),
               _SettingsTileData(
                 icon: Icons.bedtime_outlined,
                 title: 'Sleep timer',
                 subtitle: sleepSub,
                 onTap: () => showSleepTimerSheet(context),
+              ),
+              _SettingsTileData(
+                icon: Icons.edit_rounded,
+                title: 'Edit info',
+                subtitle:
+                    TrackMetadataRepository.instance.hasOverride(
+                      widget.track.globalId,
+                    )
+                    ? 'Renamed'
+                    : 'Artist and title',
+                onTap: () => _editInfo(context),
+              ),
+              _SettingsTileData(
+                icon: Icons.format_quote_rounded,
+                title: 'Edit lyrics',
+                subtitle:
+                    ref
+                        .read(lyricsOverridesProvider)
+                        .hasOverride(widget.track.globalId)
+                    ? 'Edited'
+                    : 'Text',
+                onTap: () => _editLyrics(context),
               ),
               _SettingsTileData(
                 icon: Icons.info_outline_rounded,

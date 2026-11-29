@@ -23,6 +23,7 @@ import 'database/app_database.dart';
 import 'database/audio_cache_index_dao.dart';
 import 'repositories/history_repository.dart';
 import 'repositories/playlist_repository.dart';
+import 'repositories/track_metadata_repository.dart';
 import 'youtube_cache.dart';
 
 /// Действие с кэшем не выполнено; [message] — для показа пользователю.
@@ -62,13 +63,13 @@ class CachedTrack {
   final bool pinned;
 
   CachedTrack copyWith({bool? pinned}) => CachedTrack(
-        key: key,
-        store: store,
-        track: track,
-        sizeBytes: sizeBytes,
-        cachedAt: cachedAt,
-        pinned: pinned ?? this.pinned,
-      );
+    key: key,
+    store: store,
+    track: track,
+    sizeBytes: sizeBytes,
+    cachedAt: cachedAt,
+    pinned: pinned ?? this.pinned,
+  );
 }
 
 /// Суммарная занятость кэшей.
@@ -105,15 +106,14 @@ class CacheUsage {
 }
 
 typedef SoulseekEntriesLoader = Future<List<SoulseekCacheEntry>> Function();
+
 /// Возвращает false, если нативный кэш файл не удалил.
 typedef SoulseekEntryRemover = Future<bool> Function(String cacheKey);
-typedef SoulseekEntryPinner = Future<void> Function(
-  String cacheKey,
-  bool pinned,
-);
+typedef SoulseekEntryPinner =
+    Future<void> Function(String cacheKey, bool pinned);
 typedef SoulseekTrackBuilder = Track? Function(SoulseekCacheEntry entry);
-typedef AudioCacheIndexLoader = Future<Map<String, AudioCacheIndexEntry>>
-    Function();
+typedef AudioCacheIndexLoader =
+    Future<Map<String, AudioCacheIndexEntry>> Function();
 typedef KnownTracksProvider = Iterable<Track> Function();
 
 /// Сводит стриминговый и Soulseek-кэш в один список треков.
@@ -130,13 +130,13 @@ class CachedTracksService {
     SoulseekTrackBuilder? soulseekTrackFor,
     AudioCacheIndexLoader? loadIndex,
     KnownTracksProvider? knownTracks,
-  })  : _cache = cache ?? YoutubeCache.instance,
-        _loadSoulseekEntries = loadSoulseekEntries ?? _defaultSoulseekEntries,
-        _removeSoulseekEntry = removeSoulseekEntry ?? _defaultRemoveSoulseek,
-        _pinSoulseekEntry = pinSoulseekEntry ?? _defaultPinSoulseek,
-        _soulseekTrackFor = soulseekTrackFor ?? _defaultSoulseekTrack,
-        _loadIndex = loadIndex ?? AppDatabase.instance.getAudioCacheIndex,
-        _knownTracks = knownTracks ?? _defaultKnownTracks;
+  }) : _cache = cache ?? YoutubeCache.instance,
+       _loadSoulseekEntries = loadSoulseekEntries ?? _defaultSoulseekEntries,
+       _removeSoulseekEntry = removeSoulseekEntry ?? _defaultRemoveSoulseek,
+       _pinSoulseekEntry = pinSoulseekEntry ?? _defaultPinSoulseek,
+       _soulseekTrackFor = soulseekTrackFor ?? _defaultSoulseekTrack,
+       _loadIndex = loadIndex ?? AppDatabase.instance.getAudioCacheIndex,
+       _knownTracks = knownTracks ?? _defaultKnownTracks;
 
   final YoutubeCache _cache;
   final SoulseekEntriesLoader _loadSoulseekEntries;
@@ -212,14 +212,18 @@ class CachedTracksService {
           track = _placeholderTrack(file.cacheId);
         }
       }
-      result.add(CachedTrack(
-        key: file.cacheId,
-        store: CacheStore.streaming,
-        track: track,
-        sizeBytes: file.sizeBytes,
-        cachedAt: cachedAt,
-        pinned: file.pinned,
-      ));
+      result.add(
+        CachedTrack(
+          key: file.cacheId,
+          store: CacheStore.streaming,
+          // Метаданные в audio_cache_index не переписываем: override живёт
+          // в settings и применяется при чтении.
+          track: TrackMetadataRepository.instance.apply(track),
+          sizeBytes: file.sizeBytes,
+          cachedAt: cachedAt,
+          pinned: file.pinned,
+        ),
+      );
     }
     return result;
   }
@@ -262,14 +266,16 @@ class CachedTracksService {
       if (!entry.complete) continue;
       final track = _soulseekTrackFor(entry);
       if (track == null) continue;
-      result.add(CachedTrack(
-        key: entry.cacheKey,
-        store: CacheStore.soulseek,
-        track: track,
-        sizeBytes: entry.sizeBytes,
-        cachedAt: entry.cachedAt,
-        pinned: entry.pinned,
-      ));
+      result.add(
+        CachedTrack(
+          key: entry.cacheKey,
+          store: CacheStore.soulseek,
+          track: track,
+          sizeBytes: entry.sizeBytes,
+          cachedAt: entry.cachedAt,
+          pinned: entry.pinned,
+        ),
+      );
     }
     return result;
   }
@@ -326,9 +332,7 @@ class CachedTracksService {
     }
     final failed = entries.length - removed;
     if (failed > 0) {
-      throw CacheActionException(
-        "Couldn't remove $failed Soulseek file(s)",
-      );
+      throw CacheActionException("Couldn't remove $failed Soulseek file(s)");
     }
     final source = SourceRegistry.instance.get(SoulseekSource.sourceId);
     if (source is SoulseekSource) source.clearCacheIndex();
@@ -362,7 +366,9 @@ class CachedTracksService {
   }
 
   static Future<bool> _defaultRemoveSoulseek(String cacheKey) async {
-    final removed = await SoulseekPlatformChannel.instance.removeCache(cacheKey);
+    final removed = await SoulseekPlatformChannel.instance.removeCache(
+      cacheKey,
+    );
     if (removed) _soulseekSource?.forgetCacheKey(cacheKey);
     return removed;
   }

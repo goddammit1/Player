@@ -34,6 +34,13 @@ import '../setup/test_harness.dart';
 /// плеера, поэтому playerServiceProvider нужно подменить.
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -117,7 +124,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -247,8 +253,9 @@ void main() {
       expect(find.text('Version'), findsOneWidget);
     });
 
-    testWidgets('AppearancePage lists all four themes and selects one',
-        (tester) async {
+    testWidgets('AppearancePage lists all four themes and selects one', (
+      tester,
+    ) async {
       // Запись настройки в sqflite из fake-async зоны testWidgets не
       // завершается и держит блокировку БД, поэтому выбор проверяем на
       // нотифаере без записи. Сохранение покрыто в test/state/providers_test.dart.
@@ -278,15 +285,16 @@ void main() {
     });
 
     testWidgets(
-        'subpages on root route have no back button (desktop section case)',
-        (tester) async {
-      await tester.pumpWidget(wrap(const AppearancePage()));
-      await tester.pumpAndSettle();
+      'subpages on root route have no back button (desktop section case)',
+      (tester) async {
+        await tester.pumpWidget(wrap(const AppearancePage()));
+        await tester.pumpAndSettle();
 
-      // Корневой маршрут: canPop() == false → кнопку «назад» прячем,
-      // иначе тап по ней сломал бы Navigator (десктопный баг настроек).
-      expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
-    });
+        // Корневой маршрут: canPop() == false → кнопку «назад» прячем,
+        // иначе тап по ней сломал бы Navigator (десктопный баг настроек).
+        expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
+      },
+    );
   });
 
   group('SettingsPage pushes subpages via Navigator', () {
@@ -318,24 +326,27 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Appearance tile opens AppearancePage; back returns to settings',
-        (tester) async {
-      await openTile(tester, 'Appearance');
+    testWidgets(
+      'Appearance tile opens AppearancePage; back returns to settings',
+      (tester) async {
+        await openTile(tester, 'Appearance');
 
-      // Заголовок «Appearance» — в AppBar страницы и в заголовке секции.
-      // (Предыдущий маршрут может остаться в дереве для перехода, поэтому
-      // строго по типу не проверяем.)
-      expect(find.byType(AppearancePage), findsOneWidget);
-      expect(find.text('Appearance'), findsWidgets);
+        // Заголовок «Appearance» — в AppBar страницы и в заголовке секции.
+        // (Предыдущий маршрут может остаться в дереве для перехода, поэтому
+        // строго по типу не проверяем.)
+        expect(find.byType(AppearancePage), findsOneWidget);
+        expect(find.text('Appearance'), findsWidgets);
 
-      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(SettingsPage), findsOneWidget);
-    });
+        expect(find.byType(SettingsPage), findsOneWidget);
+      },
+    );
 
-    testWidgets('Backup tile opens BackupPage; back returns to settings',
-        (tester) async {
+    testWidgets('Backup tile opens BackupPage; back returns to settings', (
+      tester,
+    ) async {
       await openTile(tester, 'Backup');
 
       expect(find.byType(BackupPage), findsOneWidget);
@@ -347,8 +358,9 @@ void main() {
       expect(find.byType(SettingsPage), findsOneWidget);
     });
 
-    testWidgets('About tile opens AboutPage; back returns to settings',
-        (tester) async {
+    testWidgets('About tile opens AboutPage; back returns to settings', (
+      tester,
+    ) async {
       await openTile(tester, 'About');
 
       expect(find.byType(AboutPage), findsOneWidget);

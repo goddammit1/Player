@@ -11,8 +11,10 @@ class ArtworkProvider {
   ArtworkProvider._();
   static final ArtworkProvider instance = ArtworkProvider._();
 
-  static const String _geniusToken =
-      String.fromEnvironment('GENIUS_TOKEN', defaultValue: '');
+  static const String _geniusToken = String.fromEnvironment(
+    'GENIUS_TOKEN',
+    defaultValue: '',
+  );
 
   static const String _prefsPrefixBase = 'artwork_v3';
 
@@ -38,6 +40,7 @@ class ArtworkProvider {
   static const Duration foundUrlTtl = Duration(days: 7);
 
   final Map<String, String> _memCache = {};
+
   /// Момент записи URL в [_memCache] — по нему проверяется [foundUrlTtl]
   /// в рамках одной сессии.
   final Map<String, DateTime> _memStamp = {};
@@ -123,7 +126,7 @@ class ArtworkProvider {
 
   @visibleForTesting
   Future<String?> Function(String artist, String title, int preferredSize)?
-      geniusFetcherOverride;
+  geniusFetcherOverride;
 
   /// Низкоуровневый хук: подменяет сам HTTP-вызов Genius search API
   /// (получает готовый `q`, возвращает (status, data)). Позволяет
@@ -131,17 +134,17 @@ class ArtworkProvider {
   /// без реальной сети. Если задан — `_geniusToken` не проверяется.
   @visibleForTesting
   Future<(int status, Map<String, dynamic>? data)> Function(String q)?
-      geniusSearchOverride;
+  geniusSearchOverride;
 
   @visibleForTesting
   Future<String?> Function(String artist, String title, int preferredSize)?
-      itunesFetcherOverride;
+  itunesFetcherOverride;
 
   /// Низкоуровневый хук HTTP-вызова iTunes Search (получает готовый `term`,
   /// возвращает (status, data)) — как [geniusSearchOverride].
   @visibleForTesting
   Future<(int status, Map<String, dynamic>? data)> Function(String term)?
-      itunesSearchOverride;
+  itunesSearchOverride;
 
   /// Сбрасывает in-memory кэш URL обложек, заставляя [findArtwork]
   /// перечитать SQLite и/или перезапросить сеть при следующем вызове.
@@ -164,6 +167,21 @@ class ArtworkProvider {
     } catch (_) {}
   }
 
+  /// Удаляет кэш обложки для конкретной пары artist/title (in-memory + SQLite).
+  ///
+  /// Вызывается после ручного переименования: старый ключ `artist|title`
+  /// больше не соответствует треку, и его «не найдено»/старый URL не должен
+  /// мешать поиску по новым именам.
+  Future<void> forgetCachedArtwork(String artist, String title) async {
+    final key = _key(artist, title);
+    _memCache.remove(key);
+    _memStamp.remove(key);
+    _inFlight.remove(key);
+    try {
+      await AppDatabase.instance.removeSetting('$_prefsPrefix$key');
+    } catch (_) {}
+  }
+
   /// Тестовый хук: пишет URL прямо в in-memory кэш (как если бы он был
   /// найден через Genius/iTunes и закэширован). Не трогает сеть и БД.
   @visibleForTesting
@@ -178,8 +196,9 @@ class ArtworkProvider {
   @visibleForTesting
   void expireArtworkForTesting(String artist, String title) {
     final key = _key(artist, title);
-    _memStamp[key] =
-        DateTime.now().subtract(foundUrlTtl + const Duration(minutes: 1));
+    _memStamp[key] = DateTime.now().subtract(
+      foundUrlTtl + const Duration(minutes: 1),
+    );
   }
 
   /// Тестовый хук: пишет URL в SQLite-кэш с заданным моментом нахождения.
@@ -247,7 +266,8 @@ class ArtworkProvider {
   /// `i.ytimg.com`, локальные файлы) стабильны: после очистки дискового
   /// кэша CachedNetworkImage просто скачает их заново по тому же URL,
   /// поэтому сбрасывать и перезапрашивать их не нужно.
-  static bool isProviderArtworkUrl(String url) => ArtworkTitleUtils.isProviderUrl(url);
+  static bool isProviderArtworkUrl(String url) =>
+      ArtworkTitleUtils.isProviderUrl(url);
 
   /// Возвращает свежий (TTL не истёк) URL обложки для [artist]/[title] из кэша
   /// (in-memory или SQLite) БЕЗ обращения к сети.
@@ -343,10 +363,12 @@ class ArtworkProvider {
 
   /// Прокси для юнит-тестов — вызывает приватный [_extractVersionHints].
   @visibleForTesting
-  static ({String cleanTitle, List<String> versionHints, List<String> titleParts})
-      extractVersionHintsForTest(
-    String title,
-  ) {
+  static ({
+    String cleanTitle,
+    List<String> versionHints,
+    List<String> titleParts,
+  })
+  extractVersionHintsForTest(String title) {
     return ArtworkTitleUtils.extractVersionHints(title);
   }
 
@@ -394,10 +416,12 @@ class ArtworkProvider {
   /// - 'Song (Slowed + Reverb)'           → ('Song', ['Slowed + Reverb'])
   /// - 'Track - Remix'                    → ('Track', ['Remix'])
   /// - 'Обычная песня'                    → ('Обычная песня', [])
-  static ({String cleanTitle, List<String> versionHints, List<String> titleParts})
-      _extractVersionHints(
-    String title,
-  ) {
+  static ({
+    String cleanTitle,
+    List<String> versionHints,
+    List<String> titleParts,
+  })
+  _extractVersionHints(String title) {
     return ArtworkTitleUtils.extractVersionHints(title);
   }
 
@@ -498,7 +522,11 @@ class ArtworkProvider {
   ///    timestamp. Если ничего нового нет (или сеть недоступна), а в SQLite
   ///    лежал устаревший URL — возвращается он как запасной вариант, при
   ///    этом TTL НЕ обновляется, и следующий вызов снова перезапросит сеть.
-  Future<String?> findArtwork(String artist, String title, {int preferredSize = 300}) async {
+  Future<String?> findArtwork(
+    String artist,
+    String title, {
+    int preferredSize = 300,
+  }) async {
     final key = _key(artist, title);
     final now = DateTime.now();
 
@@ -615,7 +643,8 @@ class ArtworkProvider {
     // а потом мы ждали iTunes, уже после этого ненужного запуска).
     // `hasGeniusToken` смотрит только на статический конфиг; переопределение
     // fetcher'а в тестах проверяется внутри _fetchGenius.
-    final bool geniusEnabled = _geniusToken.isNotEmpty ||
+    final bool geniusEnabled =
+        _geniusToken.isNotEmpty ||
         geniusFetcherOverride != null ||
         geniusSearchOverride != null;
 
@@ -625,7 +654,7 @@ class ArtworkProvider {
     var tryGenius = geniusEnabled;
     var tryItunes = isItunesAvailable || itunesFetcherOverride != null;
     var networkError = false;
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       final geniusFuture = tryGenius
           ? _safeFetch(() => _fetchGenius(artist, title, preferredSize, key))
           : Future<String?>.value(null);
@@ -654,7 +683,8 @@ class ArtworkProvider {
       final geniusError = geniusResult == _networkErrorMarker;
       final itunesError = itunesResult == _networkErrorMarker;
 
-      final url = (itunesResult != null &&
+      final url =
+          (itunesResult != null &&
               itunesResult.isNotEmpty &&
               itunesResult != _networkErrorMarker)
           ? itunesResult
@@ -740,8 +770,9 @@ class ArtworkProvider {
     if (_geniusToken.isEmpty && searchOverride == null) return null;
 
     final artists = _splitArtists(artist);
-    final (:cleanTitle, :versionHints, :titleParts) =
-        _extractVersionHints(title);
+    final (:cleanTitle, :versionHints, :titleParts) = _extractVersionHints(
+      title,
+    );
 
     // «Истинно очищенный» заголовок: cleanSearchTerm имеет fallback на
     // исходник, когда после удаления скобок остаётся пусто («(Sic)» →
@@ -839,7 +870,9 @@ class ArtworkProvider {
           : const [];
 
       if (kDebugMode) {
-        debugPrint('[ArtworkProvider] Genius: try q="$q" → ${hits.length} hits');
+        debugPrint(
+          '[ArtworkProvider] Genius: try q="$q" → ${hits.length} hits',
+        );
       }
 
       if (hits.isEmpty) continue;
@@ -879,7 +912,9 @@ class ArtworkProvider {
             : const [];
         if (hits.isNotEmpty) {
           if (kDebugMode) {
-            debugPrint('[ArtworkProvider] Genius fallback: ${hits.length} hits');
+            debugPrint(
+              '[ArtworkProvider] Genius fallback: ${hits.length} hits',
+            );
           }
           return _processGeniusHits(
             hits,
@@ -933,7 +968,9 @@ class ArtworkProvider {
     // Собираем всех артистов из API-ответа
     List<String> extractApiArtists(Map<String, dynamic> result) {
       final list = <String>[];
-      final primary = (result['primary_artist']?['name'] as String?)?.toLowerCase().trim();
+      final primary = (result['primary_artist']?['name'] as String?)
+          ?.toLowerCase()
+          .trim();
       if (primary != null && primary.isNotEmpty) list.add(primary);
 
       final featured = result['featured_artists'] as List?;
@@ -955,7 +992,8 @@ class ArtworkProvider {
         for (final apiRaw in apiArtists) {
           final api = apiRaw.toLowerCase();
           if (api == want) return true;
-          if (want.length > 2 && (api.contains(want) || want.contains(api))) return true;
+          if (want.length > 2 && (api.contains(want) || want.contains(api)))
+            return true;
         }
       }
       return false;
@@ -997,7 +1035,9 @@ class ArtworkProvider {
 
       final apiTitleNorm = _normalize((result['title'] as String?) ?? '');
       final isExactTitle = apiTitleNorm == wantTitleNorm;
-      final isExactArtist = wantArtists.any((w) => apiArtists.any((a) => a == w));
+      final isExactArtist = wantArtists.any(
+        (w) => apiArtists.any((a) => a == w),
+      );
 
       if (isExactTitle && isExactArtist) {
         exactMatch = result;
@@ -1010,9 +1050,8 @@ class ArtworkProvider {
     // если не нашли по тайтлу, берём первого с подходящим артистом.
     // Для обычного запроса artistFallback НЕ применяем — он даёт ложные
     // обложки (например, "Psychosis — Outcast" вместо "Psychosis — Исчезаю").
-    final chosen = exactMatch ??
-        partialMatch ??
-        (isFallback ? artistFallback : null);
+    final chosen =
+        exactMatch ?? partialMatch ?? (isFallback ? artistFallback : null);
 
     if (chosen == null) return '';
 
@@ -1021,7 +1060,8 @@ class ArtworkProvider {
           ? 'EXACT'
           : (chosen == partialMatch ? 'PARTIAL' : 'ARTIST_FALLBACK');
       final chosenTitle = (chosen['title'] as String?) ?? '?';
-      final chosenArtist = (chosen['primary_artist']?['name'] as String?) ?? '?';
+      final chosenArtist =
+          (chosen['primary_artist']?['name'] as String?) ?? '?';
       debugPrint(
         '[ArtworkProvider] Genius $matchType: '
         '"$chosenArtist — $chosenTitle"',
@@ -1047,7 +1087,8 @@ class ArtworkProvider {
     return null;
   }
 
-  static String _cleanSearchTerm(String term) => ArtworkTitleUtils.cleanSearchTerm(term);
+  static String _cleanSearchTerm(String term) =>
+      ArtworkTitleUtils.cleanSearchTerm(term);
 
   String _geniusSquareUrl(String rawUrl, {required int size}) {
     final base = rawUrl.split('?').first;
@@ -1071,8 +1112,9 @@ class ArtworkProvider {
     // titleParts здесь не используются: iTunes-матчинг мягче (contains по
     // подстроке), расширение для скобок-названий — отдельной задачей (см.
     // docs/genius_brackets_fix.md §8).
-    final (:cleanTitle, :versionHints, titleParts: _) =
-        _extractVersionHints(title);
+    final (:cleanTitle, :versionHints, titleParts: _) = _extractVersionHints(
+      title,
+    );
     final cleanArtist = _cleanSearchTerm(artists.firstOrNull ?? artist);
     final term = '$cleanArtist $cleanTitle ${versionHints.join(' ')}'.trim();
 
@@ -1104,12 +1146,16 @@ class ArtworkProvider {
     // Без этой проверки iTunes может вернуть подкаст/чужака
     // (пример: "psychosis outcast" → Ncrypta "Psychosis (Podcast Mix)" из
     //  FEARTHEGEAR Podcast).
-    final wantArtistsLower = artists.map((a) => a.toLowerCase().trim()).toList();
+    final wantArtistsLower = artists
+        .map((a) => a.toLowerCase().trim())
+        .toList();
     Map? best;
     for (final r in results) {
       final rawArt = r['artworkUrl100'] as String?;
       if (rawArt == null || rawArt.isEmpty) continue;
-      final apiArtist = ((r['artistName'] as String?) ?? '').toLowerCase().trim();
+      final apiArtist = ((r['artistName'] as String?) ?? '')
+          .toLowerCase()
+          .trim();
       // Проверяем: артист совпадает (в любую сторону).
       final artistOk = wantArtistsLower.any(
         (w) => apiArtist.contains(w) || w.contains(apiArtist),
@@ -1125,7 +1171,9 @@ class ArtworkProvider {
     // Если артист не совпал — не возвращаем fallback.
     // Лучше оставить место для Genius / повторной попытки,
     // чем показать обложку подкаста/чужого трека.
-    final bestArtist = ((best['artistName'] as String?) ?? '').toLowerCase().trim();
+    final bestArtist = ((best['artistName'] as String?) ?? '')
+        .toLowerCase()
+        .trim();
     final bestArtistOk = wantArtistsLower.any(
       (w) => bestArtist.contains(w) || w.contains(bestArtist),
     );

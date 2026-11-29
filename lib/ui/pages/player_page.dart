@@ -1,13 +1,16 @@
 // lib/ui/pages/player_page.dart
 
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
-import 'package:audio_service/audio_service.dart' show MediaItem, PlaybackState;
+import 'package:audio_service/audio_service.dart'
+    show AudioProcessingState, MediaItem, PlaybackState;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/artwork_helper.dart';
 import '../../core/artwork_image_provider.dart';
+import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/player_service_interface.dart';
 import '../../core/providers.dart';
 import '../desktop/desktop_layout.dart';
@@ -17,6 +20,8 @@ import 'player/player_background.dart';
 import 'player/player_bottom_actions.dart';
 import 'player/player_controls.dart';
 import 'player/player_interactive_artwork.dart';
+import 'player/player_lyrics_panel.dart';
+import 'player/player_morph.dart';
 import 'player/player_progress_bar.dart';
 import 'player/player_title_scroller.dart';
 
@@ -33,11 +38,43 @@ class PlayerPage extends StatelessWidget {
 }
 
 /// Содержимое плеера.
+///
+/// Участвует в морфинге мини-плеера: во время полёта ([artworkHidden])
+/// слот обложки остаётся в раскладке, но рисуется пустым — летящую
+/// обложку рисует оверлей (см. player_morph.dart), и на посадке
+/// (t = 1) они совпадают пиксель-в-пиксель. Слот замеряется после
+/// раскладки и уходит наверх через [onArtSlotMeasured].
 class PlayerContent extends ConsumerStatefulWidget {
-  const PlayerContent({super.key, this.onClose, this.active = true});
+  const PlayerContent({
+    super.key,
+    this.onClose,
+    this.active = true,
+    this.artworkHidden = false,
+    this.flightT = 1.0,
+    this.onArtSlotMeasured,
+    this.onTitleSlotMeasured,
+  });
 
   final VoidCallback? onClose;
   final bool active;
+
+  /// Спрятать обложку (Opacity 0, раскладка сохраняется) на время
+  /// полёта летящей копии.
+  final bool artworkHidden;
+
+  /// Прогресс полёта морфа оверлея [0..1] (сырой t контроллера). Нужен
+  /// статичным слоям, которые скрыты на время полёта: вместо жёсткого
+  /// появления на посадке они проявляются синхронно с растворением
+  /// летящей копии (иначе — разрыв: копия исчезла, статика ещё нет).
+  final double flightT;
+
+  /// Слот обложки замерен (координаты; локальные, совпадающие с
+  /// экранными при t = 1). Вызывается после кадра раскладки.
+  final ValueChanged<Rect>? onArtSlotMeasured;
+
+  /// Блок title+artist в раскладке замерен (те же координаты) — точка
+  /// посадки полёта текста в морфинге (см. MorphTextFlight).
+  final ValueChanged<Rect>? onTitleSlotMeasured;
 
   @override
   ConsumerState<PlayerContent> createState() => _PlayerContentState();
@@ -60,11 +97,11 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   static const double _artMaxSize = 520;
   static const EdgeInsets _contentPadding = EdgeInsets.fromLTRB(24, 8, 24, 28);
 
-   // --- Радиусы и тень обложки ---
+  // --- Радиусы и тень обложки ---
   /// Базовый радиус обложки при воспроизведении (исходный размер).
-  /// ⚠️ Подгоните под значение, которое реально используется внутри
   /// PlayerInteractiveArtwork / Artwork, чтобы вид совпадал.
   static const double _artworkRadiusPlaying = 15;
+
   /// Радиус в уменьшенной версии (на паузе) — углы скруглены сильнее.
   static const double _artworkRadiusPaused = 30;
 
@@ -74,8 +111,8 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   static const double _artworkShadowOpacity = 0.15;
 
   static const double _vSpaceLarge = 30;
-  static const double _vSpaceMedium = 20;
-  static const double _vSpaceSmall = 15;
+  static const double _vSpaceMedium = 24;
+  static const double _vSpaceSmall = 16;
 
   static const double _hArtToControls = 56;
   static const double _hTitleToArtist = 4;
@@ -86,9 +123,103 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   // --- Анимация обложки ---
   /// Масштаб обложки на паузе (уменьшена на 7%).
   static const double _artworkPausedScale = 0.93;
+
   /// Масштаб при воспроизведении (исходный размер).
   static const double _artworkPlayingScale = 1.0;
   static const Duration _artworkScaleDuration = Duration(milliseconds: 400);
+
+  // --- Морфинг мини-плеера ---
+  // Стартовые геометрия/радиус обложки мини-версии — в player_morph.dart
+  // (MorphStart), поэтому здесь объявлений-дубликатов нет.
+
+  /// Слот обложки в координатах корня PlayerContent. Координаты оверлея
+  /// и контента совпадают: обе вершины — Positioned.fill в одном Stack.
+  /// Измеряется после раскладки ([_measureArtSlot]).
+  Rect? _artSlotRect;
+  final GlobalKey _artKey = GlobalKey();
+
+  /// Блок title+artist в вертикальной раскладке (см. [_buildVerticalLayout]).
+  Rect? _titleSlotRect;
+  final GlobalKey _titleBlockKey = GlobalKey();
+
+  /// Последнее известное состояние воспроизведения для обложки. `null` —
+  /// состояние ещё не приходило после монтирования (например, при раскрытии
+  /// оверлея); первое значение применяется без анимации.
+  bool? _lastPlaying;
+
+  // --- Lyrics-режим (текст песни) ---
+  // Только вертикальная раскладка; без сервисов поиска — фолбек «Not found».
+  // Кроссфейд по референсу md3_player (PlayerSheet.setLyricsFraction):
+  // группа A (обложка + title) — alpha 1 − f·1.6, lyrics-панель —
+  // alpha (f − 0.35)/0.65. В отличие от md3 движение вниз: группа A
+  // уходит вниз, панель въезжает сверху и опускается на место.
+  static const Duration _lyricsDuration = Duration(milliseconds: 300);
+
+  /// Вертикальный ход кроссфейда (как 24dp в PlayerSheet.md3).
+  static const double _lyricsShift = 24;
+
+  late final AnimationController _lyricsAnim = AnimationController(
+    vsync: this,
+    duration: _lyricsDuration,
+  );
+
+  /// Флаг lyrics-режима. Переживает сворачивание плеера (см.
+  /// didUpdateWidget), но сбрасывается при переходе в wide-раскладку:
+  /// lyrics-UI существует только в вертикальной, иначе режим застревает —
+  /// без кнопки выхода и с фоном blur без обложки.
+  bool _lyricsMode = false;
+
+  /// Счётчик запросов «Save & sync» из редактора текста.
+  int _lyricsSyncRequest = 0;
+
+  /// Актуальный признак wide-раскладки. Обновляется в LayoutBuilder'е
+  /// build (в фазе раскладки, до post-frame callback'а) и читается там же
+  /// для мгновенного сброса lyrics-режима (см. addPostFrameCallback).
+  bool _isWideLayout = false;
+
+  /// Прогресс lyrics-режима. Кривая СИММЕТРИЧНАЯ (easeInOutCubic):
+  /// вперёд и назад — одинаковые время и форма. Раньше стояла
+  /// easeInOutCubicEmphasized из md3 — у неё плоский хвост, и на
+  /// реверсе (значение контроллера 1 → 0) анимация начиналась с
+  /// «мёртвой зоны»: визуально обратное включение играло дольше.
+  double get _lyricsF => Curves.easeInOutCubic.transform(_lyricsAnim.value);
+
+  /// Группа A (обложка + большой title) растворяется на первых ~62%.
+  double get _playerAlpha => (1 - _lyricsF * 1.6).clamp(0.0, 1.0);
+
+  /// Lyrics-панель проявляется с ~35%.
+  double get _lyricsAlpha => ((_lyricsF - 0.35) / 0.65).clamp(0.0, 1.0);
+
+  /// Ключ малой обложки lyrics-панели (слот ряда title/artist).
+  final GlobalKey _smallArtKey = GlobalKey();
+
+  /// Ключ текстового блока малого ряда — точка посадки полёта текста
+  /// морфа оверлея в lyrics-режиме.
+  final GlobalKey _lyricsTextKey = GlobalKey();
+
+  /// Слот МАЛОЙ обложки (ряд lyrics) в локальных координатах корня —
+  /// старт/посадка морф-полёта внутри плеера. Малый ряд теперь в дереве
+  /// всегда (прозрачность управляет видимостью), поэтому слот измерим
+  /// в любой фазе.
+  Rect? _smallArtSlotRect;
+
+  void _toggleLyrics() {
+    setState(() => _lyricsMode = !_lyricsMode);
+    if (_lyricsMode) {
+      _lyricsAnim.forward();
+    } else {
+      _lyricsAnim.reverse();
+    }
+  }
+
+  /// «Save & sync»: открыть lyrics-панель и войти в ручную синхронизацию.
+  void _requestLyricsSync() {
+    setState(() {
+      _lyricsMode = true;
+      _lyricsSyncRequest++;
+    });
+    if (!_lyricsAnim.isCompleted) _lyricsAnim.forward();
+  }
 
   @override
   void initState() {
@@ -99,76 +230,205 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   @override
   void dispose() {
     _queueCtrl.dispose();
+    _lyricsAnim.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(PlayerContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Lyrics-режим ПЕРЕЖИВАЕТ сворачивание: при разворачивании плеер
+    // открывается в том же режиме. Целевой слот морфа оверлея следует
+    // за режимом (см. _measureArtSlot/_measureTitleSlot), поэтому точка
+    // посадки полёта всегда совпадает с видимой обложкой. Состояние
+    // (и _lyricsAnim) живёт, пока контент смонтирован — оверлей держит
+    // его в дереве и в свёрнутом состоянии.
+    // При закрытии сброс не нужен: летящая копия оверлея и так прячет
+    // слот на время полёта (artworkHidden).
+    //
+    // СТАРТ ПОЛЁТА МОРФА (artworkHidden false→true): если кроссфейд
+    // lyrics не доехал (тоггл прямо перед сворачиванием/разворачиванием),
+    // на первых кадрах полёта была видна середина кроссфейда — уходящее
+    // состояние панели, «микро-появление предыдущей панели». Догоняем
+    // переход мгновенно: к первому кадру полёта панель всегда
+    // устоявшаяся (сам полёт морфа несёт визуальный переход).
+    if (widget.artworkHidden && !oldWidget.artworkHidden) {
+      final target = _lyricsMode ? 1.0 : 0.0;
+      if (_lyricsAnim.value != target) {
+        _lyricsAnim
+          ..stop()
+          ..value = target;
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final player = ref.watch(playerServiceProvider);
 
-    return StreamBuilder<MediaItem?>(
-      stream: player.mediaItem,
-      builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snap.hasError) {
-          return Center(
-            child: Text(
-              'Ошибка загрузки: ${snap.error}',
-              style: const TextStyle(color: Colors.white),
-            ),
-          );
-        }
-
-        final item = snap.data;
-
-        return Consumer(
-          builder: (context, ref, _) {
-            final colors = ref.watch(animatedPaletteProvider);
-            final background = ref.watch(
-              appThemeModeProvider.select((mode) => mode.playerBackground),
-            );
-
-            return PlayerBackground(
-              style: background,
-              colors: colors,
-              artwork: background == PlayerBackgroundStyle.blur
-                  ? _artworkFor(item)
-                  : null,
-              animate: widget.active,
-              child: SafeArea(
-                child: item == null
-                    ? Center(
-                        child: Text(
-                          'No track',
-                          style: TextStyle(color: colors.textSecondary),
-                        ),
-                      )
-                    : Stack(
-                        children: [
-                          LayoutBuilder(
-                            builder: (context, c) {
-                              final wide =
-                                  isDesktop && c.maxWidth >= _wideBreakpoint;
-                              return Padding(
-                                padding: _contentPadding,
-                                child: wide
-                                    ? _buildHorizontalLayout(
-                                        c, item, player, colors)
-                                    : _buildVerticalLayout(
-                                        item, player, colors),
-                              );
-                            },
-                          ),
-                          QueueSheet(controller: _queueCtrl, player: player),
-                        ],
-                      ),
+    // Слот обложки и текстовый блок нужны оверлею для полётов (см.
+    // onArtSlotMeasured / onTitleSlotMeasured). Замер после раскладки;
+    // повторный замер — только при геометрии, отличной от предыдущей
+    // (без лишних callback-ов).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _measureArtSlot();
+      _measureTitleSlot();
+      // Wide-раскладка lyrics-UI не содержит (кнопка тоггла там
+      // отключена), а режим, включённый в узком окне, иначе застревает.
+      // Сброс МГНОВЕННЫЙ (fast-forward, а не reverse): reverse прогнал бы
+      // _lyricsArtFlight по устаревшим вертикальным слотам. Один кадр со
+      // спрятанной обложкой фона допустим — AnimatedSwitcher внутри
+      // PlayerBackground вернёт её фейдом. Слоты морфа не чистим: wide
+      // бывает только на десктопе, а мини-оверлей там не монтируется.
+      if (_isWideLayout && (_lyricsMode || _lyricsAnim.value != 0)) {
+        setState(() => _lyricsMode = false);
+        _lyricsAnim
+          ..stop()
+          ..value = 0.0;
+      }
+    });
+    // Полная перестройка контента на КАЖДЫЙ тик lyrics-анимации.
+    //
+    // Пропы ВНЕ кроссфейда сцены зависят от значения контроллера — прежде
+    // всего artworkOpacity фона (1 − _lyricsF) и геометрия морф-полёта
+    // lyrics (_lyricsArtFlight). Историческая причина та же: условие
+    // видимости blur-фона («value <= 0») при тоггле фиксировалось со
+    // СТАРЫМ значением до ближайшей сторонней перестройки — сворачивания,
+    // где AnimatedSwitcher фона резко запускал фейд («микропоказ
+    // предыдущего состояния»). Теперь фон гаснет синхронно с панелью
+    // (artworkOpacity), но его прозрачность по-прежнему надо обновлять
+    // КАЖДЫЙ тик: полный rebuild держит все пропы актуальными в том же
+    // кадре, что и кроссфейд.
+    return AnimatedBuilder(
+      animation: _lyricsAnim,
+      builder: (context, _) => StreamBuilder<MediaItem?>(
+        stream: player.mediaItem,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting &&
+              !snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return Center(
+              child: Text(
+                'Ошибка загрузки: ${snap.error}',
+                style: const TextStyle(color: Colors.white),
               ),
             );
-          },
-        );
-      },
+          }
+
+          final item = snap.data;
+
+          return Consumer(
+            builder: (context, ref, _) {
+              final colors = ref.watch(animatedPaletteProvider);
+              final background = ref.watch(
+                appThemeModeProvider.select((mode) => mode.playerBackground),
+              );
+              // Стиль анимации оверлея управляет и переключением lyrics:
+              // morphing — обложка летит между слотами (морф-полёт),
+              // fade — кроссфейд со сдвигом.
+              final morphAnim =
+                  ref.watch(playerOverlayAnimationProvider) ==
+                  PlayerOverlayAnimation.morphing;
+              // Видимая доля контента при морфинге управляется оверлеем
+              // (Opacity поверх скейлящегося слоя), здесь просто контент.
+              Widget content = item == null
+                  ? Center(
+                      child: Text(
+                        'No track',
+                        style: TextStyle(color: colors.textSecondary),
+                      ),
+                    )
+                  : Stack(
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, c) {
+                            final wide =
+                                isDesktop && c.maxWidth >= _wideBreakpoint;
+                            // Для post-frame сброса lyrics: флаг обновляется
+                            // в фазе раскладки, до колбэка (см. поле).
+                            _isWideLayout = wide;
+                            final layout = Padding(
+                              padding: _contentPadding,
+                              child: wide
+                                  ? _buildHorizontalLayout(
+                                      c,
+                                      item,
+                                      player,
+                                      colors,
+                                    )
+                                  : _buildVerticalLayout(
+                                      item,
+                                      player,
+                                      colors,
+                                      morphAnim,
+                                    ),
+                            );
+                            return layout;
+                          },
+                        ),
+                        QueueSheet(controller: _queueCtrl, player: player),
+                      ],
+                    );
+
+              final backgroundWidget = PlayerBackground(
+                style: background,
+                colors: colors,
+                player: player,
+                loudnessGlow: ref.watch(ambientGlowEnabledProvider),
+                // Тот же сдвиг, что у таймингов строк: при беспроводном
+                // выводе фон не должен вспыхивать раньше слышимого звука.
+                timingOffset: ref.watch(
+                  lyricsTimingProvider.select((s) => s.offset),
+                ),
+                onAudioOutputProbe: () =>
+                    ref.read(lyricsTimingProvider.notifier).refresh(),
+                // Размытая обложка фона гаснет СИНХРОННО с кроссфейдом сцены
+                // (artworkOpacity = 1 − f): панель и фон доезжают вместе.
+                // Раньше слой прятался условием «value <= 0», и его погашение
+                // вёл AnimatedSwitcher (1000 мс) — фон отставал от панели до
+                // секунды, и полёт морфа сразу после тоггла «вспышкой»
+                // показывал предыдущее состояние (повторные сворачивания
+                // были чистыми — хвост уже доезжал). Провайдер передаётся
+                // ВСЕГДА (для blur-стиля): переключатель больше не
+                // перезапускается сменой режима — только сменой обложки.
+                artwork: background == PlayerBackgroundStyle.blur
+                    ? _artworkFor(item)
+                    : null,
+                artworkOpacity: background == PlayerBackgroundStyle.blur
+                    ? 1 - _lyricsF
+                    : 1.0,
+                animate: widget.active,
+                child: SafeArea(child: content),
+              );
+
+              // Корневой Stack: морф-полёт lyrics (включение/выключение
+              // режима при morphing-настройке) рисуется НАД контентом в
+              // координатах корня [PlayerContent] — они совпадают с
+              // координатами оверлея (обе вершины — Positioned.fill).
+              // Контент перестраивается на каждом тике _lyricsAnim
+              // (см. AnimatedBuilder в начале build) — полёт и текст едут
+              // синхронно с кроссфейдом без отдельного слушателя.
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(child: backgroundWidget),
+                  if (item != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child:
+                            _lyricsArtFlight(item, morphAnim) ??
+                            const SizedBox.shrink(),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -199,16 +459,30 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     return StreamBuilder<PlaybackState>(
       stream: player.playbackState,
       builder: (context, snap) {
-        final playing = snap.data?.playing ?? false;
-        final radius =
-            playing ? _artworkRadiusPlaying : _artworkRadiusPaused;
+        // Сервис засеивает стрим пустым PlaybackState() (idle, playing =
+        // false) ещё до старта трека, и это значение приходит при КАЖДОЙ
+        // новой подписке. Если принять его за правду, обложка встаёт в
+        // «паузу», а следующим кадром приходит реальное состояние и
+        // запускается анимация — визуальный скачок при раскрытии плеера.
+        // Поэтому состояния без трека (idle) игнорируем и держим прошлое
+        // известное (до первого — считаем, что трек играет: исходный вид).
+        final data = snap.data;
+        final known =
+            data != null && data.processingState != AudioProcessingState.idle;
+        final playing = known ? data.playing : (_lastPlaying ?? true);
+        // Первое осмысленное состояние применяем без анимации: анимировать
+        // не от чего, а «доезд» из паузы в воспроизведение и был дефектом.
+        final instant = _lastPlaying == null;
+        if (known) _lastPlaying = playing;
+        final radius = playing ? _artworkRadiusPlaying : _artworkRadiusPaused;
+        final duration = instant ? Duration.zero : _artworkScaleDuration;
 
         return AnimatedScale(
           scale: playing ? _artworkPlayingScale : _artworkPausedScale,
-          duration: _artworkScaleDuration,
+          duration: duration,
           curve: Curves.easeOutCubic,
           child: AnimatedContainer(
-            duration: _artworkScaleDuration,
+            duration: duration,
             curve: Curves.easeOutCubic,
             // Тень (рисуется снаружи, поэтому clipBehavior здесь НЕ задаём).
             decoration: BoxDecoration(
@@ -223,7 +497,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
               ],
             ),
             child: AnimatedContainer(
-              duration: _artworkScaleDuration,
+              duration: duration,
               curve: Curves.easeOutCubic,
               // Обрезка самой обложки по радиусу (плавно анимируется).
               clipBehavior: Clip.antiAlias,
@@ -243,8 +517,11 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     );
   }
 
-  Widget _artistText(String? artist, AppColors colors,
-      {bool centered = false}) {
+  Widget _artistText(
+    String? artist,
+    AppColors colors, {
+    bool centered = false,
+  }) {
     return Text(
       artist ?? '',
       textAlign: centered ? TextAlign.center : null,
@@ -262,6 +539,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     MediaItem item,
     PlayerServiceInterface player,
     AppColors colors,
+    bool morphAnim,
   ) {
     return Align(
       alignment: Alignment.center,
@@ -272,34 +550,351 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
         child: Column(
           children: [
             const Spacer(),
-            LayoutBuilder(
-              builder: (_, c) {
-                final size = c.maxWidth.clamp(0, _mobileArtMaxSize).toDouble();
-                return _buildArtwork(item: item, size: size, player: player);
-              },
-            ),
-            const SizedBox(height: _vSpaceLarge),
-            PlayerTitleScroller(text: item.title, colors: colors),
-            _artistText(item.artist, colors, centered: true),
-            const SizedBox(height: _vSpaceLarge),
-            PlayerControls(player: player, colors: colors),
-            const SizedBox(height: _vSpaceSmall),
-            PlayerProgressBar(
-              player: player,
-              colors: colors,
-              fallbackDuration: item.duration,
-            ),
-            const SizedBox(height: _vSpaceMedium),
-            PlayerBottomActions(
-              player: player,
-              item: item,
-              queueCtrl: _queueCtrl,
-              colors: colors,
+            _buildLyricsStage(item, player, colors, morphAnim),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: _vSpaceLarge),
+                PlayerControls(player: player, colors: colors),
+                const SizedBox(height: _vSpaceSmall),
+                PlayerProgressBar(
+                  player: player,
+                  colors: colors,
+                  fallbackDuration: item.duration,
+                ),
+                const SizedBox(height: _vSpaceMedium),
+                PlayerBottomActions(
+                  player: player,
+                  item: item,
+                  queueCtrl: _queueCtrl,
+                  colors: colors,
+                  lyricsActive: _lyricsMode,
+                  onLyricsToggle: _toggleLyrics,
+                  onSyncLyrics: _requestLyricsSync,
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// Сцена lyrics-режима — две секции:
+  ///
+  /// 1) регион большой обложки: обложка ↔ поле текста;
+  /// 2) уровень текста: большой title/artist ↔ малый ряд
+  ///    (обложка `kLyricsSmallArtSize` (64) + название/артист), ряд
+  ///    посажен `Positioned(bottom: 0)` в слот блока title — совпадение
+  ///    с текстом плеера по построению.
+  ///
+  /// Оба слоя каждой секции присутствуют в дереве через Opacity (а не
+  /// условно): слоты `_artKey`/`_titleBlockKey` не прыгают — замеры
+  /// морфа оверлея живы в любой фазе. Переход — кроссфейд со сдвигом
+  /// ВНИЗ (зеркально md3, где движение вверх): уходящие слои уезжают
+  /// вниз, входящие опускаются на место сверху.
+  ///
+  /// При morphing-настройке обложка НЕ кроссфейдится: на время перехода
+  /// обе статичные обложки прячутся, и её везёт слой полёта
+  /// ([_lyricsArtFlight]) — от большого слота к малому и обратно.
+  /// Текст при этом кроссфейдится как в fade-ветке.
+  Widget _buildLyricsStage(
+    MediaItem item,
+    PlayerServiceInterface player,
+    AppColors colors,
+    bool morphAnim,
+  ) {
+    // Тело строится внешним AnimatedBuilder'ом build на КАЖДЫЙ тик
+    // _lyricsAnim (там полный rebuild контента — см. комментарий в build),
+    // поэтому собственный AnimatedBuilder внутри сцены избыточен: он
+    // заставлял строить её дважды за тик.
+    final f = _lyricsF;
+    // Уходящие слои: вниз по ходу кроссфейда.
+    final shiftOut = Offset(0, _lyricsShift * f);
+    // Входящие слои: опускаются сверху на место (в md3 — зеркально,
+    // снизу вверх).
+    final shiftIn = Offset(0, -_lyricsShift * (1 - _lyricsAlpha));
+    // Морф-ветка: на время полёта большая обложка спрятана (её везёт
+    // слой полёта); на краях фазы видимость определяют режим и
+    // artworkHidden (полёт оверлея).
+    final bigArtOpacity =
+        (morphAnim && f > 0 && f < 1 ? 0.0 : _playerAlpha) *
+        (widget.artworkHidden ? 0 : 1);
+    // Малая обложка: в morph-ветке видна только на устоявшемся
+    // режиме (полёт рисует её копию); в fade-ветке прячется лишь на
+    // полёт оверлея.
+    final rowArtOpacity = morphAnim
+        ? (f >= 1 ? 1.0 : 0.0) * (widget.artworkHidden ? 0.0 : 1.0)
+        : (widget.artworkHidden ? 0.0 : 1.0);
+    // Текст ряда на время полёта оверлея не просто прячется: летящая
+    // копия растворяется к t = 0.6, и жёсткое появление статики на
+    // посадке давало разрыв. Проявляем его в ТОМ ЖЕ окне, что и
+    // растворение копии (MorphTextFlight.fadeStart..fadeEnd = 0.35..0.6):
+    // статика доезжает до полной прозрачности ровно в момент смерти
+    // копии — стык без просадки яркости. (Раньше окно было рукописным
+    // дубликатом 0.35..0.65 и уже разошлось с копией.)
+    final rowTextOpacity = widget.artworkHidden
+        ? ((widget.flightT - MorphTextFlight.fadeStart) /
+                  (MorphTextFlight.fadeEnd - MorphTextFlight.fadeStart))
+              .clamp(0.0, 1.0)
+        : 1.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // --- Секция 1: обложка ↔ поле текста ---
+        Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            IgnorePointer(
+              // В lyrics-режиме интеракции обложки отдаются полю.
+              ignoring: f > 0.5,
+              child: Transform.translate(
+                // Transform не влияет на раскладку — размер секции
+                // (и высота сцены) стабильны.
+                offset: shiftOut,
+                child: Opacity(
+                  // artworkHidden — полёт обложки морфа оверлея;
+                  // в morph-ветке на время полёта lyrics спрятана и
+                  // без него (её везёт слой полёта).
+                  opacity: bigArtOpacity,
+                  child: LayoutBuilder(
+                    builder: (_, c) {
+                      final size = c.maxWidth
+                          .clamp(0, _mobileArtMaxSize)
+                          .toDouble();
+                      // Ключ на слоте: замер даёт точку посадки
+                      // морфа оверлея. Обёртка присутствует всегда —
+                      // иначе смена типа виджета пересоздавала бы
+                      // поддерево обложки вместе с подпиской на
+                      // playbackState.
+                      return KeyedSubtree(
+                        key: _artKey,
+                        child: _buildArtwork(
+                          item: item,
+                          size: size,
+                          player: player,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            if (f > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: f < 0.5,
+                  child: Transform.translate(
+                    offset: shiftIn,
+                    child: Opacity(
+                      opacity: _lyricsAlpha,
+                      child: PlayerLyricsField(
+                        colors: colors,
+                        item: item,
+                        player: player,
+                        service: ref.read(lyricsServiceProvider),
+                        syncRequest: _lyricsSyncRequest,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: _vSpaceLarge),
+        // --- Секция 2: большой title ↔ малый ряд ---
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IgnorePointer(
+              ignoring: f > 0.5,
+              child: Transform.translate(
+                offset: shiftOut,
+                child: Opacity(
+                  opacity: _playerAlpha,
+                  // Ключ НАД обёрткой: замер даёт статичный слот —
+                  // точка посадки летящего текста морфа оверлея
+                  // не зависит от фазы.
+                  child: KeyedSubtree(
+                    key: _titleBlockKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PlayerTitleScroller(text: item.title, colors: colors),
+                        _artistText(item.artist, colors, centered: true),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Малый ряд в дереве ВСЕГДА (не условно): слоты
+            // `_smallArtKey`/`_lyricsTextKey` измеримы в любой фазе —
+            // на них садятся морф-полёты (оверлей и lyrics-переключение).
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                ignoring: f < 0.5,
+                child: Transform.translate(
+                  offset: shiftIn,
+                  child: Opacity(
+                    opacity: _lyricsAlpha,
+                    child: PlayerLyricsTrackRow(
+                      smallArtKey: _smallArtKey,
+                      lyricsTextKey: _lyricsTextKey,
+                      colors: colors,
+                      title: item.title,
+                      artist: item.artist,
+                      artwork: _artworkFor(item),
+                      artOpacity: rowArtOpacity,
+                      textOpacity: rowTextOpacity,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Морф-полёт обложки при переключении lyrics (только morphing-настройка):
+  /// летящая копия везёт обложку между большим слотом и малым. Прогресс —
+  /// тот же `_lyricsF`, что у кроссфейда сцены: одна анимация — синхронный
+  /// переход, реверс — тот же путь в обратную сторону.
+  ///
+  /// Геометрия — прямая интерполяция прямоугольника (Rect.lerp) и радиуса
+  /// углов: внутри плеера нет скейлящегося слоя морфа, поэтому точная
+  /// посадка на оба слота достигается проще, чем картой scale (а пропорции
+  /// 16:9 ↔ квадрат морфятся естественно). Пауза учтена на старте: живая
+  /// большая обложка уменьшена (AnimatedScale 0.93), копия стартует ровно
+  /// из её текущего вида. Статичные обложки на время полёта спрятаны
+  /// (см. _buildLyricsStage); на краях фазы слой исчезает — его заменяет
+  /// живая обложка слота пиксель-в-пиксель. Рисуется от нуля корня
+  /// [PlayerContent] без Positioned-внутри-билдера.
+  /// `null` — полёта нет: не morphing-настройка, краевая фаза, слоты ещё
+  /// не измерены или у трека нет обложки (тогда остаётся кроссфейд).
+  Widget? _lyricsArtFlight(MediaItem item, bool morphAnim) {
+    if (!morphAnim) return null;
+    final f = _lyricsF;
+    if (f <= 0 || f >= 1) return null;
+    final artwork = _artworkFor(item);
+    if (artwork == null) return null;
+    final from = _artSlotRect;
+    final to = _smallArtSlotRect;
+    if (from == null || to == null) return null;
+    // Старт из текущего вида большой обложки: на паузе она уменьшена
+    // внутри слота (AnimatedScale) — копия начинает с того же размера.
+    final playing = _lastPlaying ?? true;
+    final startRect = playing
+        ? from
+        : Rect.fromCenter(
+            center: from.center,
+            width: from.width * _artworkPausedScale,
+            height: from.height * _artworkPausedScale,
+          );
+    final rect = Rect.lerp(startRect, to, f)!;
+    final radius = lerpDouble(
+      playing ? _artworkRadiusPlaying : _artworkRadiusPaused,
+      kLyricsSmallArtRadius,
+      f,
+    )!;
+    return Transform.translate(
+      // Слой позиционируется от нуля корня [PlayerContent]. Слой —
+      // Positioned.fill (tight-констрейнты на весь экран), поэтому
+      // габарит полёта задаётся через Align: он ОСЛАБЛЯЕТ констрейнты,
+      // и SizedBox получает размер ректа, а не весь слой (иначе копия
+      // растягивается на экран целиком, как в баге «обложка в 3 раза»).
+      offset: rect.topLeft,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: rect.width,
+          height: rect.height,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: _artworkShadowOpacity),
+                  blurRadius: _artworkShadowBlur,
+                  offset: Offset.zero,
+                ),
+              ],
+            ),
+            child: Image(
+              image: artwork,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Замеряет слот обложки в локальных координатах [PlayerContent] и
+  /// уходит в оверлей через [PlayerContent.onArtSlotMeasured].
+  ///
+  /// Целевой слот СЛЕДУЕТ ЗА РЕЖИМОМ: в lyrics-режиме полёт оверлея
+  /// садится на малую обложку ряда (замер `_smallArtKey`), в обычном —
+  /// на большую (`_artKey`). Оба слота кэшируются в стейте — морф-полёт
+  /// lyrics внутри плеера летит между ними.
+  ///
+  /// ВАЖНО: слоты живут внутри `Transform.translate` кроссфейда сцены
+  /// (уход вниз / въезд сверху). Transform не влияет на раскладку, но
+  /// ВХОДИТ в localToGlobal — без коррекции замер, сделанный в фазе
+  /// перехода, даёт сдвинутую точку: полёт садится выше слота и на
+  /// посадке обложка дёргается. Поэтому сдвиг сцены в момент измерения
+  /// вычитается — замер всегда даёт УСТОЯВШУЮСЯ геометрию слота.
+  /// Системные Transform'ы морфинга живут НАД корнем, поэтому на них
+  /// замер не влияет.
+  void _measureArtSlot() {
+    final f = _lyricsF;
+    final big = measureRect(_artKey, context);
+    if (big != null) {
+      // Большая обложка уезжает вниз (+shift·f): устоявшаяся точка выше.
+      final settled = big.shift(Offset(0, -_lyricsShift * f));
+      if (settled != _artSlotRect) {
+        _artSlotRect = settled;
+        if (!_lyricsMode) widget.onArtSlotMeasured?.call(settled);
+      }
+    }
+    final small = measureRect(_smallArtKey, context);
+    if (small != null) {
+      // Малый ряд въезжает сверху (−shift·(1−alpha)): устоявшаяся ниже.
+      final settled = small.shift(Offset(0, _lyricsShift * (1 - _lyricsAlpha)));
+      if (settled != _smallArtSlotRect) {
+        _smallArtSlotRect = settled;
+        if (_lyricsMode) widget.onArtSlotMeasured?.call(settled);
+      }
+    }
+  }
+
+  /// Замеряет посадочный слот текста (см. _buildVerticalLayout) в локальных
+  /// координатах [PlayerContent] и уходит в оверлей через
+  /// [PlayerContent.onTitleSlotMeasured]. В lyrics-режиме слот — текстовый
+  /// блок малого ряда (`_lyricsTextKey`), в обычном — блок title+artist
+  /// (`_titleBlockKey`). Коррекция на сдвиг сцены — та же, что в
+  /// [_measureArtSlot] (Transform кроссфейда входит в localToGlobal).
+  void _measureTitleSlot() {
+    final f = _lyricsF;
+    final raw = measureRect(
+      _lyricsMode ? _lyricsTextKey : _titleBlockKey,
+      context,
+    );
+    if (raw == null) return;
+    final settled = _lyricsMode
+        ? raw.shift(Offset(0, _lyricsShift * (1 - _lyricsAlpha)))
+        : raw.shift(Offset(0, -_lyricsShift * f));
+    if (settled == _titleSlotRect) return;
+    _titleSlotRect = settled;
+    widget.onTitleSlotMeasured?.call(settled);
   }
 
   Widget _buildHorizontalLayout(
@@ -327,7 +922,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
               const SizedBox(height: _hTitleToArtist),
               _artistText(item.artist, colors),
               const SizedBox(height: _hArtistToControls),
-              Center(child: PlayerControls(player: player, colors: colors)),
+              Center(
+                child: PlayerControls(player: player, colors: colors),
+              ),
               const SizedBox(height: _hControlsToProgress),
               PlayerProgressBar(
                 player: player,

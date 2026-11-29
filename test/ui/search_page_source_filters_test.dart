@@ -34,6 +34,13 @@ import '../setup/test_harness.dart';
 /// Fake-плеер: только чтобы playerServiceProvider был валиден в ProviderScope.
 class _FakePlayer implements PlayerServiceInterface {
   @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
+  @override
   bool get isLoading => false;
 
   @override
@@ -117,7 +124,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -209,75 +215,75 @@ void main() {
   tearDown(() async => await TestHarness.tearDownDb());
 
   testWidgets(
-      'filter chips stay visible when the selected source has 0 results and '
-      'allow returning to all sources', (tester) async {
-    // Два зарегистрированных источника — из них строятся чипы фильтров.
-    final sourceA = _EmptySource(id: 'fake_a', displayName: 'Fake A');
-    final sourceB = _EmptySource(id: 'fake_b', displayName: 'Fake B');
-    SourceRegistry.instance.register(sourceA);
-    SourceRegistry.instance.register(sourceB);
-    addTearDown(() async => await SourceRegistry.instance.disposeAll());
+    'filter chips stay visible when the selected source has 0 results and '
+    'allow returning to all sources',
+    (tester) async {
+      // Два зарегистрированных источника — из них строятся чипы фильтров.
+      final sourceA = _EmptySource(id: 'fake_a', displayName: 'Fake A');
+      final sourceB = _EmptySource(id: 'fake_b', displayName: 'Fake B');
+      SourceRegistry.instance.register(sourceA);
+      SourceRegistry.instance.register(sourceB);
+      addTearDown(() async => await SourceRegistry.instance.disposeAll());
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          playerServiceProvider.overrideWithValue(_FakePlayer()),
-        ],
-        child: const MaterialApp(
-          home: SearchPage(
-            showNowPlayingOverlay: false,
-            showInPageSearchBar: true,
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [playerServiceProvider.overrideWithValue(_FakePlayer())],
+          child: const MaterialApp(
+            home: SearchPage(
+              showNowPlayingOverlay: false,
+              showInPageSearchBar: true,
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    // Доступ к реальному контроллеру поиска через контейнер провайдеров.
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(SearchPage)),
-    );
-    final controller = container.read(searchProvider.notifier);
+      // Доступ к реальному контроллеру поиска через контейнер провайдеров.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchPage)),
+      );
+      final controller = container.read(searchProvider.notifier);
 
-    // Заводим состояние «выбран источник, результатов 0»: ищем в источнике,
-    // который всегда возвращает пустой список.
-    controller.setSourceId('fake_a');
-    await controller.search('nothing matches');
-    // В testWidgets нельзя `await Future.delayed` в теле теста (таймер в
-    // FakeAsync-зоне продвигается только через tester.pump), поэтому
-    // просто рисуем следующий кадр, чтобы чипы отрисовались.
-    await tester.pump();
+      // Заводим состояние «выбран источник, результатов 0»: ищем в источнике,
+      // который всегда возвращает пустой список.
+      controller.setSourceId('fake_a');
+      await controller.search('nothing matches');
+      // В testWidgets нельзя `await Future.delayed` в теле теста (таймер в
+      // FakeAsync-зоне продвигается только через tester.pump), поэтому
+      // просто рисуем следующий кадр, чтобы чипы отрисовались.
+      await tester.pump();
 
-    expect(container.read(searchProvider).results, isEmpty);
-    expect(container.read(searchProvider).loading, false);
-    expect(container.read(searchProvider).sourceId, 'fake_a');
+      expect(container.read(searchProvider).results, isEmpty);
+      expect(container.read(searchProvider).loading, false);
+      expect(container.read(searchProvider).sourceId, 'fake_a');
 
-    // 1) Чипы фильтров видны, даже несмотря на 0 результатов по источнику.
-    expect(
-      find.byKey(const ValueKey<String>('search-filter-fake_a')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('search-filter-fake_b')),
-      findsOneWidget,
-    );
+      // 1) Чипы фильтров видны, даже несмотря на 0 результатов по источнику.
+      expect(
+        find.byKey(const ValueKey<String>('search-filter-fake_a')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('search-filter-fake_b')),
+        findsOneWidget,
+      );
 
-    // 2) Тап по активному чипу возвращает на «все источники» (kAllSourcesId).
-    await tester.tap(
-      find.byKey(const ValueKey<String>('search-filter-fake_a')),
-    );
-    await tester.pump();
-    expect(container.read(searchProvider).sourceId, search.kAllSourcesId);
+      // 2) Тап по активному чипу возвращает на «все источники» (kAllSourcesId).
+      await tester.tap(
+        find.byKey(const ValueKey<String>('search-filter-fake_a')),
+      );
+      await tester.pump();
+      expect(container.read(searchProvider).sourceId, search.kAllSourcesId);
 
-    // После сброса фильтра чипы остаются видимыми.
-    expect(
-      find.byKey(const ValueKey<String>('search-filter-fake_a')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('search-filter-fake_b')),
-      findsOneWidget,
-    );
-  });
+      // После сброса фильтра чипы остаются видимыми.
+      expect(
+        find.byKey(const ValueKey<String>('search-filter-fake_a')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('search-filter-fake_b')),
+        findsOneWidget,
+      );
+    },
+  );
 
   group('Soulseek filter connection state', () {
     const soulseekChip = ValueKey<String>('search-filter-soulseek');
@@ -346,10 +352,13 @@ void main() {
       });
     }
 
-    testWidgets('connected: solid outline, tap selects the source',
-        (tester) async {
-      final container =
-          await pumpSearch(tester, SoulseekConnectionState.connected);
+    testWidgets('connected: solid outline, tap selects the source', (
+      tester,
+    ) async {
+      final container = await pumpSearch(
+        tester,
+        SoulseekConnectionState.connected,
+      );
       expect(isDashed(tester), isFalse);
 
       await tester.tap(find.byKey(soulseekChip));
@@ -357,64 +366,67 @@ void main() {
       expect(container.read(searchProvider).sourceId, 'soulseek');
     });
 
-    testWidgets('state not known yet (UNKNOWN): dashed outline',
-        (tester) async {
+    testWidgets('state not known yet (UNKNOWN): dashed outline', (
+      tester,
+    ) async {
       await pumpSearch(tester, null, unknown: true);
       expect(isDashed(tester), isTrue);
     });
 
-    testWidgets('unavailable on platform (null): solid outline',
-        (tester) async {
+    testWidgets('unavailable on platform (null): solid outline', (
+      tester,
+    ) async {
       await pumpSearch(tester, null);
       expect(isDashed(tester), isFalse);
     });
 
     testWidgets(
-        'disconnected: tap opens Soulseek settings at Connection instead of '
-        'selecting', (tester) async {
-      // Низкий экран: секция Connection изначально вне viewport/cacheExtent.
-      tester.view.physicalSize = const Size(400, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+      'disconnected: tap opens Soulseek settings at Connection instead of '
+      'selecting',
+      (tester) async {
+        // Низкий экран: секция Connection изначально вне viewport/cacheExtent.
+        tester.view.physicalSize = const Size(400, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final container =
-          await pumpSearch(tester, SoulseekConnectionState.disconnected);
+        final container = await pumpSearch(
+          tester,
+          SoulseekConnectionState.disconnected,
+        );
 
-      await tester.tap(find.byKey(soulseekChip));
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
+        await tester.tap(find.byKey(soulseekChip));
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
-      // Страница показывает карточку статуса: кнопка Connect на экране.
-      final header = find.text('Connect');
-      expect(header, findsOneWidget);
-      final y = tester.getTopLeft(header).dy;
-      expect(y, inInclusiveRange(0, 640));
+        // Страница показывает карточку статуса: кнопка Connect на экране.
+        final header = find.text('Connect');
+        expect(header, findsOneWidget);
+        final y = tester.getTopLeft(header).dy;
+        expect(y, inInclusiveRange(0, 640));
 
-      final page = tester.widget<SoulseekSettingsPage>(
-        find.byType(SoulseekSettingsPage),
+        final page = tester.widget<SoulseekSettingsPage>(
+          find.byType(SoulseekSettingsPage),
+        );
+        expect(page.initialSection, SoulseekSettingsSection.connection);
+        expect(container.read(searchProvider).sourceId, search.kAllSourcesId);
+      },
+    );
+
+    testWidgets('disconnected but selected: tap still deselects', (
+      tester,
+    ) async {
+      final container = await pumpSearch(
+        tester,
+        SoulseekConnectionState.disconnected,
       );
-      expect(page.initialSection, SoulseekSettingsSection.connection);
-      expect(
-        container.read(searchProvider).sourceId,
-        search.kAllSourcesId,
-      );
-    });
-
-    testWidgets('disconnected but selected: tap still deselects',
-        (tester) async {
-      final container =
-          await pumpSearch(tester, SoulseekConnectionState.disconnected);
       container.read(searchProvider.notifier).setSourceId('soulseek');
       await tester.pump();
 
       await tester.tap(find.byKey(soulseekChip));
       await tester.pump();
       expect(find.byType(SoulseekSettingsPage), findsNothing);
-      expect(
-        container.read(searchProvider).sourceId,
-        search.kAllSourcesId,
-      );
+      expect(container.read(searchProvider).sourceId, search.kAllSourcesId);
     });
   });
 }

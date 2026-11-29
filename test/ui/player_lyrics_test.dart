@@ -1,0 +1,878 @@
+// Widget-тесты lyrics-режима плеера:
+//   - PlayerLyricsField: loading / not found / error / instrumental,
+//     synced-строки, seek по тапу, plain-текст, гонка смены трека;
+//   - PlayerLyricsTrackRow: малый ряд 64×64 + title/artist влево;
+//   - lyrics-кнопка PlayerBottomActions: тап пробрасывает onLyricsToggle,
+//     null-колбэк (широкая раскладка) — no-op.
+
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+
+import 'package:player/core/lyrics/lyrics.dart';
+import 'package:player/core/lyrics/lyrics_providers.dart';
+import 'package:player/core/lyrics/lyrics_query.dart';
+import 'package:player/core/lyrics/lyrics_timing.dart';
+import 'package:player/core/lyrics/lyrics_service.dart';
+import 'package:player/core/player_service_interface.dart';
+import 'package:player/core/providers.dart';
+import 'package:player/ui/pages/player/player_bottom_actions.dart';
+import 'package:player/ui/pages/player/player_lyrics_panel.dart';
+import 'package:player/ui/widgets/queue_sheet.dart';
+
+import '../support/fake_lyrics_overrides.dart';
+
+const _item = MediaItem(
+  id: 't1',
+  title: 'Song',
+  artist: 'Artist',
+  album: 'Album',
+  duration: Duration(seconds: 200),
+);
+
+Widget _lyricsHost(
+  Widget child, {
+  List<Override> overrides = const <Override>[],
+}) {
+  return ProviderScope(
+    overrides: <Override>[
+      // Панель теперь читает правки из репозитория. Старые тесты проверяют
+      // только загрузку из LyricsRepository — держим её пустой и без БД.
+      lyricsOverridesProvider.overrideWithValue(const NoopLyricsOverrides()),
+      vibrationEnabledProvider.overrideWith(
+        (ref) => VibrationNotifier.seeded(true),
+      ),
+      ...overrides,
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: Center(child: SizedBox(width: 400, height: 600, child: child)),
+      ),
+    ),
+  );
+}
+
+Widget _host(Widget child) {
+  return MaterialApp(
+    home: Scaffold(body: Center(child: child)),
+  );
+}
+
+/// Заглушка плеера для поля текста: только позиция, playing и seek.
+class _FakePlayer implements PlayerServiceInterface {
+  final _positions = StreamController<Duration>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+  final seeks = <Duration>[];
+
+  @override
+  Stream<Duration> get positionStream => _positions.stream;
+
+  @override
+  Stream<bool> get playingStream => _playing.stream;
+
+  @override
+  Future<void> seek(Duration position) async {
+    seeks.add(position);
+  }
+
+  void emitPosition(Duration position) => _positions.add(position);
+
+  void emitPlaying(bool playing) => _playing.add(playing);
+
+  Future<void> dispose() async {
+    await _positions.close();
+    await _playing.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// Заглушка плеера для кнопок: build читает loopMode и soulseek-стрим.
+class _StubPlayer implements PlayerServiceInterface {
+  @override
+  LoopMode get loopMode => LoopMode.off;
+
+  @override
+  Stream<LoopMode> get loopModeStream => const Stream<LoopMode>.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _FixedLyricsRepository implements LyricsRepository {
+  _FixedLyricsRepository(this.result);
+
+  final LyricsFetchResult result;
+  int calls = 0;
+
+  @override
+  Future<LyricsFetchResult> fetch(LyricsQuery query) async {
+    calls++;
+    return result;
+  }
+}
+
+class _SequenceLyricsRepository implements LyricsRepository {
+  _SequenceLyricsRepository(this.results);
+
+  final List<LyricsFetchResult> results;
+  int calls = 0;
+
+  @override
+  Future<LyricsFetchResult> fetch(LyricsQuery query) async {
+    final index = calls < results.length ? calls : results.length - 1;
+    calls++;
+    return results[index];
+  }
+}
+
+class _PendingLyricsRepository implements LyricsRepository {
+  final Map<String, Completer<LyricsFetchResult>> _pending = {};
+  final List<String> requestedTitles = [];
+
+  @override
+  Future<LyricsFetchResult> fetch(LyricsQuery query) {
+    final title = query.title ?? '';
+    requestedTitles.add(title);
+    return (_pending[title] ??= Completer<LyricsFetchResult>()).future;
+  }
+
+  void complete(String title, LyricsFetchResult result) {
+    _pending[title]!.complete(result);
+  }
+}
+
+Lyrics _syncedLyrics({
+  String first = 'First line',
+  String second = 'Second line',
+  String third = 'Third line',
+}) {
+  return Lyrics(
+    lines: [
+      LyricsLine(time: Duration.zero, text: first),
+      LyricsLine(time: const Duration(seconds: 10), text: second),
+      LyricsLine(time: const Duration(seconds: 20), text: third),
+    ],
+    synced: true,
+    provider: 'test',
+  );
+}
+
+Future<void> _pumpAsync(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  group('PlayerLyricsField: состояния', () {
+    testWidgets('loading до ответа сервиса', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _PendingLyricsRepository();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+
+      expect(find.text('Searching for lyrics…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      repo.complete('Song', const LyricsFetchResult.notFound());
+      await _pumpAsync(tester);
+      expect(find.text('Not found'), findsOneWidget);
+    });
+
+    testWidgets('фолбек: плитка с нотой и «Not found»', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(const LyricsFetchResult.notFound());
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.text('Not found'), findsOneWidget);
+      expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
+    });
+
+    testWidgets('instrumental-состояние', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(Lyrics.instrumental(provider: 'LRCLIB')),
+      );
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.text('Instrumental'), findsOneWidget);
+      expect(find.text('This track has no lyrics.'), findsOneWidget);
+    });
+
+    testWidgets('ошибка: Retry повторяет запрос', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _SequenceLyricsRepository([
+        const LyricsFetchResult.error(),
+        LyricsFetchResult.ok(_syncedLyrics()),
+      ]);
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.text("Couldn't load lyrics"), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await _pumpAsync(tester);
+
+      expect(repo.calls, 2);
+      expect(find.bySemanticsLabel('First line'), findsOneWidget);
+      semantics.dispose();
+    });
+  });
+
+  group('PlayerLyricsField: synced-текст', () {
+    testWidgets('активная строка помечена selected, тап — seek', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.bySemanticsLabel('First line'), findsOneWidget);
+      expect(find.bySemanticsLabel('Second line'), findsOneWidget);
+      expect(find.bySemanticsLabel('Third line'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('First line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+
+      player.emitPosition(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Second line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('First line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isFalse,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Third line'));
+      await tester.pump();
+
+      expect(player.seeks, [const Duration(seconds: 20)]);
+      semantics.dispose();
+    });
+
+    testWidgets('устаревшая позиция после seek не перетирает новую', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      player.emitPosition(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Second line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Third line'));
+      await tester.pump();
+
+      // seek асинхронный: до прихода новой позиции стрим может доставить
+      // событие со старого места — оно должно быть проигнорировано.
+      player.emitPosition(const Duration(seconds: 12));
+      await tester.pump();
+
+      expect(player.seeks, [const Duration(seconds: 20)]);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Third line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('беспроводной вывод сдвигает тайминги на +200 мс', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+          overrides: [
+            lyricsTimingProvider.overrideWith(
+              (ref) => LyricsTimingNotifier.seeded(
+                const LyricsTimingState(output: AudioOutputKind.wireless),
+              ),
+            ),
+          ],
+        ),
+      );
+      await _pumpAsync(tester);
+
+      // Реальная позиция 10.10 с → с учётом −200 мс активна ещё первая строка.
+      player.emitPosition(const Duration(milliseconds: 10100));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('First line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+
+      // 10.30 с → эффективная позиция 10.10 с, активна вторая строка.
+      player.emitPosition(const Duration(milliseconds: 10300));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Second line'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'цвет строки берётся из палитры: активный primary, остальные secondary',
+      (tester) async {
+        final player = _FakePlayer();
+        addTearDown(player.dispose);
+        final repo = _FixedLyricsRepository(
+          LyricsFetchResult.ok(_syncedLyrics()),
+        );
+
+        await tester.pumpWidget(
+          _lyricsHost(
+            PlayerLyricsField(
+              colors: AppColors.fixed,
+              item: _item,
+              player: player,
+              service: repo,
+            ),
+          ),
+        );
+        await _pumpAsync(tester);
+
+        final painters = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((widget) => widget.painter)
+            .whereType<CustomPainter>()
+            .toList();
+        final active = painters.firstWhere(
+          (painter) => (painter as dynamic).active == true,
+        );
+        final inactive = painters.firstWhere(
+          (painter) => (painter as dynamic).active == false,
+        );
+
+        expect((active as dynamic).color, AppColors.fixed.textPrimary);
+        expect(
+          (inactive as dynamic).inactiveColor,
+          AppColors.fixed.textSecondary,
+        );
+        expect((active as dynamic).gradientEnabled, isTrue);
+      },
+    );
+
+    testWidgets('настройки: градиент и блюр можно выключить', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+          overrides: [
+            lyricsGradientEnabledProvider.overrideWith(
+              (ref) => LyricsGradientEnabledNotifier(initialState: false),
+            ),
+            lyricsBlurEnabledProvider.overrideWith(
+              (ref) => LyricsBlurEnabledNotifier(initialState: false),
+            ),
+          ],
+        ),
+      );
+      await _pumpAsync(tester);
+
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget) => widget.painter)
+          .whereType<CustomPainter>()
+          .toList();
+      expect(
+        painters.every(
+          (p) =>
+              (p as dynamic).gradientEnabled == false &&
+              (p as dynamic).blurSigma == 0.0,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('блюр включён: ближайшие строки получают полную силу', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      final sigmas = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget) => widget.painter)
+          .whereType<CustomPainter>()
+          .map((p) => (p as dynamic).blurSigma as double)
+          .toList();
+      expect(sigmas, contains(1.25));
+      expect(sigmas, contains(2.5));
+    });
+
+    testWidgets('настройки размера и веса текста применяются к строкам', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+          overrides: [
+            lyricsTextSizeProvider.overrideWith(
+              (ref) =>
+                  LyricsTextSizeNotifier(initialState: LyricsTextSize.medium),
+            ),
+            lyricsTextWeightProvider.overrideWith(
+              (ref) => LyricsTextWeightNotifier(
+                initialState: LyricsTextWeight.highlight,
+              ),
+            ),
+          ],
+        ),
+      );
+      await _pumpAsync(tester);
+
+      final painter = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget) => widget.painter)
+          .whereType<CustomPainter>()
+          .firstWhere((p) => (p as dynamic).active == true);
+      expect((painter as dynamic).fontSize, 26);
+      final span = (painter as dynamic).getFillPainter().text as TextSpan;
+      expect(span.style?.fontWeight, FontWeight.w700);
+    });
+
+    testWidgets('центровка активной строки после смены размера текста', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final lines = List<LyricsLine>.generate(
+        30,
+        (i) => LyricsLine(
+          time: Duration(seconds: i * 10),
+          text: 'Line $i',
+        ),
+      );
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(Lyrics(lines: lines, synced: true)),
+      );
+      final sizeNotifier = LyricsTextSizeNotifier(
+        initialState: LyricsTextSize.small,
+      );
+      final semantics = tester.ensureSemantics();
+
+      Future<void> expectCentered() async {
+        final lineRect = tester.getRect(find.bySemanticsLabel('Line 15'));
+        final viewportRect = tester.getRect(find.byType(ShaderMask));
+        expect(
+          (lineRect.center.dy - viewportRect.center.dy).abs(),
+          lessThan(4),
+        );
+      }
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+          overrides: [
+            lyricsTextSizeProvider.overrideWith((ref) => sizeNotifier),
+          ],
+        ),
+      );
+      await _pumpAsync(tester);
+      player.emitPosition(const Duration(seconds: 150));
+      await tester.pumpAndSettle();
+      await expectCentered();
+
+      sizeNotifier.setForTest(LyricsTextSize.large);
+      await tester.pumpAndSettle();
+      await expectCentered();
+      semantics.dispose();
+    });
+
+    testWidgets('позиция до первой строки — активных нет', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final lyrics = Lyrics(
+        lines: const [LyricsLine(time: Duration(seconds: 10), text: 'Later')],
+        synced: true,
+      );
+      final repo = _FixedLyricsRepository(LyricsFetchResult.ok(lyrics));
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Later'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isFalse,
+      );
+      semantics.dispose();
+    });
+  });
+
+  group('PlayerLyricsField: plain-текст', () {
+    testWidgets('строки видны, тап не делает seek', (tester) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final lyrics = Lyrics(
+        lines: const [
+          LyricsLine(time: Duration.zero, text: 'Plain one'),
+          LyricsLine(time: Duration.zero, text: 'Plain two'),
+        ],
+        synced: false,
+      );
+      final repo = _FixedLyricsRepository(LyricsFetchResult.ok(lyrics));
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: _item,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.bySemanticsLabel('Plain one'), findsOneWidget);
+      expect(find.bySemanticsLabel('Plain two'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Plain one'))
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isFalse,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Plain one'));
+      await tester.pump();
+      expect(player.seeks, isEmpty);
+      semantics.dispose();
+    });
+  });
+
+  group('PlayerLyricsField: смена трека', () {
+    testWidgets('поздний ответ старого трека не перетирает новый', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _PendingLyricsRepository();
+      final semantics = tester.ensureSemantics();
+
+      const itemA = MediaItem(
+        id: 'a',
+        title: 'Song A',
+        artist: 'Artist',
+        duration: Duration(seconds: 200),
+      );
+      const itemB = MediaItem(
+        id: 'b',
+        title: 'Song B',
+        artist: 'Artist',
+        duration: Duration(seconds: 200),
+      );
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: itemA,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(repo.requestedTitles, ['Song A']);
+
+      await tester.pumpWidget(
+        _lyricsHost(
+          PlayerLyricsField(
+            colors: AppColors.fixed,
+            item: itemB,
+            player: player,
+            service: repo,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(repo.requestedTitles, ['Song A', 'Song B']);
+
+      repo.complete(
+        'Song B',
+        LyricsFetchResult.ok(
+          _syncedLyrics(first: 'B line', second: 'B line 2', third: 'B line 3'),
+        ),
+      );
+      await _pumpAsync(tester);
+      expect(find.bySemanticsLabel('B line'), findsOneWidget);
+
+      repo.complete(
+        'Song A',
+        LyricsFetchResult.ok(
+          _syncedLyrics(first: 'A line', second: 'A line 2', third: 'A line 3'),
+        ),
+      );
+      await _pumpAsync(tester);
+
+      expect(find.bySemanticsLabel('B line'), findsOneWidget);
+      expect(find.bySemanticsLabel('A line'), findsNothing);
+      semantics.dispose();
+    });
+  });
+
+  group('PlayerLyricsTrackRow', () {
+    testWidgets('малый ряд: обложка 64×64 и title/artist', (tester) async {
+      final smallArtKey = GlobalKey();
+      await tester.pumpWidget(
+        _host(
+          PlayerLyricsTrackRow(
+            smallArtKey: smallArtKey,
+            colors: AppColors.fixed,
+            title: 'Test title',
+            artist: 'Test artist',
+          ),
+        ),
+      );
+
+      expect(find.text('Test title'), findsOneWidget);
+      expect(find.text('Test artist'), findsOneWidget);
+      final rect = tester.getRect(find.byKey(smallArtKey));
+      expect(rect.width, kLyricsSmallArtSize);
+      expect(rect.height, kLyricsSmallArtSize);
+    });
+  });
+
+  group('lyrics-кнопка PlayerBottomActions', () {
+    Future<void> pumpActions(
+      WidgetTester tester, {
+      required VoidCallback? onLyricsToggle,
+      bool lyricsActive = false,
+    }) async {
+      final queueCtrl = QueueSheetController(vsync: tester);
+      addTearDown(queueCtrl.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: PlayerBottomActions(
+                player: _StubPlayer(),
+                item: const MediaItem(id: 't1', title: 'Song'),
+                queueCtrl: queueCtrl,
+                colors: AppColors.fixed,
+                lyricsActive: lyricsActive,
+                onLyricsToggle: onLyricsToggle,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('тап пробрасывает onLyricsToggle', (tester) async {
+      var toggles = 0;
+      await pumpActions(tester, onLyricsToggle: () => toggles++);
+      await tester.tap(find.byIcon(Icons.format_quote_rounded));
+      await tester.pump();
+      expect(toggles, 1);
+    });
+
+    testWidgets('null-колбэк (широкая раскладка) — тап ничего не делает', (
+      tester,
+    ) async {
+      await pumpActions(tester, onLyricsToggle: null);
+      // Кнопка отрисовалась и не свалилась; тап безопасен.
+      await tester.tap(find.byIcon(Icons.format_quote_rounded));
+      await tester.pump();
+    });
+
+    testWidgets('lyricsActive: кнопка активна (elevatedHi)', (tester) async {
+      await pumpActions(tester, onLyricsToggle: () {}, lyricsActive: true);
+      // Заливка кнопки — единственный Material с активным цветом.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Material && w.color == AppColors.fixed.elevatedHi,
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+}

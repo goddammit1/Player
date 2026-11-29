@@ -1,4 +1,4 @@
-﻿// Regression-С‚РµСЃС‚ РґРµСЃРєС‚РѕРїРЅРѕРіРѕ РїРѕРёСЃРєР°.
+// Regression-С‚РµСЃС‚ РґРµСЃРєС‚РѕРїРЅРѕРіРѕ РїРѕРёСЃРєР°.
 //
 // РСЃС‚РѕСЂРёСЏ: РІ Windows-РІРµСЂСЃРёРё РІРµСЂС…РЅСЏСЏ СЃС‚СЂРѕРєР° Р±С‹Р»Р° РєРЅРѕРїРєРѕР№-Р·Р°РіР»СѓС€РєРѕР№,
 // РєРѕС‚РѕСЂР°СЏ РѕС‚РєСЂС‹РІР°Р»Р° СЃС‚СЂР°РЅРёС†Сѓ РїРѕРёСЃРєР° СЃРѕ РІС‚РѕСЂРѕР№ (РЅР°СЃС‚РѕСЏС‰РµР№) СЃС‚СЂРѕРєРѕР№ РІРІРѕРґР°.
@@ -35,6 +35,13 @@ import '../setup/test_harness.dart';
 
 /// Fake-РїР»РµРµСЂ: С‚РѕР»СЊРєРѕ С‡С‚РѕР±С‹ playerServiceProvider Р±С‹Р» РІР°Р»РёРґРµРЅ РІ ProviderScope.
 class _FakePlayer implements PlayerServiceInterface {
+  @override
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  }) async {}
   @override
   bool get isLoading => false;
 
@@ -119,7 +126,6 @@ class _FakePlayer implements PlayerServiceInterface {
 
   @override
   Stream<bool> get playingStream => BehaviorSubject.seeded(false).stream;
-
 
   @override
   Future<void> play() async {}
@@ -218,8 +224,7 @@ void main() {
     );
   }
 
-  testWidgets(
-      'top bar is a real search field (not a navigational Search button) that '
+  testWidgets('top bar is a real search field (not a navigational Search button) that '
       'updates the provider and shows results in the content area '
       'without an in-page search bar', (tester) async {
     // РћРґРёРЅ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅРЅС‹Р№ РёСЃС‚РѕС‡РЅРёРє вЂ” РїРѕРёСЃРє Р·Р°РІРµСЂС€Р°РµС‚СЃСЏ Р±С‹СЃС‚СЂРѕ.
@@ -264,17 +269,20 @@ void main() {
         matching: find.byType(TextField),
       ),
       findsNothing,
-      reason: 'РќР° РґРµСЃРєС‚РѕРїРµ SearchPage РќР• РґРѕР»Р¶РµРЅ СЃРѕРґРµСЂР¶Р°С‚СЊ СЃРІРѕСЋ СЃС‚СЂРѕРєСѓ РІРІРѕРґР°',
+      reason:
+          'РќР° РґРµСЃРєС‚РѕРїРµ SearchPage РќР• РґРѕР»Р¶РµРЅ СЃРѕРґРµСЂР¶Р°С‚СЊ СЃРІРѕСЋ СЃС‚СЂРѕРєСѓ РІРІРѕРґР°',
     );
     expect(find.text('Found Song One'), findsOneWidget);
 
     // 4) РћС‡РёСЃС‚РєР° РІРѕР·РІСЂР°С‰Р°РµС‚ РєРѕРЅС‚РµРЅС‚ Рє СЂР°Р·РґРµР»Сѓ РїР»РµР№Р»РёСЃС‚РѕРІ.
     // Clear button is a custom _ClearButton without Tooltip: locate its icon
     // inside the top bar.
-    await tester.tap(find.descendant(
-      of: find.byType(DesktopTopBar),
-      matching: find.byIcon(Icons.close_rounded),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DesktopTopBar),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(SearchPage), findsNothing);

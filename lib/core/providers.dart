@@ -9,6 +9,8 @@ import 'database/app_database.dart';
 import 'repositories/history_repository.dart';
 import 'player_service_interface.dart';
 import 'repositories/playlist_repository.dart';
+import 'track_artwork_refresh_service.dart';
+import 'track_metadata_service.dart';
 export '../search/search.dart';
 export '../search/search_settings.dart';
 export 'providers/appearance_provider.dart';
@@ -21,6 +23,24 @@ export 'providers/soulseek_connection_provider.dart';
 /// override. См. main.dart -> ProviderScope(overrides: [...]).
 final playerServiceProvider = Provider<PlayerServiceInterface>((ref) {
   throw UnimplementedError('Override in ProviderScope');
+});
+
+/// Фоновый поиск обложки после ручного переименования. Не autoDispose:
+/// таймер должен пережить закрытие шторки.
+final trackArtworkRefreshProvider = Provider<TrackArtworkRefreshService>((ref) {
+  final service = TrackArtworkRefreshService(
+    player: ref.watch(playerServiceProvider),
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+/// Сервис ручного переименования Artist/Title трека.
+final trackMetadataServiceProvider = Provider<TrackMetadataService>((ref) {
+  return TrackMetadataService(
+    player: ref.watch(playerServiceProvider),
+    artworkRefresh: ref.watch(trackArtworkRefreshProvider),
+  );
 });
 
 /// Глобальный ключ Navigator'а приложения. Нужен виджетам, живущим ВЫШЕ
@@ -121,7 +141,6 @@ class HistoryLimitNotifier extends StateNotifier<int> {
   Future<void> reload() => _load();
 }
 
-
 final vibrationEnabledProvider = StateNotifierProvider<VibrationNotifier, bool>(
   (ref) => VibrationNotifier(),
 );
@@ -148,9 +167,7 @@ class VibrationNotifier extends StateNotifier<bool> {
 
   Future<void> _load() async {
     final raw = await AppDatabase.instance.getSetting(_key);
-    state = raw != null
-        ? (raw == 'true' || raw == '1')
-        : true;
+    state = raw != null ? (raw == 'true' || raw == '1') : true;
   }
 
   Future<void> setEnabled(bool enabled) async {
@@ -163,4 +180,3 @@ class VibrationNotifier extends StateNotifier<bool> {
   /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
   Future<void> reload() => _load();
 }
-

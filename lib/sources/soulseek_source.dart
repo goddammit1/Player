@@ -30,6 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/database/app_database.dart';
+import '../core/repositories/track_metadata_repository.dart';
 import '../models/track.dart';
 import 'artwork_provider.dart';
 import 'soulseek_artwork_query.dart';
@@ -204,8 +205,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     if (_searchTimeoutLoaded) return;
     _searchTimeoutLoaded = true;
     try {
-      final raw =
-          await AppDatabase.instance.getSetting(_searchTimeoutKey);
+      final raw = await AppDatabase.instance.getSetting(_searchTimeoutKey);
       final sec = raw == null ? null : int.tryParse(raw);
       if (sec != null && sec > 0) searchTimeoutMs = sec * 1000;
     } catch (_) {
@@ -225,7 +225,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   }
 
   /// Активные подписки на event stream — для отмены в [dispose].
-  final Set<StreamSubscription<SoulseekTransferEvent>> _activeSubscriptions = {};
+  final Set<StreamSubscription<SoulseekTransferEvent>> _activeSubscriptions =
+      {};
 
   /// SharedPreferences-ключ для индекса известных cache keys.
   static const _cacheIndexKey = 'soulseek_cache_index';
@@ -236,7 +237,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   final Set<String> _knownCacheKeys = {};
 
   SoulseekSource({SoulseekChannel? channel})
-      : _channel = channel ?? SoulseekPlatformChannel.instance {
+    : _channel = channel ?? SoulseekPlatformChannel.instance {
     _loadCacheIndex();
   }
 
@@ -259,10 +260,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     if (_knownCacheKeys.add(cacheKey)) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setStringList(
-          _cacheIndexKey,
-          _knownCacheKeys.toList(),
-        );
+        await prefs.setStringList(_cacheIndexKey, _knownCacheKeys.toList());
       } catch (_) {}
     }
   }
@@ -277,10 +275,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     if (_knownCacheKeys.remove(cacheKey)) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setStringList(
-          _cacheIndexKey,
-          _knownCacheKeys.toList(),
-        );
+        await prefs.setStringList(_cacheIndexKey, _knownCacheKeys.toList());
       } catch (_) {}
     }
   }
@@ -354,10 +349,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   Future<void> _persistCacheIndex() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        _cacheIndexKey,
-        _knownCacheKeys.toList(),
-      );
+      await prefs.setStringList(_cacheIndexKey, _knownCacheKeys.toList());
     } catch (_) {}
   }
 
@@ -442,8 +434,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
 
   @override
   Future<List<Track>> search(String query, {int limit = searchResultLimit}) =>
-      searchProgressive(query, limit: limit)
-          .fold(const <Track>[], (_, snapshot) => snapshot);
+      searchProgressive(
+        query,
+        limit: limit,
+      ).fold(const <Track>[], (_, snapshot) => snapshot);
 
   @override
   Stream<List<Track>> searchProgressive(
@@ -528,9 +522,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       progressSub = _channel.searchProgress
           .where((e) => e.requestId == run.requestId)
           .listen((e) {
-        if (e.results.isNotEmpty) answered = true;
-        if (acc.addBatch(e.results)) run.publish(acc.snapshot());
-      });
+            if (e.results.isNotEmpty) answered = true;
+            if (acc.addBatch(e.results)) run.publish(acc.snapshot());
+          });
 
       Future<List<SoulseekSearchResult>> nativeSearch(String query) =>
           _channel.search(
@@ -564,8 +558,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       acc.addBatch(results);
 
       if (kDebugMode) {
-        debugPrint('[Soulseek] search "$searched": ${results.length} raw, '
-            '${acc.snapshot().length} tracks after dedup+group+limit');
+        debugPrint(
+          '[Soulseek] search "$searched": ${results.length} raw, '
+          '${acc.snapshot().length} tracks after dedup+group+limit',
+        );
       }
     } on SoulseekException catch (e) {
       failed = true;
@@ -603,8 +599,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final indexed = [for (var i = 0; i < results.length; i++) (i, results[i])];
     indexed.sort((a, b) {
       final ra = a.$2, rb = b.$2;
-      final slot = (rb.freeUploadSlots > 0 ? 1 : 0)
-          .compareTo(ra.freeUploadSlots > 0 ? 1 : 0);
+      final slot = (rb.freeUploadSlots > 0 ? 1 : 0).compareTo(
+        ra.freeUploadSlots > 0 ? 1 : 0,
+      );
       if (slot != 0) return slot;
       final queue = ra.queueLength.compareTo(rb.queueLength);
       if (queue != 0) return queue;
@@ -630,56 +627,65 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     int folderPeers = 1,
     List<SoulseekSearchResult> alternates = const [],
   }) {
-    final cacheKey =
-        computeCacheKey(result.username, result.filename, result.sizeBytes);
+    final cacheKey = computeCacheKey(
+      result.username,
+      result.filename,
+      result.sizeBytes,
+    );
 
-    return Track(
-      // HISTORY-DUP-01: стабильный id = cacheKey (детерминирован по
-      // peer+filename+size). resultId (UUID поиска) меняется от поиска к
-      // поиску, из-за чего один файл из кэш-шторки (id=cacheKey) и из
-      // поиска (id=resultId) давал разные globalId → дубликаты в истории
-      // и «засорение» плейлистов. С единым id трек дедуплицируется везде.
-      id: cacheKey,
-      sourceId: sourceId,
-      title: extractTitle(result.filename),
-      artist: extractArtist(result.filename),
-      duration: result.durationSeconds != null
-          ? Duration(seconds: result.durationSeconds!)
-          : null,
-      artworkUrl: null,
-      qualityScore: result.bitrate ?? 0,
-      qualityLabel:
-          qualityLabel(result.extension, result.bitrate, result.bitDepth, result.sampleRate),
-      extra: <String, dynamic>{
-        'peerUsername': result.username,
-        'remoteFilename': result.filename,
-        'sizeBytes': result.sizeBytes,
-        'cacheKey': cacheKey,
-        'extension': result.extension,
-        'bitrate': result.bitrate,
-        'sampleRate': result.sampleRate,
-        'bitDepth': result.bitDepth,
-        'durationSeconds': result.durationSeconds,
-        'hasFreeUploadSlot': result.freeUploadSlots > 0,
-        'uploadSpeed': result.uploadSpeed,
-        'queueLength': result.queueLength,
-        if (peerCount > 1) 'peerCount': peerCount,
-        'folderKey': ?folderKey,
-        if (folderKey != null && folderPeers > 1) 'folderPeers': folderPeers,
-        // Тот же файл у других пиров: к ним переключится воспроизведение,
-        // если основной пир откажет (см. _resolveFromPeers).
-        if (alternates.isNotEmpty)
-          'alternates': [
-            for (final a in alternates)
-              {
-                'peerUsername': a.username,
-                'remoteFilename': a.filename,
-                'sizeBytes': a.sizeBytes,
-                'hasFreeUploadSlot': a.freeUploadSlots > 0,
-                'queueLength': a.queueLength,
-              },
-          ],
-      },
+    return TrackMetadataRepository.instance.apply(
+      Track(
+        // HISTORY-DUP-01: стабильный id = cacheKey (детерминирован по
+        // peer+filename+size). resultId (UUID поиска) меняется от поиска к
+        // поиску, из-за чего один файл из кэш-шторки (id=cacheKey) и из
+        // поиска (id=resultId) давал разные globalId → дубликаты в истории
+        // и «засорение» плейлистов. С единым id трек дедуплицируется везде.
+        id: cacheKey,
+        sourceId: sourceId,
+        title: extractTitle(result.filename),
+        artist: extractArtist(result.filename),
+        duration: result.durationSeconds != null
+            ? Duration(seconds: result.durationSeconds!)
+            : null,
+        artworkUrl: null,
+        qualityScore: result.bitrate ?? 0,
+        qualityLabel: qualityLabel(
+          result.extension,
+          result.bitrate,
+          result.bitDepth,
+          result.sampleRate,
+        ),
+        extra: <String, dynamic>{
+          'peerUsername': result.username,
+          'remoteFilename': result.filename,
+          'sizeBytes': result.sizeBytes,
+          'cacheKey': cacheKey,
+          'extension': result.extension,
+          'bitrate': result.bitrate,
+          'sampleRate': result.sampleRate,
+          'bitDepth': result.bitDepth,
+          'durationSeconds': result.durationSeconds,
+          'hasFreeUploadSlot': result.freeUploadSlots > 0,
+          'uploadSpeed': result.uploadSpeed,
+          'queueLength': result.queueLength,
+          if (peerCount > 1) 'peerCount': peerCount,
+          'folderKey': ?folderKey,
+          if (folderKey != null && folderPeers > 1) 'folderPeers': folderPeers,
+          // Тот же файл у других пиров: к ним переключится воспроизведение,
+          // если основной пир откажет (см. _resolveFromPeers).
+          if (alternates.isNotEmpty)
+            'alternates': [
+              for (final a in alternates)
+                {
+                  'peerUsername': a.username,
+                  'remoteFilename': a.filename,
+                  'sizeBytes': a.sizeBytes,
+                  'hasFreeUploadSlot': a.freeUploadSlots > 0,
+                  'queueLength': a.queueLength,
+                },
+            ],
+        },
+      ),
     );
   }
 
@@ -707,7 +713,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final key = folderKeyOf(username, remote);
 
     final cached = _folderCache[key];
-    if (cached != null && DateTime.now().difference(cached.at) < searchCacheTtl) {
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < searchCacheTtl) {
       return cached.tracks;
     }
 
@@ -728,8 +735,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final uploadSpeed = _asInt(first.extra['uploadSpeed']);
 
     final sorted = [...files]
-      ..sort((a, b) =>
-          a.filename.toLowerCase().compareTo(b.filename.toLowerCase()));
+      ..sort(
+        (a, b) => a.filename.toLowerCase().compareTo(b.filename.toLowerCase()),
+      );
     final tracks = <Track>[
       for (final r in sorted)
         byFile[r.filename] ??
@@ -755,7 +763,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     // Совпавшие в поиске файлы не теряем, даже если пир их не перечислил.
     final listed = {for (final r in files) r.filename};
     tracks.addAll(
-        known.where((t) => !listed.contains(t.extra['remoteFilename'])));
+      known.where((t) => !listed.contains(t.extra['remoteFilename'])),
+    );
 
     _folderCache
       ..remove(key)
@@ -798,38 +807,42 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   Track trackFromCacheEntry(SoulseekCacheEntry entry) {
     final extension =
         (entry.extension ?? _extensionFromPath(entry.localPath)) ?? '';
-    final label = extension.isNotEmpty ? qualityLabel(extension, null, null, null) : null;
+    final label = extension.isNotEmpty
+        ? qualityLabel(extension, null, null, null)
+        : null;
 
     // Записи без метаданных: название из исходного имени файла у пира —
     // localPath назван хэшем cacheKey и как название не годится.
     final remote = entry.remoteFilename;
     final hasRemote = remote != null && remote.isNotEmpty;
 
-    return Track(
-      // cacheKey — детерминированный идентификатор файла в нативном кэше.
-      id: entry.cacheKey,
-      sourceId: sourceId,
-      title: (entry.title != null && entry.title!.isNotEmpty)
-          ? entry.title!
-          : hasRemote
-              ? extractTitle(remote)
-              : basenameWithoutExt(entry.localPath),
-      artist: (entry.artist != null && entry.artist!.isNotEmpty)
-          ? entry.artist!
-          : hasRemote
-              ? extractArtist(remote)
-              : 'Unknown',
-      duration: entry.durationSeconds != null
-          ? Duration(seconds: entry.durationSeconds!)
-          : null,
-      qualityLabel: label,
-      extra: <String, dynamic>{
-        'cacheKey': entry.cacheKey,
-        if (extension.isNotEmpty) 'extension': extension,
-        // Для [artworkQuery]: title/artist выдачи бывают сырыми
-        // («09 Without Me», папка «1-10» вместо исполнителя).
-        if (hasRemote) 'remoteFilename': remote,
-      },
+    return TrackMetadataRepository.instance.apply(
+      Track(
+        // cacheKey — детерминированный идентификатор файла в нативном кэше.
+        id: entry.cacheKey,
+        sourceId: sourceId,
+        title: (entry.title != null && entry.title!.isNotEmpty)
+            ? entry.title!
+            : hasRemote
+            ? extractTitle(remote)
+            : basenameWithoutExt(entry.localPath),
+        artist: (entry.artist != null && entry.artist!.isNotEmpty)
+            ? entry.artist!
+            : hasRemote
+            ? extractArtist(remote)
+            : 'Unknown',
+        duration: entry.durationSeconds != null
+            ? Duration(seconds: entry.durationSeconds!)
+            : null,
+        qualityLabel: label,
+        extra: <String, dynamic>{
+          'cacheKey': entry.cacheKey,
+          if (extension.isNotEmpty) 'extension': extension,
+          // Для [artworkQuery]: title/artist выдачи бывают сырыми
+          // («09 Without Me», папка «1-10» вместо исполнителя).
+          if (hasRemote) 'remoteFilename': remote,
+        },
+      ),
     );
   }
 
@@ -855,7 +868,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   Future<String?> _completeCachePath(String cacheKey) async {
     final entry = await _channel.getCacheEntry(cacheKey);
     if (entry == null || !entry.complete) return null;
-    if (kDebugMode) debugPrint('[Soulseek] cache hit: $cacheKey → ${entry.localPath}');
+    if (kDebugMode)
+      debugPrint('[Soulseek] cache hit: $cacheKey → ${entry.localPath}');
     return entry.localPath;
   }
 
@@ -882,8 +896,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final downloadId = peer.downloadId;
 
     if (kDebugMode) {
-      debugPrint('[Soulseek] startDownload: $downloadId '
-          'peer=$peerUsername file=$remoteFilename size=$sizeBytes');
+      debugPrint(
+        '[Soulseek] startDownload: $downloadId '
+        'peer=$peerUsername file=$remoteFilename size=$sizeBytes',
+      );
     }
 
     final result = await _channel.startDownload(
@@ -1002,8 +1018,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       }
     }
     alternates.sort((a, b) {
-      final slot = (b.$2.hasFreeUploadSlot ? 1 : 0)
-          .compareTo(a.$2.hasFreeUploadSlot ? 1 : 0);
+      final slot = (b.$2.hasFreeUploadSlot ? 1 : 0).compareTo(
+        a.$2.hasFreeUploadSlot ? 1 : 0,
+      );
       if (slot != 0) return slot;
       final queue = a.$2.queueLength.compareTo(b.$2.queueLength);
       if (queue != 0) return queue;
@@ -1027,8 +1044,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
 
   /// Пиры, у которых будет запрошен файл [track], в порядке попыток.
   @visibleForTesting
-  List<String?> sourcePeersFor(Track track) =>
-      [for (final p in _sourcesFor(track)) p.peerUsername];
+  List<String?> sourcePeersFor(Track track) => [
+    for (final p in _sourcesFor(track)) p.peerUsername,
+  ];
 
   /// Готовый файл трека у любого из источников или загрузка: если пир
   /// отказал или не начал отдавать файл за [alternateStartTimeout] —
@@ -1046,7 +1064,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     }
 
     final primaryKey = _getOrCreateCacheKey(track);
-    for (var i = 0;; i++) {
+    for (var i = 0; ; i++) {
       final peer = sources[i];
       final isLast = i == sources.length - 1;
       try {
@@ -1070,8 +1088,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         _failedSources[peer.cacheKey] = DateTime.now();
         if (isLast) rethrow;
         if (kDebugMode) {
-          debugPrint('[Soulseek] ${peer.peerUsername}: ${e.code}, '
-              'switching to ${sources[i + 1].peerUsername}');
+          debugPrint(
+            '[Soulseek] ${peer.peerUsername}: ${e.code}, '
+            'switching to ${sources[i + 1].peerUsername}',
+          );
         }
       }
     }
@@ -1108,10 +1128,12 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     // Загрузка уже идёт: при смене трека не отменяем (докачается в кэш),
     // только перестаём ждать.
     if (request == null) return LocalFile(await source.completion);
-    return LocalFile(await Future.any([
-      source.completion,
-      request.superseded.then<String>((_) => throw _supersededError),
-    ]));
+    return LocalFile(
+      await Future.any([
+        source.completion,
+        request.superseded.then<String>((_) => throw _supersededError),
+      ]),
+    );
   }
 
   static const _supersededError = SoulseekException(
@@ -1206,7 +1228,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       final after = activeDownloadIdFor(l.track);
       // Конец брошенной загрузки (отмена, отказ, после которого ушли к
       // другому пиру) подписчику не нужен: загрузка трека продолжается.
-      final pass = e.downloadId == after ||
+      final pass =
+          e.downloadId == after ||
           (e.downloadId == before[i] && !e.state.isTerminal);
       if (pass && !l.controller.isClosed) l.controller.add(e);
     }
@@ -1261,15 +1284,19 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     _endWatch(w);
     if (next == null) {
       if (kDebugMode) {
-        debugPrint('[Soulseek] ${w.peer.peerUsername}: ${reason.name}, '
-            'no other source for "${w.track.title}"');
+        debugPrint(
+          '[Soulseek] ${w.peer.peerUsername}: ${reason.name}, '
+          'no other source for "${w.track.title}"',
+        );
       }
       return;
     }
     if (kDebugMode) {
-      debugPrint('[Soulseek] ${w.peer.peerUsername}: ${reason.name} '
-          '(place ${w.watch.place}), switching manual download of '
-          '"${w.track.title}" to ${next.peerUsername}');
+      debugPrint(
+        '[Soulseek] ${w.peer.peerUsername}: ${reason.name} '
+        '(place ${w.watch.place}), switching manual download of '
+        '"${w.track.title}" to ${next.peerUsername}',
+      );
     }
     _failedSources[w.peer.cacheKey] = DateTime.now();
     _manualDownloads.remove(w.peer.downloadId);
@@ -1357,9 +1384,11 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         return;
       }
       if (kDebugMode) debugPrint('[Soulseek] cancelling unused $downloadId');
-      unawaited(_channel
-          .cancelDownload(downloadId)
-          .then<void>((_) {}, onError: (Object _) {}));
+      unawaited(
+        _channel
+            .cancelDownload(downloadId)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
     });
   }
 
@@ -1386,10 +1415,12 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final completer = Completer<String>();
     abandon?.then<void>((_) {
       if (!completer.isCompleted) {
-        completer.completeError(const SoulseekException(
-          'DOWNLOAD_ABANDONED',
-          'Stopped waiting for download',
-        ));
+        completer.completeError(
+          const SoulseekException(
+            'DOWNLOAD_ABANDONED',
+            'Stopped waiting for download',
+          ),
+        );
       }
     });
     Timer? pollTimer;
@@ -1412,25 +1443,31 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
           if (path != null && path.isNotEmpty) {
             if (!completer.isCompleted) completer.complete(path);
           } else if (!completer.isCompleted) {
-            completer.completeError(const SoulseekException(
-              'DOWNLOAD_COMPLETE_NO_PATH',
-              'Download completed but no localPath in event',
-            ));
+            completer.completeError(
+              const SoulseekException(
+                'DOWNLOAD_COMPLETE_NO_PATH',
+                'Download completed but no localPath in event',
+              ),
+            );
           }
         case SoulseekTransferState.failed:
           if (!completer.isCompleted) {
-            completer.completeError(SoulseekException(
-              info.errorCode ?? 'DOWNLOAD_FAILED',
-              info.message ?? 'Download failed',
-              retryable: info.retryable,
-            ));
+            completer.completeError(
+              SoulseekException(
+                info.errorCode ?? 'DOWNLOAD_FAILED',
+                info.message ?? 'Download failed',
+                retryable: info.retryable,
+              ),
+            );
           }
         case SoulseekTransferState.cancelled:
           if (!completer.isCompleted) {
-            completer.completeError(SoulseekException(
-              'DOWNLOAD_CANCELLED',
-              info.message ?? 'Download cancelled',
-            ));
+            completer.completeError(
+              SoulseekException(
+                'DOWNLOAD_CANCELLED',
+                info.message ?? 'Download cancelled',
+              ),
+            );
           }
         default:
           // Промежуточные состояния (queued, downloading, …) — игнорируем.
@@ -1475,10 +1512,12 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         return;
       }
       if (transferGone && !completer.isCompleted) {
-        completer.completeError(const SoulseekException(
-          'DOWNLOAD_REMOVED',
-          'Download was removed from the transfer list',
-        ));
+        completer.completeError(
+          const SoulseekException(
+            'DOWNLOAD_REMOVED',
+            'Download was removed from the transfer list',
+          ),
+        );
       }
     }
 
@@ -1578,10 +1617,12 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       if (source is GrowingFile) {
         // Играющий растущий файл держит загрузку до её завершения.
         streamingStarted = true;
-        unawaited(source.completion.then<void>(
-          (_) => _unclaim(downloadId),
-          onError: (Object _) => _unclaim(downloadId),
-        ));
+        unawaited(
+          source.completion.then<void>(
+            (_) => _unclaim(downloadId),
+            onError: (Object _) => _unclaim(downloadId),
+          ),
+        );
       }
       return source;
     } finally {
@@ -1610,10 +1651,12 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     );
     String? completedPath;
     Object? failure;
-    unawaited(completion.then<void>(
-      (path) => completedPath = path,
-      onError: (Object e) => failure = e,
-    ));
+    unawaited(
+      completion.then<void>(
+        (path) => completedPath = path,
+        onError: (Object e) => failure = e,
+      ),
+    );
 
     // Порог — прирост относительно начального размера: остаток прошлой
     // попытки уже может быть больше порога, а пир (в очереди/оффлайн) ещё
@@ -1652,8 +1695,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     }
 
     if (kDebugMode) {
-      debugPrint('[Soulseek] streaming $downloadId from .part '
-          'after ${sw.elapsedMilliseconds} ms');
+      debugPrint(
+        '[Soulseek] streaming $downloadId from .part '
+        'after ${sw.elapsedMilliseconds} ms',
+      );
     }
     return GrowingFile(
       partPath: partPath,
@@ -1703,19 +1748,22 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     final primaryKey = _getOrCreateCacheKey(track);
     // Ручная загрузка этого трека уже идёт (возможно, у запасного пира) —
     // вторую не начинаем.
-    if (manual && _manualWatches.values.any((w) => w.primaryKey == primaryKey)) {
+    if (manual &&
+        _manualWatches.values.any((w) => w.primaryKey == primaryKey)) {
       return;
     }
     // Ручная загрузка уже уходила к запасному пиру — продолжаем у него.
     final redirected = _manualRedirects[primaryKey];
     final peer = manual
         ? sources.where((p) => p.downloadId == redirected).firstOrNull ??
-            sources.first
+              sources.first
         : sources.where((p) => p.hasFreeUploadSlot).firstOrNull;
     if (peer == null) {
       if (kDebugMode) {
-        debugPrint('[Soulseek] prefetch skipped: no free upload slot '
-            'for "${track.title}"');
+        debugPrint(
+          '[Soulseek] prefetch skipped: no free upload slot '
+          'for "${track.title}"',
+        );
       }
       return;
     }
@@ -1813,6 +1861,14 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   /// Artist/title для поиска обложки — очищенные от альбома, номера трека
   /// и папок-свалок из пути файла (см. [soulseekArtworkQuery]).
   static ({String artist, String title}) artworkQuery(Track track) {
+    // Ручное переименование важнее имени из файла: иначе Genius/iTunes
+    // продолжат искать по старому «Slipknot  5» из remoteFilename.
+    final override = TrackMetadataRepository.instance.forGlobalId(
+      track.globalId,
+    );
+    if (override != null) {
+      return (artist: override.artist, title: override.title);
+    }
     final remote = track.extra['remoteFilename'] as String?;
     if (remote == null || remote.isEmpty) {
       return (artist: track.artist, title: track.title);
@@ -2085,8 +2141,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   @visibleForTesting
   String extractArtist(String filename) {
     final normalized = filename.replaceAll('\\', '/');
-    final parts =
-        normalized.split('/').where((p) => p.isNotEmpty).toList();
+    final parts = normalized.split('/').where((p) => p.isNotEmpty).toList();
 
     // 1. "Artist - Title" в basename.
     if (parts.isNotEmpty) {
@@ -2182,8 +2237,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   String basenameWithoutExt(String filename) {
     final normalized = filename.replaceAll('\\', '/');
     final lastSlash = normalized.lastIndexOf('/');
-    String basename =
-        lastSlash >= 0 ? normalized.substring(lastSlash + 1) : normalized;
+    String basename = lastSlash >= 0
+        ? normalized.substring(lastSlash + 1)
+        : normalized;
     return removeExtension(basename);
   }
 
@@ -2385,9 +2441,7 @@ class _ResultGroup {
 /// Элемент выдачи: одиночный трек или папка пира (альбом), как в Seeker.
 /// [limit] аккумулятора считает элементы, а не треки.
 class _Entry {
-  _Entry.single(_ResultGroup group)
-      : tracks = [group],
-        folderKey = null;
+  _Entry.single(_ResultGroup group) : tracks = [group], folderKey = null;
 
   _Entry.folder(String this.folderKey, this.tracks);
 
@@ -2427,7 +2481,8 @@ class _SearchAccumulator {
     String? folderKey,
     int folderPeers,
     List<SoulseekSearchResult> alternates,
-  }) toTrack;
+  })
+  toTrack;
 
   final _seenPeerFiles = <String>{};
   final _entries = <_Entry>[];
@@ -2458,8 +2513,10 @@ class _SearchAccumulator {
     final buckets = <String, List<SoulseekSearchResult>>{};
     for (final r in SoulseekSource.rankResults(fresh)) {
       buckets
-          .putIfAbsent(SoulseekSource.folderKeyOf(r.username, r.filename),
-              () => [])
+          .putIfAbsent(
+            SoulseekSource.folderKeyOf(r.username, r.filename),
+            () => [],
+          )
           .add(r);
     }
 
@@ -2508,7 +2565,9 @@ class _SearchAccumulator {
       return true;
     }
     if (_entries.length >= limit) return false;
-    final entry = _Entry.folder(folderKey, [for (final r in sorted) _register(r)]);
+    final entry = _Entry.folder(folderKey, [
+      for (final r in sorted) _register(r),
+    ]);
     _entries.add(entry);
     _folderByKey[folderKey] = entry;
     _folderBySignature[signature] = entry;
@@ -2545,20 +2604,22 @@ class _SearchAccumulator {
   /// Порядок треков в папке — по имени файла (обычно с номером трека).
   static List<SoulseekSearchResult> _sortedByName(
     List<SoulseekSearchResult> files,
-  ) =>
-      [...files]..sort((a, b) => SoulseekSource.leafOf(a.filename)
-          .toLowerCase()
-          .compareTo(SoulseekSource.leafOf(b.filename).toLowerCase()));
+  ) => [...files]
+    ..sort(
+      (a, b) => SoulseekSource.leafOf(a.filename).toLowerCase().compareTo(
+        SoulseekSource.leafOf(b.filename).toLowerCase(),
+      ),
+    );
 
   List<Track> snapshot() => [
-        for (final e in _entries)
-          for (final g in e.tracks)
-            toTrack(
-              g.representative,
-              g.count,
-              folderKey: e.folderKey,
-              folderPeers: e.folderPeers,
-              alternates: g.alternates,
-            ),
-      ];
+    for (final e in _entries)
+      for (final g in e.tracks)
+        toTrack(
+          g.representative,
+          g.count,
+          folderKey: e.folderKey,
+          folderPeers: e.folderPeers,
+          alternates: g.alternates,
+        ),
+  ];
 }

@@ -62,6 +62,15 @@ abstract class PlayerServiceInterface {
   Future<void> updateCustomArtwork(String trackId, String newPath);
   Future<void> resetCustomArtwork(String trackId);
 
+  /// Обновляет отображаемые метаданные трека во всех вхождениях очереди.
+  /// [artworkUrl] == null означает «не менять обложку».
+  Future<void> updateTrackMetadata(
+    String globalId, {
+    required String title,
+    required String artist,
+    String? artworkUrl,
+  });
+
   Future<void> saveSession();
 
   List<Track> get trackQueue;

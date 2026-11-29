@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart' show AudioProcessingState;
 import 'package:player/core/playback/playback_backend.dart';
 import 'package:player/core/playback/queue_environment.dart';
+import 'package:player/core/repositories/track_metadata_repository.dart';
 import 'package:player/models/track.dart';
 import 'package:player/sources/playback_source.dart';
 
@@ -132,6 +133,10 @@ class FakeEnvironment implements QueueEnvironment {
   final artwork = <String, String>{};
 
   @override
+  Track applyMetadata(Track track) =>
+      TrackMetadataRepository.instance.apply(track);
+
+  @override
   Future<PlaybackSource> resolve(Track track) async {
     resolved.add(track.id);
     final gate = gates[track.id];
@@ -191,9 +196,5 @@ class FakeEnvironment implements QueueEnvironment {
   }
 }
 
-Track track(String id) => Track(
-      id: id,
-      sourceId: 'fake',
-      title: 'Title $id',
-      artist: 'Artist',
-    );
+Track track(String id) =>
+    Track(id: id, sourceId: 'fake', title: 'Title $id', artist: 'Artist');

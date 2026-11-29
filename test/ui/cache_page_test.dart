@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,8 @@ import 'package:rxdart/rxdart.dart';
 
 import 'package:player/core/artwork_helper.dart';
 import 'package:player/core/cached_tracks_service.dart';
+import 'package:player/core/lyrics/lyrics_providers.dart';
+import 'package:player/core/lyrics/lyrics_service.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/core/soulseek_settings_repository.dart';
@@ -31,21 +34,43 @@ class _FakePlayer extends Fake implements PlayerServiceInterface {
   Stream<MediaItem?> get mediaItem => BehaviorSubject<MediaItem?>.seeded(null);
 }
 
+/// Синхронная подмена: в widget-тесте dart:io-асинхронность не крутится.
+class _FakeLyricsCacheService extends LyricsService {
+  _FakeLyricsCacheService(this.dir)
+    : super(dio: Dio(), cacheDirectory: () async => dir);
+
+  final Directory dir;
+  int clears = 0;
+
+  @override
+  Future<({int bytes, int count})> cacheStats() async => (bytes: 512, count: 1);
+
+  @override
+  Future<void> clearCache() async {
+    clears++;
+    for (final entity in dir.listSync(followLinks: false)) {
+      if (entity is File) entity.deleteSync();
+    }
+  }
+}
+
 SoulseekCacheEntry _slsk(String key) => SoulseekCacheEntry(
-      cacheKey: key,
-      localPath: '/data/cache/$key.flac',
-      sizeBytes: 3 * 1024 * 1024,
-      complete: true,
-      pinned: false,
-      title: 'Soul $key',
-      artist: 'Peer',
-      cachedAt: DateTime.now(),
-    );
+  cacheKey: key,
+  localPath: '/data/cache/$key.flac',
+  sizeBytes: 3 * 1024 * 1024,
+  complete: true,
+  pinned: false,
+  title: 'Soul $key',
+  artist: 'Peer',
+  cachedAt: DateTime.now(),
+);
 
 void main() {
   TestHarness.ensureInitialized();
 
   late Directory tempDir;
+  late Directory lyricsDir;
+  late _FakeLyricsCacheService lyricsService;
   const methods = MethodChannel('soulseek/methods');
 
   setUp(() async {
@@ -54,21 +79,27 @@ void main() {
     tempDir = Directory.systemTemp.createTempSync('cache_page_');
     final audio = Directory(p.join(tempDir.path, 'audio'))..createSync();
     final art = Directory(p.join(tempDir.path, 'art'))..createSync();
+    lyricsDir = Directory(p.join(tempDir.path, 'lyrics'))..createSync();
+    File(
+      p.join(lyricsDir.path, 'one.json'),
+    ).writeAsBytesSync(List<int>.filled(512, 0));
+    lyricsService = _FakeLyricsCacheService(lyricsDir);
     // ignore: invalid_use_of_visible_for_testing_member
     YoutubeCache.instance.setAudioDirForTesting(audio);
     // ignore: invalid_use_of_visible_for_testing_member
     YoutubeCache.instance.setArtworkDirForTesting(art);
-    File(p.join(audio.path, 'muzmo_1.mp3'))
-        .writeAsBytesSync(List.filled(1024 * 1024, 0));
+    File(
+      p.join(audio.path, 'muzmo_1.mp3'),
+    ).writeAsBytesSync(List.filled(1024 * 1024, 0));
     // syncToNative лимита Soulseek уходит в натив — глушим канал.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methods, (_) async => true);
     // Downloads слушает transfer-события платформенного канала.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(
-      const EventChannel('soulseek/events'),
-      MockStreamHandler.inline(onListen: (_, _) {}),
-    );
+          const EventChannel('soulseek/events'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
   });
 
   tearDown(() async {
@@ -77,6 +108,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methods, null);
     ArtworkHelper.disableDbReadsForTesting = false;
+    lyricsService.dispose();
     // ignore: invalid_use_of_visible_for_testing_member
     YoutubeCache.instance.cancelPendingEvictionForTesting();
     // ignore: invalid_use_of_visible_for_testing_member
@@ -106,15 +138,20 @@ void main() {
       overrides: [
         playerServiceProvider.overrideWithValue(_FakePlayer()),
         cachedTracksServiceProvider.overrideWithValue(service),
-        vibrationEnabledProvider
-            .overrideWith((ref) => VibrationNotifier.seeded(false)),
+        lyricsServiceProvider.overrideWithValue(lyricsService),
+        vibrationEnabledProvider.overrideWith(
+          (ref) => VibrationNotifier.seeded(false),
+        ),
       ],
       child: const MaterialApp(home: CachePage()),
     );
   }
 
   /// Страница считает размеры реальным I/O — ждём в runAsync.
-  Future<void> pumpLoaded(WidgetTester tester, {String until = '2 tracks'}) async {
+  Future<void> pumpLoaded(
+    WidgetTester tester, {
+    String until = '2 tracks',
+  }) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(host());
       for (var i = 0; i < 100; i++) {
@@ -137,8 +174,33 @@ void main() {
     expect(find.text('3.0 MB of 1 GB'), findsOneWidget);
   });
 
-  testWidgets('лимит Soulseek сохраняется в настройках Soulseek',
-      (tester) async {
+  testWidgets('кэш текстов: размер и очистка', (tester) async {
+    await pumpLoaded(tester);
+    await tester.scrollUntilVisible(find.text('Cached lyrics'), 200);
+    await tester.pumpAndSettle();
+
+    expect(find.text('LYRICS CACHE'), findsOneWidget);
+    expect(find.text('Cached lyrics'), findsOneWidget);
+    expect(find.text('512 B • 1 files'), findsOneWidget);
+
+    final file = File(p.join(lyricsDir.path, 'one.json'));
+    expect(file.existsSync(), isTrue);
+
+    final deletes = find.byIcon(Icons.delete_outline_rounded);
+    await tester.tap(deletes.last);
+    await tester.pumpAndSettle();
+    expect(find.text('Clear lyrics cache?'), findsOneWidget);
+
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+
+    expect(lyricsService.clears, 1);
+    expect(file.existsSync(), isFalse);
+  });
+
+  testWidgets('лимит Soulseek сохраняется в настройках Soulseek', (
+    tester,
+  ) async {
     await pumpLoaded(tester);
 
     await tester.runAsync(() async {
@@ -147,8 +209,9 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    final settings = await tester
-        .runAsync(() => SoulseekSettingsRepository.instance.loadAll());
+    final settings = await tester.runAsync(
+      () => SoulseekSettingsRepository.instance.loadAll(),
+    );
     expect(settings!.cacheLimitMB, 2048);
     expect(find.text('3.0 MB of 2 GB'), findsOneWidget);
   });
