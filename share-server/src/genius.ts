@@ -354,10 +354,10 @@ type BodyReadResult =
   | { ok: false; timeout: boolean };
 
 function isAbortLike(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "TimeoutError" || error.name === "AbortError")
-  );
+  if (typeof error !== "object" || error === null) return false;
+  const name = (error as { name?: unknown }).name;
+  // DOMException из workerd не обязан быть экземпляром Error этого realm.
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 /**
