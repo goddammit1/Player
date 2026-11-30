@@ -13,11 +13,16 @@
   `https://<шлюз>/p/<id>` прямо в Player: Worker и Yandex API Gateway отдают
   `/.well-known/assetlinks.json` с `io.github.goddammit1.player` и SHA-256
   релизного сертификата, а в манифесте появился `autoVerify`-фильтр для
-  `https` и `/p/`. Схема `playerapp://p/<id>` сохранена как запасной путь.
-  `tools/build_release.ps1` проверяет совпадение домена в `env.json`,
-  `PUBLIC_BASE_URL`, манифесте и `assetlinks.ts`, а `tools/test_release_guards.ps1`
-  — пакет и сертификат в `assetlinks.json`. Проверено на OnePlus: домен
-  `verified`, холодная и тёплая https-ссылка показывают импорт 3 000 треков.
+  `https` и ровно одного 10-символьного `/p/`-id. Пустой `/p/` и
+  `/p/<id>/extra` больше не открывают приложение; схема `playerapp://p/<id>`
+  сохранена как запасной путь. `tools/build_release.ps1` сверяет полные
+  корневые HTTPS-адреса в `env.json` и `PUBLIC_BASE_URL`, разбирает
+  `assetlinks.ts` и проверяет манифест каждого готового APK через
+  `apkanalyzer`; `tools/test_release_guards.ps1` содержит отрицательные
+  проверки комментариев, пустого statement, путей и портов, а
+  `tools/check_applinks.ps1` проверяет боевой файл, APK и Google Digital Asset
+  Links. На OnePlus домен `verified`: холодная и тёплая https-ссылка
+  показывают импорт 3 000 треков, а `/p/` и лишний сегмент уходят в браузер.
 - **Проект открыт под GPL-3.0.** Добавлен корневой `LICENSE`, notices
   сторонних компонентов (Soulseek.NET, Vibra) и раздел «Лицензия» в README.
 - **Собственный экран лицензий.** Settings → About → Licenses: шапка с

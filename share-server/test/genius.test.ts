@@ -624,12 +624,18 @@ describe("GET /api/genius/search", () => {
     const query = uniqueQuery("limit");
 
     const statuses: number[] = [];
-    for (let i = 0; i < 121; i++) {
+    for (let i = 0; i < 130; i++) {
       statuses.push((await search(query, ip)).status);
     }
 
+    // Miniflare's Rate Limiting binding is approximate at the 60-second
+    // boundary: the exact 121st request is not guaranteed. The wrapper's
+    // ordering is locked down in rate-limit.test.ts; here we only require
+    // that the client is not rejected early and is rejected near the limit.
     expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
-    expect(statuses[120]).toBe(429);
+    const firstRejected = statuses.indexOf(429);
+    expect(firstRejected).toBeGreaterThanOrEqual(120);
+    expect(firstRejected).toBeLessThanOrEqual(125);
     // Другой IP не затронут.
     expect((await search(uniqueQuery("limit"))).status).toBe(200);
   });
@@ -645,11 +651,13 @@ describe("GET /api/genius/search", () => {
     const first = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.9" };
     const query = uniqueQuery("gwlimit");
     const statuses: number[] = [];
-    for (let i = 0; i < 121; i++) {
+    for (let i = 0; i < 130; i++) {
       statuses.push((await searchWith(query, first)).status);
     }
     expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
-    expect(statuses[120]).toBe(429);
+    const firstRejected = statuses.indexOf(429);
+    expect(firstRejected).toBeGreaterThanOrEqual(120);
+    expect(firstRejected).toBeLessThanOrEqual(125);
 
     // Другой клиент за тем же шлюзом не должен получить 429.
     const second = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.10" };

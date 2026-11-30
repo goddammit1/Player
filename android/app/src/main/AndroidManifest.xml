@@ -64,7 +64,7 @@
                 <data
                     android:scheme="https"
                     android:host="d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net"
-                    android:pathPrefix="/p/"/>
+                    android:pathPattern="/p/.........."/>
             </intent-filter>
         </activity>
 

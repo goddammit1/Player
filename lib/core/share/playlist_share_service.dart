@@ -60,11 +60,19 @@ class PlaylistShareService {
   static final RegExp _idInText = RegExp(
     '(?:$appScheme://p/|/p/)([0-9A-Za-z]{10})(?![0-9A-Za-z])',
   );
+  static final RegExp _externalHttpsPath = RegExp(r'^/p/([0-9A-Za-z]{10})$');
+  static final RegExp _externalAppPath = RegExp(r'^/([0-9A-Za-z]{10})$');
 
   final String baseUrl;
   final Dio _dio;
 
   bool get isEnabled => baseUrl.isNotEmpty;
+
+  /// Хост публичного share-сервера; null, если шаринг выключен.
+  String? get baseHost {
+    if (!isEnabled) return null;
+    return Uri.tryParse(baseUrl)?.host.toLowerCase();
+  }
 
   static Dio _defaultDio() => Dio(
     BaseOptions(
@@ -169,6 +177,36 @@ class PlaylistShareService {
     if (_idPattern.hasMatch(text)) return text;
     return _idInText.firstMatch(text)?.group(1);
   }
+
+  /// Строгий разбор внешнего deep link: ровно один 10-символьный id и
+  /// канонический путь. `https://<baseHost>/p/<id>` или
+  /// `playerapp://p/<id>`; `/p/`, короткий id и лишний сегмент отклоняются.
+  /// Вставленный текст по-прежнему разбирает [parseId].
+  static String? parseExternalId(Uri uri, {String? expectedHost}) {
+    if (uri.userInfo.isNotEmpty) return null;
+    final scheme = uri.scheme.toLowerCase();
+
+    if (scheme == appScheme) {
+      if (uri.host.toLowerCase() != 'p' || uri.hasPort) return null;
+      return _externalAppPath.firstMatch(uri.path)?.group(1);
+    }
+
+    if (scheme == 'https') {
+      if (uri.host.isEmpty) return null;
+      if (uri.hasPort && uri.port != 443) return null;
+      final host = uri.host.toLowerCase();
+      if (expectedHost != null && host != expectedHost.toLowerCase()) {
+        return null;
+      }
+      return _externalHttpsPath.firstMatch(uri.path)?.group(1);
+    }
+
+    return null;
+  }
+
+  /// Каноническая ссылка для уже проверенного id: её понимают и
+  /// [parseExternalId], и `MainActivity`, и `parseId`.
+  static String linkForId(String id) => '$appScheme://p/$id';
 
   void _ensureEnabled() {
     if (!isEnabled) {

@@ -106,6 +106,59 @@ void main() {
     });
   });
 
+  group('parseExternalId', () {
+    String? parse(String value, {String? host = 'share.example'}) =>
+        PlaylistShareService.parseExternalId(
+          Uri.parse(value),
+          expectedHost: host,
+        );
+
+    test('accepts canonical https and playerapp links', () {
+      expect(parse('https://share.example/p/$_id'), _id);
+      expect(parse('playerapp://p/$_id'), _id);
+    });
+
+    test('keeps query parameters and fragments out of the id', () {
+      expect(parse('https://share.example/p/$_id?utm_source=telegram'), _id);
+      expect(parse('https://share.example/p/$_id#top'), _id);
+    });
+
+    test('rejects empty, short and extra path segments', () {
+      expect(parse('https://share.example/p/'), isNull);
+      expect(parse('https://share.example/p/short'), isNull);
+      expect(parse('https://share.example/p/${_id}X'), isNull);
+      expect(parse('https://share.example/p/$_id/extra'), isNull);
+      expect(parse('playerapp://p/'), isNull);
+      expect(parse('playerapp://p/$_id/extra'), isNull);
+    });
+
+    test('rejects another host, scheme, port and userinfo', () {
+      expect(parse('https://other.example/p/$_id'), isNull);
+      expect(parse('http://share.example/p/$_id'), isNull);
+      expect(parse('https://share.example:8443/p/$_id'), isNull);
+      expect(parse('https://user@share.example/p/$_id'), isNull);
+      expect(parse('ftp://share.example/p/$_id'), isNull);
+      expect(parse('playerapp://other/$_id'), isNull);
+      expect(parse('playerapp://p:8443/$_id'), isNull);
+    });
+
+    test('accepts an explicit default https port', () {
+      expect(parse('https://share.example:443/p/$_id'), _id);
+    });
+
+    test('linkForId produces a link both parsers accept', () {
+      final link = PlaylistShareService.linkForId(_id);
+      expect(link, 'playerapp://p/$_id');
+      expect(PlaylistShareService.parseId(link), _id);
+      expect(parse(link), _id);
+    });
+
+    test('service exposes the configured host', () {
+      expect(service.baseHost, 'share.test');
+      expect(PlaylistShareService(dio: dio, baseUrl: '').baseHost, isNull);
+    });
+  });
+
   group('upload', () {
     test('posts gzip JSON and returns the link', () async {
       adapter.onPost(

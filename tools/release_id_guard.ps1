@@ -3,6 +3,10 @@
 
 $script:ExpectedApplicationId = 'io.github.goddammit1.player'
 $script:ExpectedReleaseCertificateSha256 = '42c133e78e8eaff393118b639faa9ad9900cfde10c72ae312d1409c64478ee08'
+$script:AndroidNamespace = 'http://schemas.android.com/apk/res/android'
+# https://<host>/p/ + exactly ten alphanumeric wildcards. Android's simple
+# glob uses '.' for one character; this rejects /p/ and /p/<id>/extra.
+$script:AppLinkPathPattern = '/p/..........'
 
 # Reads the real applicationId from build.gradle.kts, ignoring comments.
 # A commented-out or documentation line must never satisfy the guard.
@@ -87,63 +91,279 @@ function Test-ExpectedReleaseCertificate {
 #   share-server/src/assetlinks.ts -> package + release certificate
 # Release builds fail on drift; test_release_guards.ps1 covers the negative cases.
 
+# Strips // and /* */ comments while preserving string literals. Wrangler
+# config is JSONC; TypeScript sources also use C-style comments.
+function Remove-CStyleComments {
+    param([Parameter(Mandatory = $true)][string]$Text)
+
+    $sb = New-Object System.Text.StringBuilder
+    $inString = $false
+    $escape = $false
+    for ($i = 0; $i -lt $Text.Length; $i++) {
+        $c = $Text[$i]
+        if ($inString) {
+            [void]$sb.Append($c)
+            if ($escape) { $escape = $false }
+            elseif ($c -ceq '\') { $escape = $true }
+            elseif ($c -ceq '"') { $inString = $false }
+            continue
+        }
+        if ($c -ceq '"') {
+            $inString = $true
+            [void]$sb.Append($c)
+            continue
+        }
+        if ($c -ceq '/' -and ($i + 1) -lt $Text.Length) {
+            $next = $Text[$i + 1]
+            if ($next -ceq '/') {
+                while ($i -lt $Text.Length -and $Text[$i] -ne "`n") { $i++ }
+                continue
+            }
+            if ($next -ceq '*') {
+                $i += 2
+                while (($i + 1) -lt $Text.Length -and
+                       -not ($Text[$i] -ceq '*' -and $Text[$i + 1] -ceq '/')) {
+                    $i++
+                }
+                $i++
+                continue
+            }
+        }
+        [void]$sb.Append($c)
+    }
+    return $sb.ToString()
+}
+
+function ConvertFrom-Jsonc {
+    param([Parameter(Mandatory = $true)][string]$Text)
+
+    $json = Remove-CStyleComments -Text $Text
+    try { return ($json | ConvertFrom-Json) } catch { return $null }
+}
+
+# Public links must be a root HTTPS origin: no path, query, fragment,
+# userinfo or non-default port. Clients append /api/p and /p themselves.
+function Get-NormalizedHttpsBaseUrl {
+    param([string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+    $uri = $null
+    if (-not [System.Uri]::TryCreate($Value.Trim(), [System.UriKind]::Absolute, [ref]$uri)) {
+        return $null
+    }
+    if ($uri.Scheme -cne 'https') { return $null }
+    if (-not [string]::IsNullOrEmpty($uri.UserInfo)) { return $null }
+    if (-not $uri.IsDefaultPort) { return $null }
+    if ($uri.Query -ne '' -or $uri.Fragment -ne '') { return $null }
+    if ($uri.AbsolutePath -ne '/' -and $uri.AbsolutePath -ne '') { return $null }
+    return ('https://' + $uri.Host.ToLowerInvariant())
+}
+
+function Get-PublicShareBaseUrl {
+    param([Parameter(Mandatory = $true)][string]$WranglerText)
+
+    $config = ConvertFrom-Jsonc -Text $WranglerText
+    if ($null -eq $config) { return $null }
+    $value = $config.PUBLIC_BASE_URL
+    if ($null -eq $value -and $null -ne $config.vars) {
+        $value = $config.vars.PUBLIC_BASE_URL
+    }
+    if ($null -eq $value) { return $null }
+    return (Get-NormalizedHttpsBaseUrl -Value ([string]$value))
+}
+
 function Get-PublicShareHost {
     param([Parameter(Mandatory = $true)][string]$WranglerText)
-    $match = [regex]::Match($WranglerText, '"PUBLIC_BASE_URL"\s*:\s*"https://([^"/]+)')
-    if ($match.Success) { return $match.Groups[1].Value.ToLowerInvariant() }
-    return $null
+
+    $baseUrl = Get-PublicShareBaseUrl -WranglerText $WranglerText
+    if ([string]::IsNullOrWhiteSpace($baseUrl)) { return $null }
+    return ([System.Uri]$baseUrl).Host.ToLowerInvariant()
 }
 
-# Hosts from autoVerify intent-filters that cover https /p/ links.
+function Get-ManifestXmlDocument {
+    param([Parameter(Mandatory = $true)][string]$ManifestText)
+
+    $doc = New-Object System.Xml.XmlDocument
+    try { $doc.LoadXml($ManifestText) } catch { return $null }
+    return $doc
+}
+
+function Get-AndroidNamespaceManager {
+    param([Parameter(Mandatory = $true)][System.Xml.XmlDocument]$Document)
+
+    $ns = New-Object System.Xml.XmlNamespaceManager($Document.NameTable)
+    [void]$ns.AddNamespace('android', $script:AndroidNamespace)
+    return ,$ns
+}
+
+# Returns one object per HTTPS data element that belongs to a complete,
+# exported MainActivity App Links filter: VIEW + DEFAULT + BROWSABLE +
+# autoVerify + exact scheme/host/path. XML comments are ignored by the parser.
+function Get-AppLinkData {
+    param([Parameter(Mandatory = $true)][string]$ManifestText)
+
+    $items = New-Object System.Collections.Generic.List[object]
+    $doc = Get-ManifestXmlDocument -ManifestText $ManifestText
+    if ($null -eq $doc) { return $items }
+    $ns = Get-AndroidNamespaceManager -Document $doc
+
+    $activities = $doc.SelectNodes('/manifest/application/activity', $ns)
+    foreach ($activity in $activities) {
+        $name = $activity.GetAttribute('name', $script:AndroidNamespace)
+        if ($name -notmatch '(^|\.)MainActivity$') { continue }
+        if ($activity.GetAttribute('exported', $script:AndroidNamespace) -cne 'true') { continue }
+
+        $filters = $activity.SelectNodes('intent-filter', $ns)
+        foreach ($filter in $filters) {
+            if ($filter.GetAttribute('autoVerify', $script:AndroidNamespace) -cne 'true') { continue }
+
+            $actions = @(
+                $filter.SelectNodes('action', $ns) |
+                    ForEach-Object { $_.GetAttribute('name', $script:AndroidNamespace) }
+            )
+            if ($actions -cnotcontains 'android.intent.action.VIEW') { continue }
+
+            $categories = @(
+                $filter.SelectNodes('category', $ns) |
+                    ForEach-Object { $_.GetAttribute('name', $script:AndroidNamespace) }
+            )
+            if ($categories -cnotcontains 'android.intent.category.DEFAULT') { continue }
+            if ($categories -cnotcontains 'android.intent.category.BROWSABLE') { continue }
+
+            foreach ($data in $filter.SelectNodes('data', $ns)) {
+                if ($data.GetAttribute('scheme', $script:AndroidNamespace) -cne 'https') { continue }
+                $hostName = $data.GetAttribute('host', $script:AndroidNamespace)
+                if ([string]::IsNullOrWhiteSpace($hostName)) { continue }
+                if ($data.GetAttribute('pathPattern', $script:AndroidNamespace) -cne $script:AppLinkPathPattern) {
+                    continue
+                }
+                $items.Add([pscustomobject]@{
+                    Host = $hostName
+                    PathPattern = $script:AppLinkPathPattern
+                    Activity = $name
+                })
+            }
+        }
+    }
+    return $items
+}
+
 function Get-AppLinkHosts {
     param([Parameter(Mandatory = $true)][string]$ManifestText)
-    $hosts = New-Object System.Collections.Generic.List[string]
-    $filters = [regex]::Matches(
-        $ManifestText,
-        '(?s)<intent-filter\b[^>]*\bautoVerify="true"[^>]*>.*?</intent-filter>'
-    )
-    foreach ($filter in $filters) {
-        if ($filter.Value -notmatch 'android:scheme="https"') { continue }
-        if ($filter.Value -notmatch 'android:pathPrefix="/p/"') { continue }
-        $hostMatch = [regex]::Match($filter.Value, 'android:host="([^"]+)"')
-        if ($hostMatch.Success) { $hosts.Add($hostMatch.Groups[1].Value.ToLowerInvariant()) }
+
+    $hosts = @{}
+    foreach ($item in (Get-AppLinkData -ManifestText $ManifestText)) {
+        $hosts[$item.Host.ToLowerInvariant()] = $true
     }
-    return $hosts
+    return @($hosts.Keys)
 }
 
+function Test-AppLinkFilter {
+    param(
+        [Parameter(Mandatory = $true)][string]$ManifestText,
+        [string]$HostName
+    )
+
+    if ([string]::IsNullOrWhiteSpace($HostName)) { return $false }
+    $wanted = $HostName.ToLowerInvariant()
+    foreach ($item in (Get-AppLinkData -ManifestText $ManifestText)) {
+        if ($item.Host.ToLowerInvariant() -ceq $wanted) { return $true }
+    }
+    return $false
+}
+
+# Backwards-compatible name used by older callers.
 function Test-AppLinkHost {
     param(
         [Parameter(Mandatory = $true)][string]$ManifestText,
         [string]$HostName
     )
-    if ([string]::IsNullOrWhiteSpace($HostName)) { return $false }
-    $wanted = $HostName.ToLowerInvariant()
-    foreach ($appLinkHost in (Get-AppLinkHosts -ManifestText $ManifestText)) {
-        if ($appLinkHost -ceq $wanted) { return $true }
-    }
-    return $false
+    return (Test-AppLinkFilter -ManifestText $ManifestText -HostName $HostName)
 }
 
 function Get-AssetLinksPackageName {
     param([Parameter(Mandatory = $true)][string]$Text)
-    $match = [regex]::Match($Text, 'export const PLAYER_PACKAGE_NAME\s*=\s*"([^"]+)"')
+
+    $clean = Remove-CStyleComments -Text $Text
+    $match = [regex]::Match($clean, 'export const PLAYER_PACKAGE_NAME\s*=\s*"([^"]+)"')
     if ($match.Success) { return $match.Groups[1].Value }
     return $null
 }
 
 function Get-AssetLinksCertificateSha256 {
     param([Parameter(Mandatory = $true)][string]$Text)
-    $match = [regex]::Match($Text, 'export const PLAYER_RELEASE_CERT_SHA256\s*=\s*"([^"]+)"')
+
+    $clean = Remove-CStyleComments -Text $Text
+    $match = [regex]::Match($clean, 'export const PLAYER_RELEASE_CERT_SHA256\s*=\s*"([^"]+)"')
     if (-not $match.Success) { return $null }
     return $match.Groups[1].Value.Replace(':', '').ToLowerInvariant()
 }
 
+# Validates the served structure, not just the constants. An empty
+# ASSET_LINKS array or relation/namespace in a comment must fail.
 function Test-AssetLinksText {
     param([Parameter(Mandatory = $true)][string]$Text)
+
+    $clean = Remove-CStyleComments -Text $Text
     return (
-        $Text -match 'delegate_permission/common\.handle_all_urls' -and
-        $Text -match 'namespace\s*:\s*"android_app"'
+        $clean -match 'export const ASSET_LINKS\s*=\s*\[\s*\{' -and
+        $clean -match 'relation\s*:\s*\[\s*"delegate_permission/common\.handle_all_urls"\s*\]' -and
+        $clean -match 'namespace\s*:\s*"android_app"' -and
+        $clean -match 'package_name\s*:\s*PLAYER_PACKAGE_NAME' -and
+        $clean -match 'sha256_cert_fingerprints\s*:\s*\[\s*PLAYER_RELEASE_CERT_SHA256\s*\]'
     )
+}
+
+# apkanalyzer prints a decoded XML manifest, so the built APK can be checked
+# with the same namespace-aware parser as the source manifest.
+function Get-ApkManifestXml {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkAnalyzer,
+        [Parameter(Mandatory = $true)][string]$Apk
+    )
+
+    $previousEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & $ApkAnalyzer manifest print $Apk 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousEap
+    }
+    if ($exitCode -ne 0) { return $null }
+    $text = ($output | Out-String)
+    $start = $text.IndexOf('<?xml')
+    if ($start -gt 0) { $text = $text.Substring($start) }
+    return $text
+}
+
+function Test-ApkAppLinkManifest {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkAnalyzer,
+        [Parameter(Mandatory = $true)][string]$Apk,
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [string]$ExpectedPackageName = $script:ExpectedApplicationId
+    )
+
+    $xml = Get-ApkManifestXml -ApkAnalyzer $ApkAnalyzer -Apk $Apk
+    if ([string]::IsNullOrWhiteSpace($xml)) { return $false }
+    $doc = Get-ManifestXmlDocument -ManifestText $xml
+    if ($null -eq $doc) { return $false }
+    if ($doc.DocumentElement.GetAttribute('package') -cne $ExpectedPackageName) { return $false }
+    return (Test-AppLinkFilter -ManifestText $xml -HostName $HostName)
+}
+
+function Find-ApkAnalyzer {
+    $root = Join-Path $env:LOCALAPPDATA 'Android\Sdk\cmdline-tools'
+    if (Test-Path $root) {
+        $file = Get-ChildItem -Path $root -Filter 'apkanalyzer.bat' -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object { $_.FullName.Length } |
+            Select-Object -First 1
+        if ($file) { return $file.FullName }
+    }
+    $cmd = Get-Command 'apkanalyzer.bat' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
 }
 
 # Locates a build-tools executable, preferring the newest SDK version.

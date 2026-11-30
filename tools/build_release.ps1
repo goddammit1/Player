@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $root 'env.json'
+. (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 
 if (-not (Test-Path $envFile)) {
     Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and set SHARE_BASE_URL."
@@ -29,15 +30,18 @@ foreach ($extra in $args) {
 }
 
 # Релиз работает только через HTTPS: localhost/LAN-адрес в APK/exe не годится.
-$shareUri = $null
-if (-not [System.Uri]::TryCreate($shareBase, [System.UriKind]::Absolute, [ref]$shareUri) -or $shareUri.Scheme -ne 'https') {
-    Write-Error 'SHARE_BASE_URL must be an absolute HTTPS URL for release builds.'
+# Клиент и Worker дописывают /api/p и /p к строке base URL, поэтому путь,
+# query, fragment, userinfo и нестандартный порт запрещены.
+$shareBaseNormalized = Get-NormalizedHttpsBaseUrl -Value $shareBase
+if ([string]::IsNullOrWhiteSpace($shareBaseNormalized)) {
+    Write-Error 'SHARE_BASE_URL must be a root HTTPS origin without path, query, fragment, userinfo or a non-default port.'
     exit 1
 }
+$shareUri = [System.Uri]$shareBaseNormalized
 
 # workers.dev obryvaet bolshie snimki v nekotoryh setyah; dlya reliza nuzhen
 # publichnyy vhod cherez Yandex API Gateway (ili drugoy rabochiy domain).
-if ($shareBase -match '(^|\.)workers\.dev($|/)') {
+if ($shareBaseNormalized -match '(^|\.)workers\.dev($|/)') {
     Write-Error 'SHARE_BASE_URL points to workers.dev. Use the public gateway URL for release builds.'
     exit 1
 }
@@ -45,7 +49,6 @@ if ($shareBase -match '(^|\.)workers\.dev($|/)') {
 # com.player.player is used by Pllayer in Google Play: Android refuses to
 # install two different signatures under one package. The source check is
 # early diagnostics; the built APK is checked again below.
-. (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 $gradleFile = Join-Path $root 'android\app\build.gradle.kts'
 $gradleText = Get-Content $gradleFile -Raw
 $sourceAppId = Get-ConfiguredApplicationId -GradleText $gradleText
@@ -59,14 +62,15 @@ if (-not (Test-ExpectedApplicationId -Actual $sourceAppId)) {
 # /.well-known/assetlinks.json lists this package and the release certificate.
 # Refuse a build whose manifest, env.json and Worker assets disagree.
 $manifestText = Get-Content (Join-Path $root 'android\app\src\main\AndroidManifest.xml') -Raw
-if (-not (Test-AppLinkHost -ManifestText $manifestText -HostName $shareUri.Host)) {
-    Write-Error "AndroidManifest.xml has no https autoVerify /p/ filter for '$($shareUri.Host)'. Shared links would open in a browser."
+if (-not (Test-AppLinkFilter -ManifestText $manifestText -HostName $shareUri.Host)) {
+    Write-Error "AndroidManifest.xml has no complete autoVerify https filter for '$($shareUri.Host)' with /p/ + ten-character pathPattern. Shared links would open in a browser or accept invalid paths."
     exit 1
 }
 $wranglerText = Get-Content (Join-Path $root 'share-server\wrangler.jsonc') -Raw
-$publicHost = Get-PublicShareHost -WranglerText $wranglerText
-if ([string]::IsNullOrWhiteSpace($publicHost) -or $publicHost -cne $shareUri.Host.ToLowerInvariant()) {
-    Write-Error "share-server PUBLIC_BASE_URL host '$publicHost' does not match SHARE_BASE_URL host '$($shareUri.Host)'. Links and App Links would diverge."
+$publicBaseUrl = Get-PublicShareBaseUrl -WranglerText $wranglerText
+if ([string]::IsNullOrWhiteSpace($publicBaseUrl) -or $publicBaseUrl -cne $shareBaseNormalized) {
+    $actual = if ($publicBaseUrl) { $publicBaseUrl } else { '<missing>' }
+    Write-Error "share-server PUBLIC_BASE_URL '$actual' does not match SHARE_BASE_URL '$shareBaseNormalized'. Links and App Links would diverge."
     exit 1
 }
 $assetLinksText = Get-Content (Join-Path $root 'share-server\src\assetlinks.ts') -Raw
@@ -79,7 +83,7 @@ if ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -cne $script:Expecte
     exit 1
 }
 if (-not (Test-AssetLinksText -Text $assetLinksText)) {
-    Write-Error 'share-server/src/assetlinks.ts is missing handle_all_urls or android_app.'
+    Write-Error 'share-server/src/assetlinks.ts does not serve exactly one handle_all_urls statement for android_app with the package and certificate constants.'
     exit 1
 }
 
@@ -141,6 +145,15 @@ if (-not $aapt) {
     exit 1
 }
 
+# apkanalyzer decodes AndroidManifest.xml from the built APK. The same
+# namespace-aware parser then checks the App Links filter; source-only checks
+# cannot prove what Gradle actually merged.
+$apkanalyzer = Find-ApkAnalyzer
+if (-not $apkanalyzer) {
+    Write-Error 'apkanalyzer.bat not found (checked Android SDK cmdline-tools and PATH). Cannot verify the built App Links manifest.'
+    exit 1
+}
+
 # --split-per-abi produces app-<abi>-release.apk and leaves any previous
 # universal app-release.apk in place. Remove old release outputs first so a
 # failed or split build cannot be reported as success using a stale APK.
@@ -168,6 +181,7 @@ try {
     Write-Host "  keystore: $keystore"
     Write-Host "  apksigner: $apksigner"
     Write-Host "  aapt: $aapt"
+    Write-Host "  apkanalyzer: $apkanalyzer"
     Write-Host "  split-per-abi: $splitPerAbi"
     Write-Host ''
 
@@ -216,6 +230,10 @@ try {
             Write-Error "Built APK $($artifact.Name) has package '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to report success."
             exit 1
         }
+        if (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $artifact.FullName -HostName $shareUri.Host)) {
+            Write-Error "Built APK $($artifact.Name) does not contain the complete autoVerify https /p/ filter for '$($shareUri.Host)' or has the wrong package id."
+            exit 1
+        }
         $verified += [pscustomobject]@{
             Path = $artifact.FullName
             Package = $builtAppId
@@ -243,6 +261,11 @@ try {
         if (-not (Test-ExpectedReleaseCertificate -Sha256 $signature.Sha256)) {
             $actual = if ($signature.Sha256) { $signature.Sha256 } else { '<missing>' }
             Write-Error "APK $($item.Path) is signed with '$actual', expected release certificate '$($script:ExpectedReleaseCertificateSha256)'."
+            exit 1
+        }
+        $assetFingerprint = Get-AssetLinksCertificateSha256 -Text $assetLinksText
+        if ($signature.Sha256 -cne $assetFingerprint) {
+            Write-Error "APK $($item.Path) signature '$($signature.Sha256)' does not match the fingerprint served by assetlinks.ts '$assetFingerprint'."
             exit 1
         }
         if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }

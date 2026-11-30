@@ -85,34 +85,201 @@ android {
 $actual = Get-ConfiguredApplicationId -GradleText $missing
 Check 'missing id is rejected' (($null -eq $actual) -and (-not (Test-ExpectedApplicationId -Actual $actual)))
 
-# App Links: manifest host, assetlinks package/certificate and PUBLIC_BASE_URL
-# must stay in sync. A stale host silently sends every shared link to a browser.
+# App Links source checks: parse real XML (comments are ignored) and require
+# one complete exported MainActivity filter with VIEW + DEFAULT + BROWSABLE +
+# autoVerify + lowercase https + exact host + /p/ ten-character pathPattern.
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $manifestPath = Join-Path $projectRoot 'android\app\src\main\AndroidManifest.xml'
 $manifestText = Get-Content $manifestPath -Raw
 $wranglerText = Get-Content (Join-Path $projectRoot 'share-server\wrangler.jsonc') -Raw
+$publicBase = Get-PublicShareBaseUrl -WranglerText $wranglerText
 $publicHost = Get-PublicShareHost -WranglerText $wranglerText
-Check 'PUBLIC_BASE_URL host is readable' (-not [string]::IsNullOrWhiteSpace($publicHost))
-Check 'manifest has an autoVerify https /p/ filter for PUBLIC_BASE_URL' (Test-AppLinkHost -ManifestText $manifestText -HostName $publicHost)
-Check 'manifest rejects a different https host' (-not (Test-AppLinkHost -ManifestText $manifestText -HostName 'example.com'))
+Check 'PUBLIC_BASE_URL is a root HTTPS origin' ($publicBase -match '^https://[^/]+$')
+Check 'manifest has a complete App Links filter for PUBLIC_BASE_URL' (Test-AppLinkFilter -ManifestText $manifestText -HostName $publicHost)
+Check 'manifest rejects a different https host' (-not (Test-AppLinkFilter -ManifestText $manifestText -HostName 'example.com'))
 $appLinkHosts = @(Get-AppLinkHosts -ManifestText $manifestText)
 Check 'manifest declares exactly one https app-link host' ($appLinkHosts.Count -eq 1)
 
+function New-TestManifest {
+    param(
+        [string]$Body,
+        [string]$ActivityAttributes = 'android:name=".MainActivity" android:exported="true"'
+    )
+    return ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity ' +
+        $ActivityAttributes + '>' + $Body + '</activity></application></manifest>')
+}
+
+$validBody = @'
+<intent-filter android:autoVerify="true">
+  <action android:name="android.intent.action.VIEW"/>
+  <category android:name="android.intent.category.DEFAULT"/>
+  <category android:name="android.intent.category.BROWSABLE"/>
+  <data android:scheme="https" android:host="share.example" android:pathPattern="/p/.........."/>
+</intent-filter>
+'@
+$validManifest = New-TestManifest -Body $validBody
+Check 'valid XML filter passes' (Test-AppLinkFilter -ManifestText $validManifest -HostName 'share.example')
+Check 'valid XML filter rejects another host' (-not (Test-AppLinkFilter -ManifestText $validManifest -HostName 'other.example'))
+
+$commentedOnly = New-TestManifest -Body ('<!--' + $validBody + '-->')
+Check 'commented-out filter does not pass' (-not (Test-AppLinkFilter -ManifestText $commentedOnly -HostName 'share.example'))
+
+$realWrongHost = $validBody.Replace('android:host="share.example"', 'android:host="wrong.example"')
+$commentedPlusReal = New-TestManifest -Body ('<!--' + $validBody + '-->' + $realWrongHost)
+Check 'commented valid filter does not shadow a real wrong filter' (-not (Test-AppLinkFilter -ManifestText $commentedPlusReal -HostName 'share.example'))
+
+$noBrowsable = $validBody.Replace('  <category android:name="android.intent.category.BROWSABLE"/>' + "`n", '')
+Check 'filter without BROWSABLE is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $noBrowsable) -HostName 'share.example'))
+
+$noDefault = $validBody.Replace('  <category android:name="android.intent.category.DEFAULT"/>' + "`n", '')
+Check 'filter without DEFAULT is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $noDefault) -HostName 'share.example'))
+
+$upperScheme = $validBody.Replace('android:scheme="https"', 'android:scheme="HTTPS"')
+Check 'uppercase scheme is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $upperScheme) -HostName 'share.example'))
+
+$upperPath = $validBody.Replace('android:pathPattern="/p/.........."', 'android:pathPattern="/P/.........."')
+Check 'uppercase path prefix is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $upperPath) -HostName 'share.example'))
+
+$pathPrefix = $validBody.Replace('android:pathPattern="/p/.........."', 'android:pathPrefix="/p/"')
+Check 'broad pathPrefix is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $pathPrefix) -HostName 'share.example'))
+
+$notExported = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".MainActivity" android:exported="false"'
+Check 'non-exported activity is rejected' (-not (Test-AppLinkFilter -ManifestText $notExported -HostName 'share.example'))
+
+$otherActivity = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".OtherActivity" android:exported="true"'
+Check 'filter on another activity is rejected' (-not (Test-AppLinkFilter -ManifestText $otherActivity -HostName 'share.example'))
+
+$splitFilter = @'
+<intent-filter>
+  <action android:name="android.intent.action.VIEW"/>
+</intent-filter>
+<intent-filter android:autoVerify="true">
+  <category android:name="android.intent.category.DEFAULT"/>
+  <category android:name="android.intent.category.BROWSABLE"/>
+  <data android:scheme="https" android:host="share.example" android:pathPattern="/p/.........."/>
+</intent-filter>
+'@
+Check 'filter split across two intent-filter blocks is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $splitFilter) -HostName 'share.example'))
+
+$validPlusCommented = New-TestManifest -Body ($validBody + '<!--' + $validBody + '-->')
+Check 'valid filter passes next to a commented filter' (Test-AppLinkFilter -ManifestText $validPlusCommented -HostName 'share.example')
+
+# Base URLs: JSONC comments must not shadow the real value, and clients may
+# only receive a root HTTPS origin (they append /api/p and /p themselves).
+$jsoncWithComment = @'
+{
+  // "PUBLIC_BASE_URL": "https://commented.example",
+  "vars": {
+    "PUBLIC_BASE_URL": "https://share.example"
+  }
+}
+'@
+Check 'JSONC parser ignores commented PUBLIC_BASE_URL' ((Get-PublicShareBaseUrl -WranglerText $jsoncWithComment) -ceq 'https://share.example')
+$jsoncCommentedOnly = @'
+{
+  // "PUBLIC_BASE_URL": "https://commented.example"
+}
+'@
+Check 'commented-only PUBLIC_BASE_URL is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncCommentedOnly))
+Check 'trailing slash normalizes to a root origin' ((Get-NormalizedHttpsBaseUrl -Value 'https://share.example/') -ceq 'https://share.example')
+Check 'http base URL is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'http://share.example'))
+Check 'base URL with a path is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example/api'))
+Check 'base URL with a query is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example?x=1'))
+Check 'base URL with a fragment is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example#x'))
+Check 'base URL with userinfo is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://user@share.example'))
+Check 'base URL with port 8443 is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example:8443'))
+Check 'empty base URL is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value ''))
+$jsoncWithPath = '{ "vars": { "PUBLIC_BASE_URL": "https://share.example/api" } }'
+Check 'PUBLIC_BASE_URL with a path is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncWithPath))
+
+# The served Digital Asset Links statement must be structurally non-empty and
+# use the constants; comments and an empty ASSET_LINKS array must not pass.
 $assetLinksPath = Join-Path $projectRoot 'share-server\src\assetlinks.ts'
 $assetLinksText = Get-Content $assetLinksPath -Raw
 Check 'assetlinks package id matches the release id' ((Get-AssetLinksPackageName -Text $assetLinksText) -ceq $script:ExpectedApplicationId)
 Check 'assetlinks certificate matches the release certificate' ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -ceq $script:ExpectedReleaseCertificateSha256)
-Check 'assetlinks declares handle_all_urls for android_app' (Test-AssetLinksText -Text $assetLinksText)
+Check 'assetlinks serves one complete handle_all_urls statement' (Test-AssetLinksText -Text $assetLinksText)
 
-# Integration check: a real APK with the .debug suffix must not pass the
-# release package guard. Skipped when the debug APK has not been built.
+$emptyAssetLinks = @'
+export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
+export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
+// relation: ["delegate_permission/common.handle_all_urls"]
+// namespace: "android_app"
+export const ASSET_LINKS = [];
+'@
+Check 'empty ASSET_LINKS array is rejected' (-not (Test-AssetLinksText -Text $emptyAssetLinks))
+
+$commentOnlyStatement = @'
+export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
+export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
+// relation: ["delegate_permission/common.handle_all_urls"]
+// namespace: "android_app"
+export const ASSET_LINKS = [{
+  relation: [],
+  target: {
+    namespace: "ios_app",
+    package_name: PLAYER_PACKAGE_NAME,
+    sha256_cert_fingerprints: [PLAYER_RELEASE_CERT_SHA256]
+  }
+}];
+'@
+Check 'relation/namespace in comments are rejected' (-not (Test-AssetLinksText -Text $commentOnlyStatement))
+
+$wrongPackageStatement = @'
+export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
+export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
+export const ASSET_LINKS = [{
+  relation: ["delegate_permission/common.handle_all_urls"],
+  target: {
+    namespace: "android_app",
+    package_name: "com.other.player",
+    sha256_cert_fingerprints: [PLAYER_RELEASE_CERT_SHA256]
+  }
+}];
+'@
+Check 'statement with another package id is rejected' (-not (Test-AssetLinksText -Text $wrongPackageStatement))
+
+# Integration checks on real APKs: package id and the merged App Links filter.
+# Skipped when the artifacts have not been built.
 $debugApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-debug.apk'
+$releaseApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-release.apk'
 $aapt = Find-AndroidBuildTool -Name 'aapt.exe'
+$apkanalyzer = Find-ApkAnalyzer
 if ($aapt -and (Test-Path $debugApk)) {
     $debugId = Get-ApkApplicationId -Aapt $aapt -Apk $debugApk
     Check 'built debug APK is rejected for release' (-not (Test-ExpectedApplicationId -Actual $debugId))
 } else {
     Write-Host 'SKIP  built debug APK check (aapt or APK missing)' -ForegroundColor Yellow
+}
+
+if ($apkanalyzer -and (Test-Path $debugApk)) {
+    Check 'built debug APK is rejected for App Links (wrong package)' (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $debugApk -HostName $publicHost))
+} else {
+    Write-Host 'SKIP  built debug APK App Links check (apkanalyzer or APK missing)' -ForegroundColor Yellow
+}
+
+if ($apkanalyzer) {
+    if (Test-Path $releaseApk) {
+        Check 'built release APK has the complete App Links filter' (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName $publicHost)
+        Check 'built release APK rejects another App Links host' (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName 'example.com'))
+    } else {
+        Write-Host 'SKIP  built release APK App Links check (APK missing)' -ForegroundColor Yellow
+    }
+
+    $abiApks = @(
+        Get-ChildItem -Path (Join-Path $projectRoot 'build\app\outputs\flutter-apk') -Filter 'app-*-release.apk' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne 'app-release.apk' } |
+            Sort-Object Name
+    )
+    if ($abiApks.Count -eq 0) {
+        Write-Host 'SKIP  built ABI APK App Links check (no ABI APKs)' -ForegroundColor Yellow
+    } else {
+        foreach ($abiApk in $abiApks) {
+            Check "built ABI APK $($abiApk.Name) has the complete App Links filter" (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $abiApk.FullName -HostName $publicHost)
+        }
+    }
+} else {
+    Write-Host 'SKIP  built APK App Links checks (apkanalyzer missing)' -ForegroundColor Yellow
 }
 
 # Signature guard: apksigner may reject a file while PowerShell continues.
@@ -128,7 +295,6 @@ if ($apksigner) {
         if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
     }
 
-    $releaseApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-release.apk'
     if (Test-Path $releaseApk) {
         $releaseSig = Get-ApkSignerInfo -Apksigner $apksigner -Apk $releaseApk
         Check 'built release APK passes apksigner' ($releaseSig.Ok)

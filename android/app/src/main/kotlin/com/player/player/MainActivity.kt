@@ -34,6 +34,10 @@ class MainActivity : AudioServiceActivity() {
         private const val ACTION_SEARCH = "com.player.player.SEARCH"
         private const val EXTRA_QUERY = "query"
 
+        /** Strict external deep-link paths: one 10-character playlist id. */
+        private val ID_PATH = Regex("^/([0-9A-Za-z]{10})$")
+        private val HTTPS_PATH = Regex("^/p/([0-9A-Za-z]{10})$")
+
         /** Открыть приложение с поиском [query] (уведомление о распознанной песне). */
         fun searchIntent(context: Context, query: String): Intent =
             Intent(context, MainActivity::class.java)
@@ -145,12 +149,35 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    /** Deep link на плейлист: playerapp://p/<id> или https://<host>/p/<id>. */
+    /**
+     * Строгий разбор внешнего deep link: `playerapp://p/<id>` или
+     * `https://<host>/p/<id>`, ровно один 10-символьный id. Пустой путь
+     * (`/p/`) и лишний сегмент (`/p/<id>/extra`) игнорируются, чтобы Android
+     * не открывал приложение на путь, который шлюз всё равно отдаст как 404.
+     */
     private fun playlistLinkOf(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
-        val data = intent.dataString ?: return null
-        if (!data.startsWith("playerapp://p/") && !data.contains("/p/")) return null
-        return data
+        val data = intent.data ?: return null
+        if (!data.userInfo.isNullOrEmpty()) return null
+        val scheme = data.scheme?.lowercase() ?: return null
+
+        if (scheme == "playerapp") {
+            if (!data.host.equals("p", ignoreCase = true)) return null
+            if (data.port != -1) return null
+            val id = ID_PATH.matchEntire(data.path ?: return null)
+                ?.groupValues?.get(1) ?: return null
+            return "playerapp://p/$id"
+        }
+
+        if (scheme == "https") {
+            if (data.host.isNullOrEmpty()) return null
+            if (data.port != -1 && data.port != 443) return null
+            val id = HTTPS_PATH.matchEntire(data.path ?: return null)
+                ?.groupValues?.get(1) ?: return null
+            return "https://${data.host}/p/$id"
+        }
+
+        return null
     }
 
     private fun searchQueryOf(intent: Intent?): String? {

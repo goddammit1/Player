@@ -36,9 +36,11 @@ class _ShareLinkListenerState extends ConsumerState<ShareLinkListener> {
   /// Ссылки, пришедшие, пока открыт диалог предыдущей, обрабатываются по очереди.
   Future<void> _queue = Future.value();
 
-  /// app_links и резервный канал могут доставить один intent дважды.
-  String? _lastLink;
-  DateTime? _lastLinkAt;
+  /// app_links и резервный канал могут доставить один intent дважды,
+  /// причём в разных формах (`https://...` и `playerapp://...`). Поэтому
+  /// дедуплицируем по id, а не по строке.
+  String? _lastId;
+  DateTime? _lastIdAt;
 
   @override
   void initState() {
@@ -59,16 +61,22 @@ class _ShareLinkListenerState extends ConsumerState<ShareLinkListener> {
   }
 
   void _onLink(Uri uri) {
-    final link = uri.toString();
-    if (PlaylistShareService.parseId(link) == null) return;
+    final id = PlaylistShareService.parseExternalId(
+      uri,
+      expectedHost: PlaylistShareService.instance.baseHost,
+    );
+    if (id == null) return;
     final now = DateTime.now();
-    if (_lastLink == link &&
-        _lastLinkAt != null &&
-        now.difference(_lastLinkAt!) < const Duration(seconds: 2)) {
+    if (_lastId == id &&
+        _lastIdAt != null &&
+        now.difference(_lastIdAt!) < const Duration(seconds: 2)) {
       return;
     }
-    _lastLink = link;
-    _lastLinkAt = now;
+    _lastId = id;
+    _lastIdAt = now;
+    // Каноническая форма не зависит от того, пришла ссылка как https или
+    // как playerapp, и не содержит лишних сегментов пути.
+    final link = PlaylistShareService.linkForId(id);
     _queue = _queue
         .then((_) async {
           // При холодном старте ссылка приходит до первого кадра домашнего экрана.
