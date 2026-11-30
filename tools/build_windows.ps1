@@ -45,6 +45,13 @@ if (-not [System.Uri]::TryCreate($shareBase, [System.UriKind]::Absolute, [ref]$s
     exit 1
 }
 
+# workers.dev obryvaet bolshie snimki v nekotoryh setyah; dlya reliza nuzhen
+# publichnyy vhod cherez Yandex API Gateway (ili drugoy rabochiy domain).
+if ($shareBase -match '(^|\.)workers\.dev($|/)') {
+    Write-Error 'SHARE_BASE_URL points to workers.dev. Use the public gateway URL for release builds.'
+    exit 1
+}
+
 # Release-define bez klientskogo GENIUS_TOKEN, dazhe esli on est v env.json:
 # tokeny Genius hranyatsya v sekrete Worker (GENIUS_TOKENS).
 $releaseConfig = [ordered]@{}

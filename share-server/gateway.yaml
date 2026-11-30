@@ -1,31 +1,86 @@
 openapi: 3.0.0
 info:
   title: Player share-server gateway
-  version: 1.0.0
+  version: 1.3.0
+x-yc-apigateway:
+  variables:
+    # Секрет доверенной границы. Должен совпадать с секретом Worker
+    # GATEWAY_TOKEN. Значение передаётся при выкладке:
+    #   yc serverless api-gateway update player-share-gw \
+    #     --spec share-server/gateway.yaml --variables gateway_token=<secret>
+    # Пока стоит "unset", Worker не доверяет X-Real-Remote-Address и считает
+    # всех клиентов одним адресом шлюза (лимиты общие, но не отключены).
+    gateway_token:
+      default: "unset"
+      description: Shared secret for the trusted Yandex API Gateway boundary
+    # Cloud Function для POST /api/p. Значения подставляет
+    # scripts/deploy-upload-proxy.ps1; фиксированные id в git не нужны.
+    upload_function_id:
+      default: "unset"
+      description: Cloud Function that proxies uploads to the Worker
+    upload_service_account_id:
+      default: "unset"
+      description: Service account allowed to invoke the upload function
 paths:
-  /{path+}:
-    x-yc-apigateway-any-method:
+  /health:
+    get:
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: User-Agent
+          in: header
+          required: false
+          schema:
+            type: string
       x-yc-apigateway-integration:
         type: http
-        url: https://player-share-server.player-share-server.workers.dev/{path}
+        url: https://player-share-server.player-share-server.workers.dev/health
         headers:
           Host: player-share-server.player-share-server.workers.dev
-          Content-Length: ''
           Transfer-Encoding: ''
           Connection: ''
-          '*': '*'
+          X-Gateway-Token: ${var.gateway_token}
+          Accept: '{Accept}'
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+
+  /api/genius/search:
+    get:
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: User-Agent
+          in: header
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/api/genius/search
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+          Accept: '{Accept}'
         query:
           '*': '*'
         omitEmptyHeaders: true
         timeouts:
           connect: 5
           read: 20
+
+  /api/p:
+    post:
       parameters:
-        - name: path
-          in: path
-          required: false
-          schema:
-            type: string
         - name: Content-Type
           in: header
           required: false
@@ -41,3 +96,126 @@ paths:
           required: false
           schema:
             type: string
+      # Тело уходит в Cloud Function: она буферизует gzip, делает до 5 попыток
+      # по 3 с к Worker и возвращает его статус/тело. Это обходит потери пакетов
+      # на участке Yandex Cloud -> Cloudflare, где HTTP-интеграция шлюза
+      # зависала на 30 с и не имела retry.
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: ${var.upload_function_id}
+        service_account_id: ${var.upload_service_account_id}
+        tag: $latest
+
+  /api/p/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: User-Agent
+          in: header
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/api/p/{id}
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+          Accept: '{Accept}'
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+
+  /p/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: User-Agent
+          in: header
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/p/{id}
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+          Accept: '{Accept}'
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+    head:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: User-Agent
+          in: header
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/p/{id}
+        method: HEAD
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+          Accept: '{Accept}'
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+
+  # Всё остальное закрыто на шлюзе: /cdn-cgi/trace, чужие пути и методы
+  # не уходят в Cloudflare и Worker.
+  /{path+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: path
+          in: path
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: dummy
+        http_code: 404
+        http_headers:
+          Content-Type: application/json; charset=utf-8
+          Cache-Control: no-store
+        content:
+          application/json: '{"error":"Not found"}'

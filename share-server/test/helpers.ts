@@ -41,9 +41,17 @@ export function payload(name = "Road trip", tracks: unknown[] = [track(1), track
 }
 
 export async function upload(body: unknown, ip = freshIp()): Promise<Response> {
+  return uploadWith(body, { "cf-connecting-ip": ip });
+}
+
+/** Публикация с произвольными заголовками: нужна для доверенной границы шлюза. */
+export async function uploadWith(
+  body: unknown,
+  headers: Record<string, string>,
+): Promise<Response> {
   return call("/api/p", {
     method: "POST",
-    headers: { "content-type": "application/gzip", "cf-connecting-ip": ip },
+    headers: { "content-type": "application/gzip", ...headers },
     body: await gzipBytes(typeof body === "string" ? body : JSON.stringify(body)),
   });
 }

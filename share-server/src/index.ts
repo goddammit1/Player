@@ -1,15 +1,24 @@
+import { UploadAdmission } from "./admission";
+import { clientIp, isTrustedGateway } from "./client-ip";
 import { GeniusEnv, handleGeniusSearch } from "./genius";
 import { gunzip, gunzipLimited, gzip, readBodyLimited } from "./gzip";
 import { HttpError, errorJson, json } from "./http";
 import { ID_PATTERN, canonicalJson } from "./id";
 import { MAX_COMPRESSED_BYTES, MAX_DECOMPRESSED_BYTES } from "./limits";
 import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
+import { enforceGlobalLimit, enforceRateLimits, tooMany } from "./rate-limit";
 import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotCacheControl } from "./storage";
 import { sanitizePayload, validatePayload, type SharePayload } from "./validate";
+
+export { UploadAdmission };
 
 export interface Env extends GeniusEnv {
   PLAYLISTS: KVNamespace;
   UPLOAD_LIMITER: RateLimit;
+  /** Общий бюджет публикаций, не зависящий от числа клиентских IP. */
+  UPLOAD_GLOBAL_LIMITER: RateLimit;
+  /** Одно решение о допуске на IP + id публикации, общее для всех попыток. */
+  UPLOAD_ADMISSION: DurableObjectNamespace<UploadAdmission>;
   /** Публичный адрес сервиса без `/` в конце; пусто — origin запроса. */
   PUBLIC_BASE_URL: string;
   DOWNLOAD_URL: string;
@@ -58,9 +67,37 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 async function createSnapshot(request: Request, env: Env, url: URL): Promise<Response> {
-  const ip = request.headers.get("cf-connecting-ip") ?? "local";
-  const { success } = await env.UPLOAD_LIMITER.limit({ key: ip });
-  if (!success) throw new HttpError(429, "Too many uploads, try again in a minute");
+  const message = "Too many uploads, try again in a minute";
+  const trusted = isTrustedGateway(request, env);
+  const ip = clientIp(request, env);
+  const publicationId = trusted ? uploadId(request) : null;
+  if (publicationId !== null) {
+    // The upload proxy creates one id per publication and reuses it for every
+    // retry. The Durable Object makes one client-quota decision for that id
+    // and replays it to every attempt, including a retry whose predecessor's
+    // 429 was lost. A separate publication gets a new id and is decided anew.
+    let admitted: boolean;
+    try {
+      admitted = await uploadAdmitted(env, ip, publicationId);
+    } catch (e) {
+      console.error("[share] upload admission failed", e);
+      throw new HttpError(503, "Upload admission is temporarily unavailable", {
+        "x-share-error": "admission-unavailable",
+      });
+    }
+    if (!admitted) throw tooMany(message);
+    // Every attempt, including a retry of an admitted publication, spends the
+    // shared Worker budget.
+    await enforceGlobalLimit(env.UPLOAD_GLOBAL_LIMITER, "uploads", message);
+  } else {
+    await enforceRateLimits(
+      env.UPLOAD_LIMITER,
+      env.UPLOAD_GLOBAL_LIMITER,
+      ip,
+      "uploads",
+      message,
+    );
+  }
 
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_COMPRESSED_BYTES) throw new HttpError(413, "Playlist is too large");
@@ -84,6 +121,18 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
     },
     201,
   );
+}
+
+/** Per-publication id from the trusted upload proxy; direct clients cannot opt in. */
+function uploadId(request: Request): string | null {
+  const raw = request.headers.get("x-upload-id");
+  return raw !== null && /^[0-9a-f]{32}$/.test(raw) ? raw : null;
+}
+
+/** One Durable Object per client IP + publication id owns that publication's decision. */
+async function uploadAdmitted(env: Env, ip: string, publicationId: string): Promise<boolean> {
+  const id = env.UPLOAD_ADMISSION.idFromName(`${ip}:${publicationId}`);
+  return env.UPLOAD_ADMISSION.get(id).decide(ip);
 }
 
 /** Меняется при очистке старых снимков: прежние edge-записи перестают находиться. */

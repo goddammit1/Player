@@ -31,6 +31,19 @@ workflows:
             echo '✖ SHARE_BASE_URL не задан — Genius и ссылки на плейлисты не будут работать.'
             exit 1
           fi
+          case "$SHARE_BASE_URL" in
+            https://*) ;;
+            *)
+              echo '✖ SHARE_BASE_URL должен быть абсолютным HTTPS-адресом.'
+              exit 1
+              ;;
+          esac
+          case "$SHARE_BASE_URL" in
+            *workers.dev*)
+              echo '✖ SHARE_BASE_URL указывает на workers.dev. Публичный вход — Yandex API Gateway; обновите группу player_credentials.'
+              exit 1
+              ;;
+          esac
           printf '{"SHARE_BASE_URL":"%s"}\n' "$SHARE_BASE_URL" > env.json
       # 2. flutter pub get
       - name: Flutter pub get

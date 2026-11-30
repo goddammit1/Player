@@ -1,4 +1,6 @@
+import { clientIp } from "./client-ip";
 import { HttpError, errorJson, json } from "./http";
+import { enforceRateLimits } from "./rate-limit";
 
 /**
  * Пул токенов Genius на изолят Worker.
@@ -11,6 +13,10 @@ export interface GeniusEnv {
   /** Список Client Access Token через запятую/перевод строки. */
   GENIUS_TOKENS?: string;
   GENIUS_LIMITER: RateLimit;
+  /** Общий бюджет поиска, не зависящий от числа клиентских IP. */
+  GENIUS_GLOBAL_LIMITER: RateLimit;
+  /** Секрет Yandex API Gateway для доверия к X-Real-Remote-Address. */
+  GATEWAY_TOKEN?: string;
 }
 
 const SEARCH_URL = "https://api.genius.com/search";
@@ -390,9 +396,13 @@ export async function handleGeniusSearch(
     });
   }
 
-  const ip = request.headers.get("cf-connecting-ip") ?? "local";
-  const { success } = await env.GENIUS_LIMITER.limit({ key: `genius:${ip}` });
-  if (!success) throw new HttpError(429, "Too many Genius requests, try again in a minute");
+  await enforceRateLimits(
+    env.GENIUS_LIMITER,
+    env.GENIUS_GLOBAL_LIMITER,
+    `genius:${clientIp(request, env)}`,
+    "genius",
+    "Too many Genius requests, try again in a minute",
+  );
 
   const query = (url.searchParams.get("q") ?? "")
     .trim()

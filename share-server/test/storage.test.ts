@@ -230,6 +230,50 @@ describe("saveSnapshot storage failures", () => {
   });
 });
 
+describe("saveSnapshot idempotency", () => {
+  function memoryKv() {
+    const store = new Map<
+      string,
+      { data: ArrayBuffer; metadata: Record<string, unknown> }
+    >();
+    let puts = 0;
+    const kv = {
+      async getWithMetadata(key: string) {
+        const entry = store.get(key);
+        if (!entry) return { value: null, metadata: null };
+        return {
+          value: new Blob([entry.data]).stream(),
+          metadata: entry.metadata,
+        };
+      },
+      async put(
+        key: string,
+        value: ArrayBuffer,
+        options?: { metadata?: Record<string, unknown> },
+      ) {
+        puts++;
+        store.set(key, { data: value, metadata: options?.metadata ?? {} });
+      },
+    } as unknown as KVNamespace;
+    return { kv, puts: () => puts };
+  }
+
+  it("does not write a second snapshot when the same payload is retried", async () => {
+    const { kv, puts } = memoryKv();
+    const first = await saveSnapshot(kv, payload);
+    expect(first.written).toBe(true);
+    expect(puts()).toBe(1);
+
+    // Simulates a proxy retry after the first response was lost: the body is
+    // identical, so the canonical sha maps to the same id and KV is not written.
+    const retry = await saveSnapshot(kv, payload);
+    expect(retry.id).toBe(first.id);
+    expect(retry.createdAtMs).toBe(first.createdAtMs);
+    expect(retry.written).toBe(false);
+    expect(puts()).toBe(1);
+  });
+});
+
 describe("sanitizePayload", () => {
   it("removes temporary authorization keys recursively", () => {
     const dirty: SharePayload = {

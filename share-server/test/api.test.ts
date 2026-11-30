@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Env as WorkerEnv } from "../src/index";
 import { MAX_DECOMPRESSED_BYTES } from "../src/limits";
 import { SNAPSHOT_TTL_MS, SNAPSHOT_TTL_SECONDS } from "../src/storage";
-import { BASE, call, freshIp, gunzipText, gzipBytes, payload, track, upload } from "./helpers";
+import { BASE, call, freshIp, gunzipText, gzipBytes, payload, track, upload, uploadWith } from "./helpers";
 
 const kv = (env as unknown as WorkerEnv).PLAYLISTS;
 
@@ -280,6 +280,184 @@ describe("POST /api/p + GET /api/p/:id", () => {
     expect(statuses[20]).toBe(429);
     // Другой IP не затронут.
     expect((await upload(payload("other"))).status).toBe(201);
+  });
+
+  it("rate-limits uploads by the gateway client address, not the gateway IP", async () => {
+    const gatewayHeaders = {
+      "cf-connecting-ip": "192.0.2.10",
+      "x-gateway-token": "test-gateway-token",
+    };
+    const first = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.7" };
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++) {
+      statuses.push((await uploadWith(payload(`gw${i}`), first)).status);
+    }
+    expect(statuses.slice(0, 20).every((s) => s === 201)).toBe(true);
+    expect(statuses[20]).toBe(429);
+
+    // Тот же выход шлюза, но другой клиент: лимит не должен быть общим.
+    const second = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.8" };
+    expect((await uploadWith(payload("gw-other"), second)).status).toBe(201);
+
+    // Без секрета заголовок шлюза игнорируется: ключ — CF-Connecting-IP.
+    const spoofed = {
+      "cf-connecting-ip": "192.0.2.11",
+      "x-gateway-token": "wrong",
+      "x-real-remote-address": "203.0.113.7",
+    };
+    expect((await uploadWith(payload("spoofed"), spoofed)).status).toBe(201);
+  });
+
+  it("charges the client once per content, even when the first reaching attempt is a retry", async () => {
+    const ip = freshIp();
+    const gateway = {
+      "cf-connecting-ip": "192.0.2.20",
+      "x-gateway-token": "test-gateway-token",
+      "x-real-remote-address": ip,
+    };
+    const uploadId = (n: number) => n.toString(16).padStart(32, "0");
+
+    for (let i = 0; i < 20; i++) {
+      expect(
+        (await uploadWith(payload(`proxy-first-${i}`), { ...gateway, "x-upload-id": uploadId(i) }))
+          .status,
+      ).toBe(201);
+    }
+    // The next unique content from the same client is limited.
+    expect(
+      (await uploadWith(payload("proxy-first-limit"), { ...gateway, "x-upload-id": uploadId(20) }))
+        .status,
+    ).toBe(429);
+
+    // A retry of an already charged content only spends the global budget.
+    expect(
+      (await uploadWith(payload("proxy-retry"), { ...gateway, "x-upload-id": uploadId(0) })).status,
+    ).toBe(201);
+
+    // A retry-looking request with a NEW content id has no marker: the client
+    // limiter must run, so it stays limited.
+    expect(
+      (await uploadWith(payload("proxy-new-after-limit"), {
+        ...gateway,
+        "x-upload-id": uploadId(21),
+        "x-upload-attempt": "2",
+      })).status,
+    ).toBe(429);
+
+    // Without the gateway secret the content id is ignored and the client
+    // stays limited.
+    expect(
+      (await uploadWith(payload("proxy-retry-spoofed"), {
+        "cf-connecting-ip": ip,
+        "x-upload-id": uploadId(0),
+        "x-upload-attempt": "2",
+      })).status,
+    ).toBe(429);
+  });
+
+  it("charges two separate publications even when the gzip bytes are identical", async () => {
+    const ip = freshIp();
+    const gateway = {
+      "cf-connecting-ip": "192.0.2.30",
+      "x-gateway-token": "test-gateway-token",
+      "x-real-remote-address": ip,
+    };
+    const uploadId = (n: number) => n.toString(16).padStart(32, "0");
+    for (let i = 0; i < 18; i++) {
+      expect(
+        (await uploadWith(payload(`same-first-${i}`), { ...gateway, "x-upload-id": uploadId(i) }))
+          .status,
+      ).toBe(201);
+    }
+    const same = payload("same-bytes");
+    expect(
+      (await uploadWith(same, { ...gateway, "x-upload-id": uploadId(100) })).status,
+    ).toBe(201);
+    expect(
+      (await uploadWith(same, { ...gateway, "x-upload-id": uploadId(101) })).status,
+    ).toBe(201);
+    // 20 publications consumed; the next unique content is limited.
+    expect(
+      (await uploadWith(payload("same-after"), { ...gateway, "x-upload-id": uploadId(102) }))
+        .status,
+    ).toBe(429);
+  });
+
+  it("charges a client once when two parallel retries share one publication id", async () => {
+    const ip = freshIp();
+    const gateway = {
+      "cf-connecting-ip": "192.0.2.31",
+      "x-gateway-token": "test-gateway-token",
+      "x-real-remote-address": ip,
+    };
+    const uploadId = (n: number) => n.toString(16).padStart(32, "0");
+    for (let i = 0; i < 19; i++) {
+      expect(
+        (await uploadWith(payload(`parallel-first-${i}`), { ...gateway, "x-upload-id": uploadId(i) }))
+          .status,
+      ).toBe(201);
+    }
+    const same = payload("parallel-bytes");
+    const headers = { ...gateway, "x-upload-id": uploadId(100) };
+    const [a, b] = await Promise.all([uploadWith(same, headers), uploadWith(same, headers)]);
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    // The pair consumed one client slot (20 total); a new publication is limited.
+    expect(
+      (await uploadWith(payload("parallel-after"), { ...gateway, "x-upload-id": uploadId(101) }))
+        .status,
+    ).toBe(429);
+  });
+
+  it("replays a denied admission when the first 429 response is lost", async () => {
+    const ip = freshIp();
+    const gateway = {
+      "cf-connecting-ip": "192.0.2.32",
+      "x-gateway-token": "test-gateway-token",
+      "x-real-remote-address": ip,
+    };
+    const uploadId = (n: number) => n.toString(16).padStart(32, "0");
+    for (let i = 0; i < 20; i++) {
+      expect(
+        (await uploadWith(payload(`denied-first-${i}`), { ...gateway, "x-upload-id": uploadId(i) }))
+          .status,
+      ).toBe(201);
+    }
+
+    const headers = { ...gateway, "x-upload-id": uploadId(100) };
+    expect((await uploadWith(payload("denied-bytes"), headers)).status).toBe(429);
+    // The proxy lost the 429 and repeats the same publication id.
+    expect(
+      (await uploadWith(payload("denied-bytes"), { ...headers, "x-upload-attempt": "2" })).status,
+    ).toBe(429);
+    // A new publication id is still subject to its own quota decision.
+    expect(
+      (await uploadWith(payload("denied-new"), { ...gateway, "x-upload-id": uploadId(101) }))
+        .status,
+    ).toBe(429);
+  });
+
+  it("returns one denied decision to parallel attempts of one publication", async () => {
+    const ip = freshIp();
+    const gateway = {
+      "cf-connecting-ip": "192.0.2.33",
+      "x-gateway-token": "test-gateway-token",
+      "x-real-remote-address": ip,
+    };
+    const uploadId = (n: number) => n.toString(16).padStart(32, "0");
+    for (let i = 0; i < 20; i++) {
+      expect(
+        (await uploadWith(payload(`parallel-denied-${i}`), {
+          ...gateway,
+          "x-upload-id": uploadId(i),
+        })).status,
+      ).toBe(201);
+    }
+    const headers = { ...gateway, "x-upload-id": uploadId(100) };
+    const same = payload("parallel-denied-bytes");
+    const [a, b] = await Promise.all([uploadWith(same, headers), uploadWith(same, headers)]);
+    expect(a.status).toBe(429);
+    expect(b.status).toBe(429);
   });
 
   it("returns 404 for unknown and malformed ids", async () => {

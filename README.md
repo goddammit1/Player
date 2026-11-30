@@ -98,10 +98,12 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
    адрес `share-server`:
 
    ```json
-   { "SHARE_BASE_URL": "https://player-share-server.player-share-server.workers.dev" }
+   { "SHARE_BASE_URL": "https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net" }
    ```
 
-   Через этот адрес работают ссылки на плейлисты, обложки и тексты Genius.
+   Это боевой вход через Yandex API Gateway: он работает из РФ без VPN и
+   отдаёт крупные снимки, которые прямой `workers.dev` обрывает. Через этот
+   адрес работают ссылки на плейлисты, обложки и тексты Genius.
    Токены Genius хранятся в секрете Worker (`GENIUS_TOKENS`), в APK/exe они не
    вшиваются.
 
@@ -173,6 +175,7 @@ cd share-server
 npm install
 npm test
 npx wrangler secret put GENIUS_TOKENS   # Client Access Tokens через запятую/перевод строки
+npx wrangler secret put GATEWAY_TOKEN   # общий секрет с Yandex API Gateway
 npm run dev    # http://0.0.0.0:8787, KV и кэш эмулируются локально
 npx wrangler deploy   # выкладка в Cloudflare (нужен `npx wrangler login --device`)
 ```
@@ -189,7 +192,28 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
   запросы одного и того же поиска не расходуют квоту Genius;
 - токены перебираются из пула `GENIUS_TOKENS` с учётом `x-ratelimit-*`;
   при исчерпании пула сервер отвечает `429` с `Retry-After`;
-- отдельный лимитер `GENIUS_LIMITER` — 120 запросов в минуту на IP.
+- `GENIUS_LIMITER` — 120 запросов в минуту на IP клиента. За Yandex API
+  Gateway Worker берёт адрес из `X-Real-Remote-Address`, но только при
+  совпадении `X-Gateway-Token` с секретом `GATEWAY_TOKEN`;
+- `GENIUS_GLOBAL_LIMITER` — общий бюджет 1200 запросов в минуту на Worker,
+  чтобы распределённый флуд не выжигал пул. Счётчики приблизительные и
+  локальные для дата-центра Cloudflare.
+- `UPLOAD_LIMITER` — 20 публикаций в минуту на IP клиента. Доверенный
+  upload-прокси присылает `X-Upload-Id` (random 32-hex один раз на публикацию);
+  Durable Object `UploadAdmission` хранит решение о допуске для `IP + id` две
+  минуты и повторяет его всем попыткам, поэтому клиентская квота списывается
+  один раз для параллельных повторов и по разу на каждую отдельную публикацию,
+  даже с одинаковым gzip; потерянный `429` не превращается в повторный допуск.
+  Повторы считаются только в общем бюджете `UPLOAD_GLOBAL_LIMITER` — 200
+  запросов в минуту.
+
+Квота Genius — 10 000/сутки на **API client**, а не на отдельный access token.
+`GENIUS_TOKENS` может содержать токены разных клиентов; каждый добавляет
+10 000/сутки. Боевой токен — от клиента `Player`; старый клиент `app`
+изолирован, его раскрытый токен может выжечь только свою квоту. В интерфейсе
+Genius нет удаления клиента или отзыва отдельных access tokens, поэтому
+старый клиент удаляется через support; на стабильность обложек это уже не
+влияет.
 
 `SHARE_BASE_URL` в `env.json`:
 
@@ -198,8 +222,8 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
 | Windows на той же машине | `http://localhost:8787` |
 | Android-эмулятор | `http://10.0.2.2:8787` |
 | Телефон в той же сети | `http://<LAN-IP компьютера>:8787` |
-| Боевой сервер (Cloudflare) | `https://player-share-server.player-share-server.workers.dev` |
-| Пилот из РФ (Yandex API Gateway) | `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` |
+| Боевой вход (Yandex API Gateway) | `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` |
+| Бэкенд напрямую (Cloudflare) | `https://player-share-server.player-share-server.workers.dev` |
 
 Формат снимка — `player_playlist_share` v1 (`lib/core/share/playlist_share_codec.dart`
 и `share-server/src/validate.ts`, держать в синхроне). Снимки неизменяемы:
@@ -224,19 +248,45 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run sanitize-snapshots
 выдаче. После очистки повторная публикация того же содержимого может создать
 новый ID; старые ссылки продолжают работать.
 
-Пилотный публичный вход для РФ — Yandex API Gateway
+Боевой публичный вход для РФ — Yandex API Gateway
 `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` перед текущим
 Worker. Спецификация — [`share-server/gateway.yaml`](share-server/gateway.yaml);
 `PUBLIC_BASE_URL` и `SHARE_BASE_URL` указывают на шлюз. Прямой `workers.dev`
-остаётся бэкендом и совместимым адресом, но на Beeline Wi‑Fi обрывает ответы
-около 24 КБ. Свой домен и лимиты по IP клиента за шлюзом — следующий этап.
+остаётся бэкендом и совместимым адресом для старых сборок, но в целевых сетях
+РФ без VPN ненадёжен: на Beeline Wi‑Fi обрывает ответы около 24 КБ, а часть
+запросов и крупные тела не проходит вовсе. Боевой вход — только шлюз.
 
-Обновление шлюза после правок спецификации:
+`POST /api/p` идёт через Cloud Function `player-share-upload`: она буферизует
+gzip, делает до 8 попыток по 3 с к Worker и передаёт реальный IP клиента.
+Остальные маршруты остаются на HTTP-интеграции шлюза. Это обходит потери
+пакетов на участке Yandex Cloud → Cloudflare, из-за которых HTTP-интеграция
+зависала на 30–49 с на телах 71–166 КБ. Исходник и описание —
+[`share-server/upload-proxy/`](share-server/upload-proxy/); выкладка:
+
+```powershell
+$env:Path = "C:\Users\goddammit\yandex-cloud\bin;$env:Path"
+cd share-server
+.\scripts\deploy-upload-proxy.ps1
+```
+
+Скрипт создаёт функцию и service account, копирует `gateway_token` из
+переменной шлюза в окружение функции и обновляет спецификацию с
+`upload_function_id` и `upload_service_account_id`. Ручной
+`yc serverless api-gateway update` без этих переменных оставит `/api/p` с
+`unset` и сломает публикацию.
+
+Шлюз передаёт реальный IP клиента в `X-Real-Remote-Address`. Чтобы клиенты за
+одним выходом шлюза не делили лимиты, Worker доверяет этому заголовку только
+при совпадении `X-Gateway-Token` с секретом `GATEWAY_TOKEN`:
 
 ```bash
-yc serverless api-gateway update player-share-gw \
-  --spec share-server/gateway.yaml --execution-timeout 30s --no-logging
+cd share-server
+npx wrangler secret put GATEWAY_TOKEN   # тот же секрет, что gateway_token
 ```
+
+`gateway_token` хранится в переменной спецификации, а не в git. Если секрет
+не задан с одной из сторон, Worker считает IP по `CF-Connecting-IP`, и
+клиенты за шлюзом делят лимиты — это безопасный, но несправедливый режим.
 
 ## Подпись Android
 

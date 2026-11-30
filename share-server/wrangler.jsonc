@@ -21,17 +21,46 @@
       "name": "GENIUS_LIMITER",
       "namespace_id": "1002",
       "simple": { "limit": 120, "period": 60 }
+    },
+    {
+      // Общий бюджет: ограничивает распределённый флуд, когда клиенты
+      // приходят с разных IP. Это не дневная квота KV/Genius, а защита
+      // Worker от всплеска; значения можно поднимать по мере роста.
+      "name": "UPLOAD_GLOBAL_LIMITER",
+      "namespace_id": "1003",
+      "simple": { "limit": 200, "period": 60 }
+    },
+    {
+      "name": "GENIUS_GLOBAL_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 1200, "period": 60 }
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      // Одно решение о допуске на IP клиента + id публикации. Все попытки
+      // одной публикации сериализуются в объекте, поэтому клиентский лимитер
+      // вызывается один раз и его ответ повторяется при потерях ответа 429.
+      { "name": "UPLOAD_ADMISSION", "class_name": "UploadAdmission" }
+    ]
+  },
+  "migrations": [
+    // SQLite-хранилище: Durable Objects доступны на Workers Free только с ним.
+    { "tag": "v1", "new_sqlite_classes": ["UploadAdmission"] }
   ],
   "vars": {
     // Боевой адрес зафиксирован: ссылки не зависят от origin запроса.
     "PUBLIC_BASE_URL": "https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net",
     "DOWNLOAD_URL": "https://github.com/goddammit1/Player/releases/latest"
   }
-  // Свой домен (INF-02) отложен: на публичный запуск оставляем workers.dev.
+  // Свой домен (INF-02) отложен: публичный вход — Yandex API Gateway.
   // При появлении зоны в Cloudflare раскомментируйте маршрут и замените имя,
   // затем обновите PUBLIC_BASE_URL и SHARE_BASE_URL.
   // "routes": [{ "pattern": "share.example.com", "custom_domain": true }],
-  // Секрет GENIUS_TOKENS (Client Access Tokens через запятую/перевод строки)
-  // задаётся отдельно: npx wrangler secret put GENIUS_TOKENS
+  // Секреты задаются отдельно:
+  //   npx wrangler secret put GENIUS_TOKENS
+  //   npx wrangler secret put GATEWAY_TOKEN
+  // GATEWAY_TOKEN должен совпадать с переменной gateway_token в gateway.yaml.
+  // Если секрет не задан, Worker считает IP по CF-Connecting-IP, и клиенты
+  // за шлюзом делят лимиты.
 }

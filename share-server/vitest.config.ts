@@ -9,7 +9,11 @@ export default defineConfig({
         // Edge-кэш нужен тестам /api/genius/search.
         cache: true,
         // Тестовый пул вместо секрета `wrangler secret put GENIUS_TOKENS`.
-        bindings: { GENIUS_TOKENS: "test-token-a,test-token-b", PUBLIC_BASE_URL: "" },
+        bindings: {
+          GENIUS_TOKENS: "test-token-a,test-token-b",
+          PUBLIC_BASE_URL: "",
+          GATEWAY_TOKEN: "test-gateway-token",
+        },
       },
     }),
   ],

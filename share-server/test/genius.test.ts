@@ -39,6 +39,10 @@ function search(query: string, ip = freshIp()): Promise<Response> {
   });
 }
 
+function searchWith(query: string, headers: Record<string, string>): Promise<Response> {
+  return call(`/api/genius/search?q=${encodeURIComponent(query)}`, { headers });
+}
+
 function okHeaders(overrides: Record<string, string> = {}): HeadersInit {
   return {
     "content-type": "application/json",
@@ -628,5 +632,27 @@ describe("GET /api/genius/search", () => {
     expect(statuses[120]).toBe(429);
     // Другой IP не затронут.
     expect((await search(uniqueQuery("limit"))).status).toBe(200);
+  });
+
+  it("rate-limits Genius by the gateway client address, not the gateway IP", async () => {
+    stubUpstream(
+      () => new Response(JSON.stringify(BODY), { status: 200, headers: okHeaders() }),
+    );
+    const gatewayHeaders = {
+      "cf-connecting-ip": "192.0.2.12",
+      "x-gateway-token": "test-gateway-token",
+    };
+    const first = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.9" };
+    const query = uniqueQuery("gwlimit");
+    const statuses: number[] = [];
+    for (let i = 0; i < 121; i++) {
+      statuses.push((await searchWith(query, first)).status);
+    }
+    expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
+    expect(statuses[120]).toBe(429);
+
+    // Другой клиент за тем же шлюзом не должен получить 429.
+    const second = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.10" };
+    expect((await searchWith(uniqueQuery("gwlimit"), second)).status).toBe(200);
   });
 });
