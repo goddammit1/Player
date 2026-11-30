@@ -88,6 +88,18 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
 
 /** Меняется при очистке старых снимков: прежние edge-записи перестают находиться. */
 const SNAPSHOT_CACHE_VERSION = "2";
+const SNAPSHOT_CACHE_NAME = "player-snapshots-v2";
+
+async function snapshotCache(): Promise<Cache> {
+  try {
+    // Отдельное пространство кэша: старый Worker писал в caches.default,
+    // поэтому очищенные снимки не могут пересечься с прежними записями.
+    return await caches.open(SNAPSHOT_CACHE_NAME);
+  } catch (e) {
+    console.error("[share] named cache unavailable, falling back to default", e);
+    return caches.default;
+  }
+}
 
 function snapshotCacheKey(request: Request): Request {
   const url = new URL(request.url);
@@ -100,7 +112,7 @@ async function getSnapshot(id: string, request: Request, env: Env): Promise<Resp
     return errorJson(404, "Playlist not found", { "cache-control": "no-store" });
   }
 
-  const cache = caches.default;
+  const cache = await snapshotCache();
   const cacheKey = snapshotCacheKey(request);
   const cached = await cache.match(cacheKey);
   if (cached) return withCacheStatus(cached, "HIT");

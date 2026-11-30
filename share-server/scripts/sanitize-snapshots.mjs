@@ -6,6 +6,11 @@
 // по фактическому `expiration` из KV. Metadata получает `sanitized: true`,
 // поэтому боевой Worker не тратит CPU на повторную очистку при выдаче.
 //
+// Если до истечения осталось меньше окна записи KV, снимок не перезаписывается:
+// продлевать чужой срок нельзя, а очистка на чтении уже активна. После очистки
+// повторная публикация того же содержимого может создать новый ID — старые
+// ссылки при этом остаются рабочими.
+//
 // Нужны переменные окружения:
 //   CLOUDFLARE_API_TOKEN  — токен с правом Workers KV Storage Write
 //   CLOUDFLARE_ACCOUNT_ID — id аккаунта
@@ -22,8 +27,8 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 
 const API = "https://api.cloudflare.com/client/v4";
-const TTL_SECONDS = 60 * 60 * 24 * 180;
 const PRIVATE_KEYS = new Set(["trackAuthorization", "track_authorization"]);
+const WRITE_WINDOW_SECONDS = 60;
 const dryRun = process.argv.includes("--dry-run");
 
 const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -84,12 +89,9 @@ async function writeValue(key, bytes, metadata, expiration) {
   const form = new FormData();
   form.append("value", new Blob([bytes], { type: "application/octet-stream" }), "value");
   form.append("metadata", JSON.stringify(metadata));
-  const query = new URLSearchParams();
-  if (Number.isFinite(expiration) && expiration > Math.floor(Date.now() / 1000) + 60) {
-    query.set("expiration", String(expiration));
-  } else {
-    query.set("expiration_ttl", String(TTL_SECONDS));
-  }
+  // Только абсолютный срок: нельзя незаметно заменить оставшиеся секунды
+  // новыми 180 днями. Слишком короткий срок обрабатывается до вызова.
+  const query = new URLSearchParams({ expiration: String(expiration) });
   const res = await fetch(
     `${API}/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/values/${encodeURIComponent(key)}?${query}`,
     { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: form },
@@ -168,10 +170,22 @@ for (const entry of keys) {
     continue;
   }
 
+  const expiration = Number(entry.expiration);
+  const now = Math.floor(Date.now() / 1000);
+  const remaining = expiration - now;
+  if (!Number.isFinite(expiration) || remaining <= WRITE_WINDOW_SECONDS) {
+    console.warn(
+      `skip ${name}: expires in ${Number.isFinite(expiration) ? remaining : "—"}s; ` +
+        `read-time cleanup remains active`,
+    );
+    skipped++;
+    continue;
+  }
+
   if (dryRun) {
     console.log(
       `would clean ${name}: removed=${stats.removed}, tracks=${tracks}, ` +
-        `sanitized=${metadata?.sanitized === true}`,
+        `sanitized=${metadata?.sanitized === true}, remaining=${remaining}s`,
     );
     cleaned++;
     continue;
@@ -185,8 +199,8 @@ for (const entry of keys) {
     sanitized: true,
   };
   try {
-    await writeValue(name, gzipSync(canonical), nextMetadata, Number(entry.expiration));
-    expected.set(name, { sha, expiration: Number(entry.expiration) });
+    await writeValue(name, gzipSync(canonical), nextMetadata, expiration);
+    expected.set(name, { sha, expiration });
     console.log(`cleaned ${name}: removed=${stats.removed}, tracks=${tracks}`);
     cleaned++;
   } catch (e) {
