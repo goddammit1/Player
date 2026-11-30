@@ -11,7 +11,9 @@
 // следующий может быть пустым, а продолжение лежит в третьем. Шапку нужно
 // удалить по `[data-exclude-from-selection]`, а непустые контейнеры склеить.
 //
-// Токен тот же, что использует ArtworkProvider: GENIUS_TOKEN.
+// Токен GENIUS_TOKEN нужен только для прямого доступа при разработке.
+// Если задан SHARE_BASE_URL, поиск идёт через `/api/genius/search` на
+// share-server: токены Genius остаются на сервере.
 
 import 'dart:convert';
 
@@ -41,11 +43,15 @@ class GeniusLyricsException implements Exception {
 }
 
 class GeniusLyricsSource implements GeniusLyricsRepository {
-  GeniusLyricsSource({Dio? dio, String? token})
+  GeniusLyricsSource({Dio? dio, String? token, String? shareBaseUrl})
     : _dio = dio ?? _createDio(),
       _token =
           token ??
-          const String.fromEnvironment('GENIUS_TOKEN', defaultValue: '');
+          const String.fromEnvironment('GENIUS_TOKEN', defaultValue: ''),
+      _shareBaseUrl = _normalizeBaseUrl(
+        shareBaseUrl ??
+            const String.fromEnvironment('SHARE_BASE_URL', defaultValue: ''),
+      );
 
   static const String _searchUrl = 'https://api.genius.com/search';
   // НЕ подменяем User-Agent на браузерный: Cloudflare видит несоответствие
@@ -55,9 +61,14 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
 
   final Dio _dio;
   final String _token;
+  final String _shareBaseUrl;
 
-  /// Без токена Genius полностью пропускается — как и обложки в ArtworkProvider.
-  bool get enabled => _token.isNotEmpty;
+  static String _normalizeBaseUrl(String value) =>
+      value.replaceAll(RegExp(r'/+$'), '');
+
+  /// Без Worker и без токена Genius полностью пропускается — как и обложки
+  /// в ArtworkProvider.
+  bool get enabled => _shareBaseUrl.isNotEmpty || _token.isNotEmpty;
 
   static Dio _createDio() => Dio(
     BaseOptions(
@@ -125,26 +136,45 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
 
   // ── Поиск ──────────────────────────────────────────────────────────────────
 
-  /// `null` = остановить перебор (авторизация/лимит), пустой список = нет хитов.
+  /// `null` = остановить перебор (авторизация/лимит/сеть), пустой список = нет хитов.
   Future<List<Map<String, dynamic>>?> _search(String q) async {
+    // Тот же лимит, что у Worker: длинный вариант пропускаем локально,
+    // чтобы не тратить запрос и не останавливать перебор на 400.
+    if (q.length > 200) {
+      if (kDebugMode) {
+        debugPrint('[GeniusLyrics] q length ${q.length} > 200 — skip');
+      }
+      return const <Map<String, dynamic>>[];
+    }
+
+    final viaWorker = _shareBaseUrl.isNotEmpty;
+    final url = viaWorker ? '$_shareBaseUrl/api/genius/search' : _searchUrl;
     try {
       final response = await _dio.get<dynamic>(
-        _searchUrl,
+        url,
         queryParameters: {'q': q, 'per_page': _perPage},
         options: Options(
           headers: <String, String>{
-            'Authorization': 'Bearer $_token',
             'Accept': 'application/json',
+            if (!viaWorker) 'Authorization': 'Bearer $_token',
           },
         ),
       );
       final code = response.statusCode ?? 0;
-      if (code == 401 || code == 403 || code == 429) {
+      // 401/403/429, 404 (нет эндпоинта/страницы) и 5xx — дальше перебирать
+      // варианты бессмысленно. Поиск текстов завершается штатным
+      // «не найдено», без исключения.
+      if (code == 401 ||
+          code == 403 ||
+          code == 404 ||
+          code == 429 ||
+          code >= 500) {
         if (kDebugMode) debugPrint('[GeniusLyrics] search HTTP $code — stop');
         return null;
       }
       if (code < 200 || code >= 300) {
-        throw GeniusLyricsException(code, _searchUrl);
+        // Прочие 4xx: конкретный вариант запроса не подошёл, пробуем следующий.
+        return const <Map<String, dynamic>>[];
       }
 
       // Genius иногда отдаёт JSON с content-type, который Dio не считает
@@ -173,9 +203,19 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
       return hits;
     } on DioException catch (error) {
       final code = error.response?.statusCode ?? 0;
-      if (code == 401 || code == 403 || code == 429) return null;
-      if (code == 404) return const <Map<String, dynamic>>[];
-      throw GeniusLyricsException(code, _searchUrl);
+      // 400/413/422 — конкретный вариант запроса не подошёл (например,
+      // превысил лимит Worker): пробуем следующий, не останавливая поиск.
+      if (code == 400 || code == 413 || code == 422) {
+        if (kDebugMode) {
+          debugPrint('[GeniusLyrics] q="$q" → HTTP $code — next variant');
+        }
+        return const <Map<String, dynamic>>[];
+      }
+      // Таймаут/обрыв/недоступный Worker — без ошибки для UI.
+      if (kDebugMode) {
+        debugPrint('[GeniusLyrics] search failed: $error — stop');
+      }
+      return null;
     }
   }
 

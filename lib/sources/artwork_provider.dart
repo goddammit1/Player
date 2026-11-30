@@ -16,6 +16,22 @@ class ArtworkProvider {
     defaultValue: '',
   );
 
+  /// Адрес `share-server`; при непустом значении поиск Genius идёт через
+  /// Worker (`/api/genius/search`), а клиентский токен не нужен.
+  static const String _configuredShareBaseUrl = String.fromEnvironment(
+    'SHARE_BASE_URL',
+    defaultValue: '',
+  );
+
+  /// Подмена адреса Worker в тестах.
+  @visibleForTesting
+  String? shareBaseUrlOverride;
+
+  String get _shareBaseUrl {
+    final value = shareBaseUrlOverride ?? _configuredShareBaseUrl;
+    return value.replaceAll(RegExp(r'/+$'), '');
+  }
+
   static const String _prefsPrefixBase = 'artwork_v3';
 
   late final String _prefsPrefix =
@@ -24,7 +40,11 @@ class ArtworkProvider {
   /// Убирает серийные пробелы — для [_key] (нормализация artist|title).
   static final _reSpaces = RegExp(r'\s+');
 
-  final Dio _dio = Dio(
+  Dio? _dioOverride;
+
+  Dio get _dio => _dioOverride ?? _defaultDio;
+
+  static final Dio _defaultDio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 3),
       receiveTimeout: const Duration(seconds: 3),
@@ -32,12 +52,21 @@ class ArtworkProvider {
     ),
   );
 
+  /// Подмена HTTP-клиента в тестах (маршрут Worker).
+  @visibleForTesting
+  set dioForTesting(Dio? dio) => _dioOverride = dio;
+
   /// TTL найденных URL обложек. Пока запись свежая — [findArtwork] отдаёт её
   /// из кэша (память/SQLite) без единого запроса в сеть. После истечения URL
   /// считается устаревшим, и следующий вызов [findArtwork] лениво перезапросит
   /// Genius/iTunes — так подхватывается смена обложки на стороне Genius,
   /// не дёргая API на каждый трек при каждом проигрывании.
   static const Duration foundUrlTtl = Duration(days: 7);
+
+  /// Worker отводит до 7 секунд на весь цикл ротации; клиент ждёт ответ
+  /// Worker до 8 секунд, чтобы получить результат/504 раньше собственного
+  /// таймаута. Цепочка 429 → 200 из двух ответов по 3,2 с укладывается.
+  static const Duration _workerReceiveTimeout = Duration(seconds: 8);
 
   final Map<String, String> _memCache = {};
 
@@ -236,11 +265,15 @@ class ArtworkProvider {
   void _logTokenStatusOnce() {
     if (_tokenStatusLogged) return;
     _tokenStatusLogged = true;
+    final base = _shareBaseUrl;
+    if (base.isNotEmpty) {
+      debugPrint('[ArtworkProvider] Genius через Worker: $base/api/genius/search');
+      return;
+    }
     if (_geniusToken.isEmpty) {
       debugPrint(
-        '[ArtworkProvider] GENIUS_TOKEN ПУСТОЙ — Genius пропускается, '
-        'только iTunes. Пересобери с '
-        '--dart-define=GENIUS_TOKEN=<Client Access Token>.',
+        '[ArtworkProvider] Genius выключен: нет SHARE_BASE_URL и GENIUS_TOKEN. '
+        'Обложки ищутся только в iTunes.',
       );
     } else {
       final masked = _geniusToken.length > 8
@@ -248,12 +281,14 @@ class ArtworkProvider {
           : '***';
       debugPrint(
         '[ArtworkProvider] GENIUS_TOKEN присутствует (len='
-        '${_geniusToken.length}, $masked).',
+        '${_geniusToken.length}, $masked), прямой доступ для разработки.',
       );
     }
   }
 
-  bool get hasGeniusToken => _geniusToken.isNotEmpty;
+  /// True, если поиск Genius доступен — через Worker или локальный токен.
+  bool get hasGeniusAccess =>
+      _shareBaseUrl.isNotEmpty || _geniusToken.isNotEmpty;
 
   /// True, если [url] — обложка, найденная самим ArtworkProvider
   /// (Genius/iTunes), а не выданная источником трека.
@@ -638,12 +673,11 @@ class ArtworkProvider {
     // если Genius уже вернул URL — сразу возвращаем, не дожидаясь iTunes.
     // Это экономит 300–900 мс на трек (iTunes обычно отвечает позже).
     //
-    // Wave 2: если GENIUS_TOKEN не задан — Genius вообще не запускаем
-    // (раньше он стартовал параллельно и мгновенно завершался null'ом,
-    // а потом мы ждали iTunes, уже после этого ненужного запуска).
-    // `hasGeniusToken` смотрит только на статический конфиг; переопределение
-    // fetcher'а в тестах проверяется внутри _fetchGenius.
+    // Если доступа к Genius нет (ни Worker, ни токена) — Genius вообще не
+    // запускаем. Переопределение fetcher'а в тестах проверяется внутри
+    // _fetchGenius.
     final bool geniusEnabled =
+        _shareBaseUrl.isNotEmpty ||
         _geniusToken.isNotEmpty ||
         geniusFetcherOverride != null ||
         geniusSearchOverride != null;
@@ -668,7 +702,8 @@ class ArtworkProvider {
       // Genius дал URL — возвращаем сразу, iTunes не ждём.
       if (geniusResult != null &&
           geniusResult.isNotEmpty &&
-          geniusResult != _networkErrorMarker) {
+          geniusResult != _networkErrorMarker &&
+          geniusResult != _geniusStopMarker) {
         _cacheFound(key, geniusResult);
         if (kDebugMode) {
           debugPrint(
@@ -682,6 +717,10 @@ class ArtworkProvider {
       final itunesResult = await itunesFuture;
       final geniusError = geniusResult == _networkErrorMarker;
       final itunesError = itunesResult == _networkErrorMarker;
+
+      // Worker/Genius недоступен (таймаут, 429, 5xx): варианты больше не
+      // перебираем и повторно не ходим — остаётся iTunes.
+      final geniusStopped = geniusResult == _geniusStopMarker;
 
       final url =
           (itunesResult != null &&
@@ -706,7 +745,10 @@ class ArtworkProvider {
         return url;
       }
 
-      if (!networkError || attempt >= networkRetryDelays.length) break;
+      if ((!networkError && !geniusStopped) ||
+          attempt >= networkRetryDelays.length) {
+        break;
+      }
       tryGenius = geniusError;
       tryItunes = itunesError;
       await Future<void>.delayed(networkRetryDelays[attempt]);
@@ -741,6 +783,10 @@ class ArtworkProvider {
 
   static const String _networkErrorMarker = '__NETWORK_ERROR__';
 
+  /// Genius ответил 429/5xx или не ответил: перебор вариантов и повторные
+  /// запросы прекращаются, трек обслуживает iTunes.
+  static const String _geniusStopMarker = '__GENIUS_STOP__';
+
   Future<String?> _safeFetch(Future<String?> Function() fetch) async {
     try {
       return await fetch();
@@ -767,7 +813,11 @@ class ArtworkProvider {
     if (override != null) return override(artist, title, preferredSize);
 
     final searchOverride = geniusSearchOverride;
-    if (_geniusToken.isEmpty && searchOverride == null) return null;
+    if (_shareBaseUrl.isEmpty &&
+        _geniusToken.isEmpty &&
+        searchOverride == null) {
+      return null;
+    }
 
     final artists = _splitArtists(artist);
     final (:cleanTitle, :versionHints, :titleParts) = _extractVersionHints(
@@ -813,21 +863,38 @@ class ArtworkProvider {
     // обложку версии, у которой нет своей страницы на Genius.
     final hasVersionHints = versionHints.isNotEmpty;
 
+    final shareBaseUrl = _shareBaseUrl;
     Future<(int status, Map<String, dynamic>? data)> searchGenius(String q) =>
         _withRequestSlot(key, () async {
           final so = geniusSearchOverride;
           if (so != null) return so(q);
+          final viaWorker = shareBaseUrl.isNotEmpty;
           final resp = await _dio.get<dynamic>(
-            'https://api.genius.com/search',
+            viaWorker
+                ? '$shareBaseUrl/api/genius/search'
+                : 'https://api.genius.com/search',
             // 10 вместо 5: нужная страница (особенно версия трека) чаще
             // попадает в выдачу, а цена — пара лишних строк в кандидатах.
             queryParameters: {'q': q, 'per_page': 10},
             options: Options(
-              headers: {'Authorization': 'Bearer $_geniusToken'},
+              headers: viaWorker
+                  ? const {'Accept': 'application/json'}
+                  : {'Authorization': 'Bearer $_geniusToken'},
+              receiveTimeout: viaWorker ? _workerReceiveTimeout : null,
             ),
           );
           return (resp.statusCode ?? 0, _asMap(resp.data));
         });
+
+    /// 429/5xx/сеть — источник недоступен: варианты и повторные запросы
+    /// бессмысленны, трек уходит в iTunes.
+    bool stopStatus(int status) =>
+        status == 0 ||
+        status == 401 ||
+        status == 403 ||
+        status == 404 ||
+        status == 429 ||
+        status >= 500;
 
     // Нормализация ключа дедупликации: lowercase + схлопывание пробелов.
     String seenKey(String q) =>
@@ -848,85 +915,96 @@ class ArtworkProvider {
     // Early-exit при УСПЕШНОМ выборе обложки: если вариант дал hits, но
     // строгий матч отклонил все, пробуем следующий вариант (вместо старого
     // поведения «первый непустой hits побеждает»).
-    for (final q in variants) {
-      if (!seenQueries.add(seenKey(q))) continue; // дедупликация HTTP
-      lastQ = q;
+    try {
+      for (final q in variants) {
+        if (!seenQueries.add(seenKey(q))) continue; // дедупликация HTTP
+        lastQ = q;
 
-      final (status, data) = await searchGenius(q);
+        final (status, data) = await searchGenius(q);
 
-      // Если Genius не авторизован — сразу стоп (нет смысла retry).
-      if (status == 401 || status == 403) {
-        if (kDebugMode) {
-          debugPrint(
-            '[ArtworkProvider] Genius HTTP $status — '
-            'проверь GENIUS_TOKEN (нужен Client Access Token).',
-          );
+        // 401/403 — неверный токен/конфиг; 429/5xx/0 — лимит или сбой.
+        // Дальше перебирать варианты бессмысленно.
+        if (stopStatus(status)) {
+          if (kDebugMode) {
+            debugPrint(
+              '[ArtworkProvider] Genius HTTP $status — '
+              'стоп, fallback на iTunes.',
+            );
+          }
+          return _geniusStopMarker;
         }
-        return null;
-      }
 
-      final List hits = (status == 200)
-          ? ((data?['response']?['hits'] as List?) ?? const [])
-          : const [];
-
-      if (kDebugMode) {
-        debugPrint(
-          '[ArtworkProvider] Genius: try q="$q" → ${hits.length} hits',
-        );
-      }
-
-      if (hits.isEmpty) continue;
-
-      final result = await _processGeniusHits(
-        hits,
-        wantArtists,
-        wantTitleNorm,
-        isFallback: false,
-        hasVersionHints: hasVersionHints,
-        cleanTitleEmpty: cleanTitleEmpty,
-        preferredSize: preferredSize,
-      );
-
-      // Успех = непустой URL. Пустая строка ('') = «hits были, но матч
-      // не прошёл» — пробуем следующий вариант.
-      if (result != null && result.isNotEmpty) return result;
-    }
-
-    // ---------- финальный шаг: только по артисту (кириллический fallback)
-    // Для результатов ЭТОГО запроса смягчаем матчинг (isFallback: true):
-    // если правильной страницы трека нет, берём первый трек артиста. Иначе
-    // после ужесточения title-матчинга кириллический fallback перестал бы
-    // находить обложки (title-матчинг с непустым wantTitleNorm не проходит).
-    if (_hasCyrillic(lastQ) && artists.isNotEmpty) {
-      final fallbackQ = artists.join(' ').trim();
-      if (fallbackQ.isNotEmpty && seenQueries.add(seenKey(fallbackQ))) {
-        if (kDebugMode) {
-          debugPrint(
-            '[ArtworkProvider] Genius: retry with artist-only "$fallbackQ"',
-          );
-        }
-        final (status, data) = await searchGenius(fallbackQ);
-        if (status == 401 || status == 403) return null;
         final List hits = (status == 200)
             ? ((data?['response']?['hits'] as List?) ?? const [])
             : const [];
-        if (hits.isNotEmpty) {
-          if (kDebugMode) {
-            debugPrint(
-              '[ArtworkProvider] Genius fallback: ${hits.length} hits',
-            );
-          }
-          return _processGeniusHits(
-            hits,
-            wantArtists,
-            wantTitleNorm,
-            isFallback: true,
-            hasVersionHints: hasVersionHints,
-            cleanTitleEmpty: cleanTitleEmpty,
-            preferredSize: preferredSize,
+
+        if (kDebugMode) {
+          debugPrint(
+            '[ArtworkProvider] Genius: try q="$q" → ${hits.length} hits',
           );
         }
+
+        if (hits.isEmpty) continue;
+
+        final result = await _processGeniusHits(
+          hits,
+          wantArtists,
+          wantTitleNorm,
+          isFallback: false,
+          hasVersionHints: hasVersionHints,
+          cleanTitleEmpty: cleanTitleEmpty,
+          preferredSize: preferredSize,
+        );
+
+        // Успех = непустой URL. Пустая строка ('') = «hits были, но матч
+        // не прошёл» — пробуем следующий вариант.
+        if (result != null && result.isNotEmpty) return result;
       }
+
+      // ---------- финальный шаг: только по артисту (кириллический fallback)
+      // Для результатов ЭТОГО запроса смягчаем матчинг (isFallback: true):
+      // если правильной страницы трека нет, берём первый трек артиста. Иначе
+      // после ужесточения title-матчинга кириллический fallback перестал бы
+      // находить обложки (title-матчинг с непустым wantTitleNorm не проходит).
+      if (_hasCyrillic(lastQ) && artists.isNotEmpty) {
+        final fallbackQ = artists.join(' ').trim();
+        if (fallbackQ.isNotEmpty && seenQueries.add(seenKey(fallbackQ))) {
+          if (kDebugMode) {
+            debugPrint(
+              '[ArtworkProvider] Genius: retry with artist-only "$fallbackQ"',
+            );
+          }
+          final (status, data) = await searchGenius(fallbackQ);
+          if (stopStatus(status)) return _geniusStopMarker;
+          final List hits = (status == 200)
+              ? ((data?['response']?['hits'] as List?) ?? const [])
+              : const [];
+          if (hits.isNotEmpty) {
+            if (kDebugMode) {
+              debugPrint(
+                '[ArtworkProvider] Genius fallback: ${hits.length} hits',
+              );
+            }
+            return _processGeniusHits(
+              hits,
+              wantArtists,
+              wantTitleNorm,
+              isFallback: true,
+              hasVersionHints: hasVersionHints,
+              cleanTitleEmpty: cleanTitleEmpty,
+              preferredSize: preferredSize,
+            );
+          }
+        }
+      }
+    } on DioException catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+          '[ArtworkProvider] Genius request failed: $error — '
+          'fallback на iTunes.',
+        );
+      }
+      return _geniusStopMarker;
     }
 
     if (kDebugMode) {

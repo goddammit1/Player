@@ -1,3 +1,4 @@
+import { GeniusEnv, handleGeniusSearch } from "./genius";
 import { gunzipLimited } from "./gzip";
 import { HttpError, errorJson, json } from "./http";
 import { ID_PATTERN } from "./id";
@@ -6,7 +7,7 @@ import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
 import { loadSnapshot, loadSnapshotGzip, saveSnapshot } from "./storage";
 import { validatePayload } from "./validate";
 
-export interface Env {
+export interface Env extends GeniusEnv {
   PLAYLISTS: KVNamespace;
   UPLOAD_LIMITER: RateLimit;
   /** Публичный адрес сервиса без `/` в конце; пусто — origin запроса. */
@@ -31,6 +32,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   const path = url.pathname;
 
   if (path === "/health") return new Response("ok");
+
+  if (path === "/api/genius/search") {
+    return handleGeniusSearch(request, env, url);
+  }
 
   if (path === "/api/p") {
     if (request.method !== "POST") return methodNotAllowed("POST");

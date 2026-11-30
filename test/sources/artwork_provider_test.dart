@@ -1,7 +1,9 @@
 @Tags(['unit'])
 library;
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:player/sources/artwork_provider.dart';
 
 /// Офлайн-тесты для _extractVersionHints — извлечения версионных хинтов
@@ -544,14 +546,17 @@ void main() {
     setUp(() {
       provider = ArtworkProvider.instance;
       provider.clearMemCache();
-      provider.itunesFetcherOverride =
-          (artist, title, preferredSize) async => '';
+      provider.itunesFetcherOverride = (artist, title, preferredSize) async => '';
+      provider.dioForTesting = null;
+      provider.shareBaseUrlOverride = null;
     });
 
     tearDown(() {
       provider.geniusSearchOverride = null;
       provider.geniusFetcherOverride = null;
       provider.itunesFetcherOverride = null;
+      provider.dioForTesting = null;
+      provider.shareBaseUrlOverride = null;
       provider.clearMemCache();
     });
 
@@ -629,6 +634,90 @@ void main() {
       final url = await provider.findArtwork('Artist', 'Song (Remix)');
       expect(url, isNull);
       expect(calls.length, 1, reason: 'после 401 retry не выполняется');
+    });
+
+    test('429 → стоп перебора вариантов и переход на iTunes', () async {
+      final calls = <String>[];
+      provider.geniusSearchOverride = (q) async {
+        calls.add(q);
+        return (429, null);
+      };
+      provider.itunesFetcherOverride =
+          (_, _, _) async => 'https://itunes.example/art.jpg';
+
+      final url = await provider.findArtwork('Artist', 'Rate Limited');
+
+      expect(url, 'https://itunes.example/art.jpg');
+      expect(calls, hasLength(1), reason: 'после 429 варианты не перебираются');
+    });
+
+    test('5xx → стоп перебора вариантов и переход на iTunes', () async {
+      final calls = <String>[];
+      provider.geniusSearchOverride = (q) async {
+        calls.add(q);
+        return (503, null);
+      };
+      provider.itunesFetcherOverride =
+          (_, _, _) async => 'https://itunes.example/art5xx.jpg';
+
+      final url = await provider.findArtwork('Artist', 'Worker Down');
+
+      expect(url, 'https://itunes.example/art5xx.jpg');
+      expect(calls, hasLength(1));
+    });
+
+    test('таймаут Genius → стоп и переход на iTunes', () async {
+      final calls = <String>[];
+      provider.geniusSearchOverride = (q) async {
+        calls.add(q);
+        throw DioException(
+          requestOptions: RequestOptions(path: 'https://share.test'),
+          type: DioExceptionType.receiveTimeout,
+        );
+      };
+      provider.itunesFetcherOverride =
+          (_, _, _) async => 'https://itunes.example/art-timeout.jpg';
+
+      final url = await provider.findArtwork('Artist', 'Timeout');
+
+      expect(url, 'https://itunes.example/art-timeout.jpg');
+      expect(calls, hasLength(1));
+    });
+
+    test('SHARE_BASE_URL → поиск через Worker без Authorization', () async {
+      final dio = Dio(BaseOptions(validateStatus: (_) => true));
+      final adapter = DioAdapter(dio: dio);
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.next(options);
+          },
+        ),
+      );
+      provider
+        ..dioForTesting = dio
+        ..shareBaseUrlOverride = 'https://share.test/';
+
+      adapter.onGet(
+        RegExp(r'^https://share\.test/api/genius/search$'),
+        (server) => server.reply(
+          200,
+          geniusResponse([geniusHit(title: 'Song', artistName: 'Artist')]),
+        ),
+      );
+
+      final url = await provider.findArtwork('Artist', 'Song');
+
+      expect(url, contains('images.genius.com'));
+      final search = requests.firstWhere(
+        (request) => request.path.contains('/api/genius/search'),
+      );
+      expect(search.path, 'https://share.test/api/genius/search');
+      expect(search.queryParameters['per_page'], 10);
+      expect(search.receiveTimeout, const Duration(seconds: 8));
+      expect(search.headers.containsKey('Authorization'), isFalse);
     });
   });
 }

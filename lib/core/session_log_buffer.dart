@@ -51,8 +51,11 @@ class SessionLogBuffer {
   /// Добавляет сообщение (возможно многострочное) с таймстампом.
   static void add(String message, {DateTime? at}) {
     final stamp = (at ?? DateTime.now()).toIso8601String();
-    for (final raw in message.split('\n')) {
-      final line = sanitize(raw);
+    // Маскируем до разбиения на строки: значение в кавычках может содержать
+    // перенос, и по отдельной строке его уже не связать с ключом.
+    final sanitized = sanitize(message);
+    for (final raw in sanitized.split('\n')) {
+      final line = raw.trimRight();
       if (line.isEmpty) continue;
       final entry = '$stamp $line';
       _lines.addLast(
@@ -81,10 +84,25 @@ class SessionLogBuffer {
     r'(bearer\s+)[A-Za-z0-9._~+/\-=]+',
     caseSensitive: false,
   );
+
+  /// Заголовки, значение которых скрывается целиком до конца строки.
+  /// Cookie состоит из нескольких пар (`a=1; b=2`), Authorization — из
+  /// схемы и учётных данных (`Basic <base64>`); маскирование одного
+  /// «слова» после `:` оставляет хвост секрета.
+  static final RegExp _sensitiveHeader = RegExp(
+    r'\b(cookie|set-cookie|authorization|proxy-authorization)'
+    r'(\s*\W?\s*[:=]\s*)[^\r\n]*',
+    caseSensitive: false,
+  );
+
   static final RegExp _keyValue = RegExp(
     r'\b(password|passwd|pass|token|access_token|refresh_token|'
     r'client_secret|client_id|api_key|apikey|authorization|cookie|secret)'
-    r'(\s*[:=]\s*)([^\s,;&]+)',
+    r'(\s*\W?\s*[:=]\s*)'
+    r'("(?:\\.|[^"\\])*"|'
+    r"'(?:\\.|[^'\\])*'"
+    r'|[;,&]\S*'
+    r'|[^\s,;&]+)',
     caseSensitive: false,
   );
   static final RegExp _githubToken =
@@ -107,8 +125,11 @@ class SessionLogBuffer {
       (m) => '${m[1]}<user>',
     );
     out = out.replaceAllMapped(_bearer, (m) => '${m[1]}<redacted>');
+    // Сначала значения с ключом: внутри кавычек может встретиться слово
+    // вида `cookie=`, и правило заголовков съело бы закрывающую кавычку.
+    out = out.replaceAllMapped(_keyValue, (m) => '${m[1]}${m[2]}<redacted>');
     out = out.replaceAllMapped(
-      _keyValue,
+      _sensitiveHeader,
       (m) => '${m[1]}${m[2]}<redacted>',
     );
     out = out.replaceAll(_githubToken, '<redacted>');

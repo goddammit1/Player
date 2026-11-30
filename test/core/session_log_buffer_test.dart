@@ -63,6 +63,35 @@ void main() {
       );
     });
 
+    test('скрывает Cookie целиком, включая вторую пару', () {
+      final out = SessionLogBuffer.sanitize(
+        'Cookie: session=abc123; theme=dark; remember=yes',
+      );
+      expect(out, 'Cookie: <redacted>');
+      expect(out, isNot(contains('abc123')));
+      expect(out, isNot(contains('theme=dark')));
+      expect(out, isNot(contains('remember=yes')));
+    });
+
+    test('скрывает Authorization Basic вместе с base64', () {
+      final out = SessionLogBuffer.sanitize(
+        'Authorization: Basic dXNlcjpwYXNzd29yZA==',
+      );
+      expect(out, 'Authorization: <redacted>');
+      expect(out, isNot(contains('dXNlcjpwYXNzd29yZA==')));
+      expect(out, isNot(contains('Basic')));
+    });
+
+    test('скрывает пароль в кавычках целиком, вместе с пробелами', () {
+      final out = SessionLogBuffer.sanitize(
+        'password="correct horse battery staple"',
+      );
+      expect(out, 'password=<redacted>');
+      expect(out, isNot(contains('correct')));
+      expect(out, isNot(contains('horse')));
+      expect(out, isNot(contains('staple')));
+    });
+
     test('не трогает обычные строки', () {
       const line = 'Search muzmo: "deftones" -> 20 results in 340 ms';
       expect(SessionLogBuffer.sanitize(line), line);
@@ -105,6 +134,50 @@ void main() {
       expect(report, contains('== Session log (1/'));
       expect(report, contains('hello from test'));
       expect(report, contains('Cache limits:'));
+    });
+
+    test('отчёт для Copy/Share не содержит подставленных секретов', () async {
+      SessionLogBuffer.add(
+        'Cookie: session=abc123; theme=dark\n'
+        'Authorization: Basic dXNlcjpwYXNzd29yZA==\n'
+        'password="correct horse battery staple"\n'
+        'normal diagnostic text',
+      );
+      final report = await SessionLogBuffer.buildReport();
+      expect(report, contains('normal diagnostic text'));
+      expect(report, contains('Cookie: <redacted>'));
+      for (final secret in [
+        'abc123',
+        'theme=dark',
+        'dXNlcjpwYXNzd29yZA==',
+        'correct',
+        'horse',
+        'staple',
+      ]) {
+        expect(report, isNot(contains(secret)));
+      }
+    });
+
+    test('отчёт скрывает вложенные заголовки, переносы и разделители',
+        () async {
+      SessionLogBuffer.add(
+        'password="fixture visible_marker cookie=value"\n'
+        'password="fixture2\n'
+        'multiline_marker"\n'
+        'password=;punc_marker\n'
+        'normal diagnostic text',
+      );
+      final report = await SessionLogBuffer.buildReport();
+      expect(report, contains('normal diagnostic text'));
+      for (final secret in [
+        'fixture',
+        'visible_marker',
+        'cookie=value',
+        'multiline_marker',
+        'punc_marker',
+      ]) {
+        expect(report, isNot(contains(secret)), reason: secret);
+      }
     });
   });
 }

@@ -362,13 +362,127 @@ void main() {
       expect(await source.fetch(_query()), isNull);
     });
 
-    test('5xx поиска бросает исключение', () async {
+    test('5xx поиска завершает поиск без исключения', () async {
       adapter.onGet(
         _searchUrl,
         (server) => server.reply(500, <String, dynamic>{}),
       );
 
-      expect(source.fetch(_query()), throwsA(isA<GeniusLyricsException>()));
+      expect(await source.fetch(_query()), isNull);
+    });
+
+    test('через Worker: запрос без Authorization, текст находится', () async {
+      final workerDio = Dio();
+      final workerAdapter = DioAdapter(dio: workerDio);
+      final requests = <RequestOptions>[];
+      workerDio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.next(options);
+          },
+        ),
+      );
+      final workerSource = GeniusLyricsSource(
+        dio: workerDio,
+        token: '',
+        shareBaseUrl: 'https://share.test/',
+      );
+
+      expect(workerSource.enabled, isTrue);
+      workerAdapter.onGet(
+        RegExp(r'^https://share\.test/api/genius/search$'),
+        (server) => server.reply(200, _searchBody()),
+      );
+      workerAdapter.onGet(
+        _songUrl,
+        (server) => server.reply(
+          200,
+          _html,
+          headers: const <String, List<String>>{
+            'content-type': ['text/html'],
+          },
+        ),
+      );
+
+      final lyrics = await workerSource.fetch(_query());
+
+      expect(lyrics, isNotNull);
+      expect(lyrics!.lines.map((line) => line.text), contains('First line'));
+      final searchRequest = requests.firstWhere(
+        (request) => request.path.contains('/api/genius/search'),
+      );
+      expect(searchRequest.path, 'https://share.test/api/genius/search');
+      expect(searchRequest.queryParameters, {
+        'q': 'artist Song',
+        'per_page': 10,
+      });
+      expect(searchRequest.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('400 на варианте не останавливает перебор', () async {
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.next(options);
+          },
+        ),
+      );
+      adapter.onGet(
+        RegExp(r'^https://api\.genius\.com/search$'),
+        (server) => server.reply(400, <String, dynamic>{}),
+      );
+
+      expect(await source.fetch(_query(title: 'Song (Remix)')), isNull);
+      final searches = requests
+          .where((request) => request.path == _searchUrl)
+          .toList();
+      expect(searches.length, greaterThanOrEqualTo(2));
+    });
+
+    test('длинный вариант > 200 символов пропускается без запроса', () async {
+      final longHint = '${'x' * 205} Remix';
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.next(options);
+          },
+        ),
+      );
+      adapter.onGet(
+        RegExp(r'^https://api\.genius\.com/search$'),
+        (server) => server.reply(
+          200,
+          _searchBody(title: 'Song ($longHint)'),
+        ),
+        queryParameters: const <String, dynamic>{
+          'q': 'artist Song',
+          'per_page': 10,
+        },
+      );
+      adapter.onGet(
+        _songUrl,
+        (server) => server.reply(
+          200,
+          _html,
+          headers: const <String, List<String>>{
+            'content-type': ['text/html'],
+          },
+        ),
+      );
+
+      final lyrics = await source.fetch(_query(title: 'Song ($longHint)'));
+
+      expect(lyrics, isNotNull);
+      final searches = requests
+          .where((request) => request.path == _searchUrl)
+          .toList();
+      expect(searches, hasLength(1));
+      expect(searches.single.queryParameters['q'], 'artist Song');
     });
 
     test('страница без контейнеров даёт null', () async {

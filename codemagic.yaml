@@ -1,6 +1,7 @@
 # Codemagic CI/CD — iOS-сборка Player
 # Триггер: пуш любого тега → flutter build ios (без code signing).
-# GENIUS_TOKEN задаётся в Codemagic UI (App settings → Environment variables).
+# SHARE_BASE_URL задаётся в Codemagic UI (App settings → Environment variables).
+# GENIUS_TOKEN в клиент не вшивается: Genius идёт через share-server.
 
 workflows:
   # ── iOS-сборка при пуше тега ───────────────────────────────────────
@@ -10,7 +11,7 @@ workflows:
     max_build_duration: 60
     environment:
       groups:
-        - player_credentials   # группа с GENIUS_TOKEN (и опционально APP_STORE_CONNECT_*)
+        - player_credentials   # группа с SHARE_BASE_URL (и опционально APP_STORE_CONNECT_*)
       vars:
         FLUTTER_VERSION: 3.x
       flutter: stable
@@ -23,15 +24,14 @@ workflows:
         - pattern: 'ios-*'     # реагирует только на теги вида ios-v1.0, ios-beta и т.п.
           include: true
     scripts:
-      # 1. Генерируем env.json с GENIUS_TOKEN (как в tools/build_release.ps1)
+      # 1. Генерируем env.json с SHARE_BASE_URL (как в tools/build_release.ps1)
       - name: Create env.json
         script: |
-          if [ -z "$GENIUS_TOKEN" ]; then
-            echo '⚠ GENIUS_TOKEN не задан — Genius-артворки будут пропущены.'
-            echo '{"GENIUS_TOKEN":""}' > env.json
-          else
-            echo '{"GENIUS_TOKEN":"'$GENIUS_TOKEN'"}' > env.json
+          if [ -z "$SHARE_BASE_URL" ]; then
+            echo '✖ SHARE_BASE_URL не задан — Genius и ссылки на плейлисты не будут работать.'
+            exit 1
           fi
+          printf '{"SHARE_BASE_URL":"%s"}\n' "$SHARE_BASE_URL" > env.json
       # 2. flutter pub get
       - name: Flutter pub get
         script: flutter pub get

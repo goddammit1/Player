@@ -13,6 +13,14 @@
       "name": "UPLOAD_LIMITER",
       "namespace_id": "1001",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      // Отдельный счётчик для поиска Genius. 120 запросов/минуту на IP:
+      // обогащение выдачи вариантами запросов укладывается с запасом,
+      // а edge-кэш гасит повторы одинаковых q.
+      "name": "GENIUS_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 120, "period": 60 }
     }
   ],
   "vars": {
@@ -20,4 +28,6 @@
     "PUBLIC_BASE_URL": "",
     "DOWNLOAD_URL": "https://github.com/goddammit1/Player/releases/latest"
   }
+  // Секрет GENIUS_TOKENS (Client Access Tokens через запятую/перевод строки)
+  // задаётся отдельно: npx wrangler secret put GENIUS_TOKENS
 }

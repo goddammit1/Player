@@ -1,6 +1,8 @@
-# Release-sborka Windows (player.exe) s GENIUS_TOKEN iz env.json (--dart-define-from-file).
-# Analogichno tools/build_release.ps1 dlya APK. Vse dopolnitelnye argumenty
-# probrasyvayutsya v flutter build (napr. --debug, --dart-define=X=y).
+# Release-sborka Windows (player.exe) s SHARE_BASE_URL iz env.json
+# (--dart-define-from-file). GENIUS_TOKEN v release ne popadaet: Genius idet
+# cherez share-server. Analogichno tools/build_release.ps1 dlya APK. Vse
+# dopolnitelnye argumenty probrasyvayutsya v flutter build (napr. --debug,
+# --dart-define=X=y).
 # Flag -Zip pakuet papku s ispolnyaemym failom v build\player-windows-x64.zip.
 # Most Soulseek (.NET, papka soulseek\) sobiraetsya CMake-shagom; nuzhen .NET 9 SDK.
 # NOTE: derzhat etot fayl ASCII-only. Windows PowerShell 5.1 chitaet .ps1 kak
@@ -15,16 +17,49 @@ $root = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $root 'env.json'
 
 if (-not (Test-Path $envFile)) {
-    Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and paste your Genius Client Access Token."
+    Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and set SHARE_BASE_URL."
     exit 1
 }
 
 $config = Get-Content $envFile -Raw | ConvertFrom-Json
-$token = [string]$config.GENIUS_TOKEN
-if ([string]::IsNullOrWhiteSpace($token) -or $token -eq 'PASTE_GENIUS_TOKEN_HERE') {
-    Write-Error 'GENIUS_TOKEN is empty in env.json. Paste your Genius Client Access Token into env.json before building a release.'
+$shareBase = [string]$config.SHARE_BASE_URL
+if ([string]::IsNullOrWhiteSpace($shareBase)) {
+    Write-Error 'SHARE_BASE_URL is empty in env.json. Genius artwork/lyrics and playlist links need share-server.'
     exit 1
 }
+
+# @args probrasyvayutsya vo flutter build. Lyuboy --dart-define ili ego
+# korotkaya forma -D mogut snova vshit GENIUS_TOKEN ili pereopredelit
+# SHARE_BASE_URL.
+foreach ($extra in $args) {
+    if ($extra -match '^--dart-define' -or $extra -match '^-D') {
+        Write-Host '--dart-define/-D/--dart-define-from-file is not allowed in release builds: it can embed GENIUS_TOKEN or override SHARE_BASE_URL.' -ForegroundColor Red
+        exit 1
+    }
+}
+
+# Reliz rabotaet tolko cherez HTTPS: localhost/LAN-adres v APK/exe ne goditsya.
+$shareUri = $null
+if (-not [System.Uri]::TryCreate($shareBase, [System.UriKind]::Absolute, [ref]$shareUri) -or $shareUri.Scheme -ne 'https') {
+    Write-Error 'SHARE_BASE_URL must be an absolute HTTPS URL for release builds.'
+    exit 1
+}
+
+# Release-define bez klientskogo GENIUS_TOKEN, dazhe esli on est v env.json:
+# tokeny Genius hranyatsya v sekrete Worker (GENIUS_TOKENS).
+$releaseConfig = [ordered]@{}
+foreach ($property in $config.PSObject.Properties) {
+    if ($property.Name -eq 'GENIUS_TOKEN') { continue }
+    $releaseConfig[$property.Name] = $property.Value
+}
+$buildEnv = Join-Path $root 'build\env.release.json'
+New-Item -ItemType Directory -Force -Path (Split-Path $buildEnv) | Out-Null
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText(
+    $buildEnv,
+    ($releaseConfig | ConvertTo-Json -Depth 10),
+    $utf8NoBom
+)
 
 Push-Location $root
 try {
@@ -33,7 +68,7 @@ try {
     # (napr. "Nuget.exe not found") obryvaet skript. Na vremya zapuska
     # oslablyaem EAP i orientiruyemsya na $LASTEXITCODE (kak v install_release.ps1).
     $ErrorActionPreference = 'Continue'
-    flutter build windows --release --dart-define-from-file=env.json @args 2>&1 |
+    flutter build windows --release --dart-define-from-file=$buildEnv @args 2>&1 |
         ForEach-Object { Write-Host $_ }
     $buildExit = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'

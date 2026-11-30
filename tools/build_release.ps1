@@ -1,4 +1,5 @@
-# Release-sborka APK c GENIUS_TOKEN u3 env.json (--dart-define-from-file).
+# Release-sborka APK s SHARE_BASE_URL iz env.json (--dart-define-from-file).
+# GENIUS_TOKEN v release ne popadaet: Genius idet cherez share-server.
 # Vse dopolnitelnye argumenty probrasyvayutsya v flutter build.
 $ErrorActionPreference = 'Stop'
 
@@ -6,16 +7,49 @@ $root = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $root 'env.json'
 
 if (-not (Test-Path $envFile)) {
-    Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and paste your Genius Client Access Token."
+    Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and set SHARE_BASE_URL."
     exit 1
 }
 
 $config = Get-Content $envFile -Raw | ConvertFrom-Json
-$token = [string]$config.GENIUS_TOKEN
-if ([string]::IsNullOrWhiteSpace($token) -or $token -eq 'PASTE_GENIUS_TOKEN_HERE') {
-    Write-Error 'GENIUS_TOKEN is empty in env.json. Paste your Genius Client Access Token into env.json before building a release.'
+$shareBase = [string]$config.SHARE_BASE_URL
+if ([string]::IsNullOrWhiteSpace($shareBase)) {
+    Write-Error 'SHARE_BASE_URL is empty in env.json. Genius artwork/lyrics and playlist links need share-server.'
     exit 1
 }
+
+# @args пробрасываются во flutter build. Любой --dart-define или его
+# короткая форма -D могут снова вшить GENIUS_TOKEN или переопределить
+# SHARE_BASE_URL в обход env.json.
+foreach ($extra in $args) {
+    if ($extra -match '^--dart-define' -or $extra -match '^-D') {
+        Write-Host '--dart-define/-D/--dart-define-from-file is not allowed in release builds: it can embed GENIUS_TOKEN or override SHARE_BASE_URL.' -ForegroundColor Red
+        exit 1
+    }
+}
+
+# Релиз работает только через HTTPS: localhost/LAN-адрес в APK/exe не годится.
+$shareUri = $null
+if (-not [System.Uri]::TryCreate($shareBase, [System.UriKind]::Absolute, [ref]$shareUri) -or $shareUri.Scheme -ne 'https') {
+    Write-Error 'SHARE_BASE_URL must be an absolute HTTPS URL for release builds.'
+    exit 1
+}
+
+# Release-define bez klientskogo GENIUS_TOKEN, dazhe esli on est v env.json:
+# tokeny Genius hranyatsya v sekrete Worker (GENIUS_TOKENS).
+$releaseConfig = [ordered]@{}
+foreach ($property in $config.PSObject.Properties) {
+    if ($property.Name -eq 'GENIUS_TOKEN') { continue }
+    $releaseConfig[$property.Name] = $property.Value
+}
+$buildEnv = Join-Path $root 'build\env.release.json'
+New-Item -ItemType Directory -Force -Path (Split-Path $buildEnv) | Out-Null
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText(
+    $buildEnv,
+    ($releaseConfig | ConvertTo-Json -Depth 10),
+    $utf8NoBom
+)
 
 # The release keystore is referenced from android/key.properties as
 # storeFile=app/player-release.jks, which Gradle resolves relative to the
@@ -53,12 +87,14 @@ try {
     Write-Host "  Flutter: $((Get-Command flutter -ErrorAction SilentlyContinue).Source)"
     Write-Host "  Java: $((Get-Command java -ErrorAction SilentlyContinue).Source)"
     Write-Host "  env.json: $envFile"
+    Write-Host "  release defines: $buildEnv"
+    Write-Host "  SHARE_BASE_URL: $shareBase"
     Write-Host "  key.properties: $keyprops"
     Write-Host "  keystore: $keystore"
     Write-Host "  apksigner: $apksigner"
     Write-Host ''
 
-    flutter build apk --release --dart-define-from-file=env.json @args
+    flutter build apk --release --dart-define-from-file=$buildEnv @args
     if ($LASTEXITCODE -ne 0) {
         Write-Error "flutter build apk failed with exit code $LASTEXITCODE"
         exit $LASTEXITCODE

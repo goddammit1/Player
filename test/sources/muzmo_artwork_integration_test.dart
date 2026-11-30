@@ -14,7 +14,7 @@ import 'package:player/models/track.dart';
 /// обложка находится через Genius API (или iTunes-фолбэк ArtworkProvider).
 ///
 /// Запуск:
-///   flutter test --dart-define=GENIUS_TOKEN=your_token test/muzmo_artwork_integration_test.dart
+///   flutter test --dart-define-from-file=env.json test/sources/muzmo_artwork_integration_test.dart
 void main() {
   late MuzmoSource source;
 
@@ -55,7 +55,7 @@ void main() {
           .findArtwork(target.artist, target.title);
 
       // 4. Обложка должна быть найдена (или хотя бы не бросать исключение)
-      if (ArtworkProvider.instance.hasGeniusToken) {
+      if (ArtworkProvider.instance.hasGeniusAccess) {
         expect(
           artworkUrl,
           isNotNull,
@@ -88,7 +88,7 @@ void main() {
       final artworkUrl = await ArtworkProvider.instance
           .findArtwork(target.artist, target.title);
 
-      if (ArtworkProvider.instance.hasGeniusToken) {
+      if (ArtworkProvider.instance.hasGeniusAccess) {
         expect(artworkUrl, isNotNull);
         expect(artworkUrl, isNotEmpty);
         expect(
@@ -117,7 +117,7 @@ void main() {
       final artworkUrl = await ArtworkProvider.instance
           .findArtwork(target.artist, target.title);
 
-      if (ArtworkProvider.instance.hasGeniusToken) {
+      if (ArtworkProvider.instance.hasGeniusAccess) {
         expect(artworkUrl, isNotNull);
         expect(artworkUrl, isNotEmpty);
         expect(
@@ -132,7 +132,7 @@ void main() {
       final results = await source.search('psychosis', limit: 10);
       if (results.isEmpty || results.length < 2) return;
 
-      final hasToken = ArtworkProvider.instance.hasGeniusToken;
+      final hasToken = ArtworkProvider.instance.hasGeniusAccess;
 
       // Вызываем enrich через пайплайн
       final completer = Completer<void>();

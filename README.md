@@ -77,8 +77,12 @@ abstract class TrackSource {
 
 Muzmo и Soulseek обложек не отдают, их ищет `ArtworkProvider`:
 
-1. **Genius API** — основной поиск, нужен токен (см. ниже).
+1. **Genius API** — основной поиск через `share-server` (токены Genius живут
+   на Worker, в клиент не попадают).
 2. **iTunes Search API** — запасной вариант без токена.
+
+Тексты песен Genius тоже ищутся через Worker. Прямой доступ с клиентским
+`GENIUS_TOKEN` оставлен только для разработки, когда `SHARE_BASE_URL` пуст.
 
 Метки версий в скобках (`(Remix)`, `[Slowed + Reverb]`) уходят в запрос, чтобы
 найти обложку именно этой версии. Результаты кэшируются в памяти и SQLite с
@@ -90,19 +94,21 @@ TTL 7 дней. Обложки ищутся лениво, когда плитк�
 Нужны Flutter (stable, Dart ≥ 3.11) и Android SDK. Для Windows-сборки ещё
 Visual Studio Build Tools 2022 с Windows 10/11 SDK.
 
-1. Скопировать `env.json.example` в `env.json` (файл в `.gitignore`) и вписать
-   токен Genius:
+1. Скопировать `env.json.example` в `env.json` (файл в `.gitignore`) и указать
+   адрес `share-server`:
 
    ```json
-   { "GENIUS_TOKEN": "<Client Access Token>" }
+   { "SHARE_BASE_URL": "https://player-share-server.player-share-server.workers.dev" }
    ```
 
-   Нужен именно **Client Access Token** со страницы
-   <https://genius.com/api-clients>, не Client Secret. Без токена Genius
-   пропускается и работает только iTunes.
+   Через этот адрес работают ссылки на плейлисты, обложки и тексты Genius.
+   Токены Genius хранятся в секрете Worker (`GENIUS_TOKENS`), в APK/exe они не
+   вшиваются.
 
-   `SHARE_BASE_URL` — адрес [сервера ссылок на плейлисты](#ссылки-на-плейлисты-share-server).
-   Пустое значение выключает «Share link» и «Import from link».
+   Для разработки без Worker можно добавить `GENIUS_TOKEN` (Client Access
+   Token со страницы <https://genius.com/api-clients>) — тогда клиент ходит в
+   `api.genius.com` напрямую. В релизных скриптах это поле вырезается
+   автоматически.
 
 2. Установить зависимости:
 
@@ -116,9 +122,9 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
    | Команда | Что делает |
    |---------|------------|
    | `tools\run.ps1` | `flutter run`, аргументы пробрасываются (`-d windows` и т.п.) |
-   | `tools\build_release.ps1` | release APK, падает при пустом токене |
+   | `tools\build_release.ps1` | release APK; нужен HTTPS `SHARE_BASE_URL`; `GENIUS_TOKEN` вырезается, `--dart-define*` запрещены |
    | `tools\install_release.ps1` | установка собранного APK на устройство |
-   | `tools\build_windows.ps1 [-Zip]` | release-сборка `player.exe`, опционально zip |
+   | `tools\build_windows.ps1 [-Zip]` | release-сборка `player.exe`, опционально zip; те же проверки, что у APK |
    | `tools\build_version_manifest.ps1 -Version <x.y.z>` | `build\version.json` для релиза (INF-03) |
    | `tools\backup_keystore.ps1` | резервная копия ключа подписи |
 
@@ -165,10 +171,25 @@ Kotlin-слой (плагин, foreground service, загрузки, кэш) н�
 ```bash
 cd share-server
 npm install
-npm run dev    # http://0.0.0.0:8787, KV эмулируется локально
 npm test
+npx wrangler secret put GENIUS_TOKENS   # Client Access Tokens через запятую/перевод строки
+npm run dev    # http://0.0.0.0:8787, KV и кэш эмулируются локально
 npx wrangler deploy   # выкладка в Cloudflare (нужен `npx wrangler login --device`)
 ```
+
+> Сборки до INF-01 (включая `v4.1.0`) содержали клиентский `GENIUS_TOKEN`.
+> Такой токен считается раскрытым: отзовите его в
+> <https://genius.com/api-clients> и создайте новые для секрета
+> `GENIUS_TOKENS`. Релизные скрипты больше не вшивают токен в APK/exe.
+
+Genius проксируется через `GET /api/genius/search?q=...&per_page=10`:
+
+- `q` — до 200 символов, пробелы нормализуются;
+- ответ кэшируется на edge на 7 дней (`caches.default`), поэтому повторные
+  запросы одного и того же поиска не расходуют квоту Genius;
+- токены перебираются из пула `GENIUS_TOKENS` с учётом `x-ratelimit-*`;
+  при исчерпании пула сервер отвечает `429` с `Retry-After`;
+- отдельный лимитер `GENIUS_LIMITER` — 120 запросов в минуту на IP.
 
 `SHARE_BASE_URL` в `env.json`:
 
@@ -263,7 +284,7 @@ iOS недоступен.
   при его недоступности — через GitHub API. Теги с суффиксом `-beta`
   считаются бета-версиями.
 - **iOS** — [codemagic.yaml](codemagic.yaml), запускается пушем тега `ios-*`,
-  собирает `Runner.app` без подписи. `GENIUS_TOKEN` задаётся в Codemagic:
+  собирает `Runner.app` без подписи. `SHARE_BASE_URL` задаётся в Codemagic:
   App settings → Environment variables → группа `player_credentials`.
 
 ## Структура
