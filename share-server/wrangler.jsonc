@@ -24,13 +24,13 @@
     }
   ],
   "vars": {
-    // Пусто — ссылки строятся от origin запроса (удобно для локальной сети).
-    // На боевом домене: "PUBLIC_BASE_URL": "https://<домен>".
-    "PUBLIC_BASE_URL": "",
+    // Боевой адрес зафиксирован: ссылки не зависят от origin запроса.
+    "PUBLIC_BASE_URL": "https://player-share-server.player-share-server.workers.dev",
     "DOWNLOAD_URL": "https://github.com/goddammit1/Player/releases/latest"
   }
-  // Свой домен (INF-02): после добавления зоны в Cloudflare раскомментируйте
-  // и замените имя. `custom_domain: true` создаёт DNS-запись и сертификат.
+  // Свой домен (INF-02) отложен: на публичный запуск оставляем workers.dev.
+  // При появлении зоны в Cloudflare раскомментируйте маршрут и замените имя,
+  // затем обновите PUBLIC_BASE_URL и SHARE_BASE_URL.
   // "routes": [{ "pattern": "share.example.com", "custom_domain": true }],
   // Секрет GENIUS_TOKENS (Client Access Tokens через запятую/перевод строки)
   // задаётся отдельно: npx wrangler secret put GENIUS_TOKENS

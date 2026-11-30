@@ -216,9 +216,10 @@ cd share-server
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run backfill-ttl
 ```
 
-Свой домен (INF-02): добавьте зону в Cloudflare, привяжите её как
-`custom_domain` в `wrangler.jsonc`, затем пропишите `https://<домен>` в
-`PUBLIC_BASE_URL` и `SHARE_BASE_URL`.
+Свой домен (INF-02) отложен: на публичный запуск боевой адрес —
+`https://player-share-server.player-share-server.workers.dev`, он зафиксирован
+в `PUBLIC_BASE_URL` и `SHARE_BASE_URL`. При появлении зоны в Cloudflare
+привяжите её как `custom_domain` в `wrangler.jsonc` и обновите оба адреса.
 
 ## Подпись Android
 
