@@ -6,7 +6,7 @@
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
-    <!-- Отдельная подпись в лаунчере, чтобы debug (com.player.player.debug)
+    <!-- Отдельная подпись в лаунчере, чтобы debug (io.github.goddammit1.player.debug)
          не путался с установленным рядом релизом. -->
     <application
         android:label="Player Debug"

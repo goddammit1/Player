@@ -52,7 +52,7 @@ if (-not $apksigner) {
 }
 
 # applicationId (needed to reinstall on signature conflict).
-$appId = 'com.player.player'
+$appId = 'io.github.goddammit1.player'
 
 Write-Host "Using adb: $adb"
 

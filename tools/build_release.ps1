@@ -42,6 +42,19 @@ if ($shareBase -match '(^|\.)workers\.dev($|/)') {
     exit 1
 }
 
+# com.player.player is used by Pllayer in Google Play: Android refuses to
+# install two different signatures under one package. A release must use the
+# fixed unique id so an accidental revert cannot ship a conflicting APK.
+$gradleFile = Join-Path $root 'android\app\build.gradle.kts'
+$gradleText = Get-Content $gradleFile -Raw
+$appIdMatch = [regex]::Match($gradleText, 'applicationId\s*=\s*"([^"]+)"')
+$expectedAppId = 'io.github.goddammit1.player'
+if (-not $appIdMatch.Success -or $appIdMatch.Groups[1].Value -ne $expectedAppId) {
+    $actual = if ($appIdMatch.Success) { $appIdMatch.Groups[1].Value } else { '<missing>' }
+    Write-Error "applicationId is '$actual', expected '$expectedAppId'. Refusing to build a release APK."
+    exit 1
+}
+
 # Release-define bez klientskogo GENIUS_TOKEN, dazhe esli on est v env.json:
 # tokeny Genius hranyatsya v sekrete Worker (GENIUS_TOKENS).
 $releaseConfig = [ordered]@{}

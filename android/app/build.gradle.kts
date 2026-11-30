@@ -17,6 +17,9 @@ if (keystorePropertiesFile.exists()) {
 
 
 android {
+    // Внутреннее пространство Kotlin/JNI оставлено прежним: имена нативных
+    // методов libvibra.so и R-классов привязаны к нему. Публичная личность
+    // приложения на Android — applicationId ниже.
     namespace = "com.player.player"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -40,8 +43,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.player.player"
+        // com.player.player занят приложением Pllayer в Google Play. Смена
+        // после публичной раздачи сделала бы обновление вторым приложением,
+        // поэтому новый идентификатор фиксируется до следующего релиза.
+        applicationId = "io.github.goddammit1.player"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -67,8 +72,8 @@ android {
     }
 
     buildTypes {
-        // Debug ставится рядом с релизом (com.player.player.debug), не
-        // затирая его данные и не конфликтуя по подписи.
+        // Debug ставится рядом с релизом (io.github.goddammit1.player.debug),
+        // не затирая его данные и не конфликтуя по подписи.
         debug {
             applicationIdSuffix = ".debug"
         }

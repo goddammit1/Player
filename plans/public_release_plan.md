@@ -4,13 +4,13 @@
 > **Платформы:** Android (основная), Windows (десктоп), iOS (сборка без подписи через Codemagic)
 > **Цель:** перевести плеер из режима «для личного использования» в продукт, готовый к публичной раздаче сотням и тысячам пользователей без падения инфраструктуры, юридических конфликтов и тупиков в UX.
 
-Из 18 задач выполнены 6 (LEG-01, INF-01, INF-02, SRC-01, SRC-02, DIAG-01). Частично выполнены 3 (LEG-02, INF-03, DIST-03). Остальные 9 открыты. Аудит зависимостей входит в проверку лицензий. У INF-01 остаётся только внешний follow-up — отзыв старого токена через Genius Support.
+Из 18 задач выполнены 7 (LEG-01, ID-01, INF-01, INF-02, SRC-01, SRC-02, DIAG-01). Частично выполнены 3 (LEG-02, INF-03, DIST-03). Остальные 8 открыты. Аудит зависимостей входит в проверку лицензий. У INF-01 остаётся только внешний follow-up — отзыв старого токена через Genius Support.
 
-## Следующие шаги — ID-01 и DIST-01
+## Следующие шаги — DIST-01
 
 Боевой `GET /api/genius/search` отвечает `200`, повторный запрос даёт `x-genius-cache: HIT`, клиент без токена получает обложку и текст. Пул ключей, кэш и обработка ошибок закрыты; боевой Worker выложен (`Version ID eed31144…`). iOS-сборка с `SHARE_BASE_URL` прошла в Codemagic (`6b0d7fd4…`, `Runner.app.zip` 12,5 МБ) и на macOS 26 / Xcode 26.6 (`Runner.app` 30,8 МБ). Старый токен из `v4.1.0` всё ещё активен (8 874 остатка), но изолирован в отдельном API client `app`; боевой `GENIUS_TOKENS` переведён на новый client `Player` — первый запрос дал `200` и `x-genius-remaining: 9999`. Стабильность обложек и текстов больше не зависит от старого ключа; остаётся гигиеническое удаление старого клиента через support.
 
-INF-02 закрыт для ближайшего релиза. Android без VPN принят на Beeline Wi‑Fi и LTE, Windows release собран с адресом Yandex API Gateway, исправления учёта повторов подтверждены. В последней серии больших POST прошли 9 из 10, один запрос на 166 278 Б вернул `503` после восьми попыток. Остаточный риск принят, проверка маршрута через VPS и свой домен перенесена в конец плана. По ID-01 предстоит зафиксировать `applicationId`, имя приложения, схему deep-link и каталоги данных с учётом уже выпущенного `v4.1.0`. App Links остаются в DIST-01. [VPS и собственный домен](#vps-и-собственный-домен)
+INF-02 закрыт для ближайшего релиза. Android без VPN принят на Beeline Wi‑Fi и LTE, Windows release собран с адресом Yandex API Gateway, исправления учёта повторов подтверждены. В последней серии больших POST прошли 9 из 10, один запрос на 166 278 Б вернул `503` после восьми попыток. Остаточный риск принят, проверка маршрута через VPS и свой домен перенесена в конец плана. ID-01 зафиксирован: Android `applicationId` и iOS bundle id — `io.github.goddammit1.player`, `com.player.player` занят в Google Play; схема `playerapp://` и каталоги Windows сохранены, для 4.1.0 предусмотрен переход через полный бэкап. Следующая задача — HTTPS App Links в DIST-01. [VPS и собственный домен](#vps-и-собственный-домен)
 
 ## Журнал выполнения
 
@@ -59,6 +59,7 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
 | 2026-11-30 | **INF-02, допуск повторов по квоте** ✅ | Worker `ec614230…`, миграция Durable Object `v1`. Решение о допуске публикации хранится в объекте на `IP + upload id` две минуты: клиентский лимитер вызывается один раз, отказ и допуск повторяются всем попыткам, параллельные попытки сериализованы. Ошибка объекта — `503 admission-unavailable` без пропуска публикации. Привязка `UPLOAD_DEDUPE_LIMITER` удалена. 88 тестов Worker (+2: повтор потерянного `429`, общий отказ параллельным попыткам), `typecheck` и `wrangler deploy --dry-run` чистые, пять сценариев прокси прошли. Боевой шлюз: `/health` `200`; четыре POST одного небольшого снимка (два последовательных и два параллельных, разные upload id) — `201` с одним ID `XiRdWRgL4G` за 0,49–1,25 с. Сценарий потерянного `429` в бою не форсировался. |
 | 2026-11-30 | **INF-02, приёмка больших POST после Durable Object** 🟡 | Worker `ec614230…`, Cloud Function `d4e8otj…`. Для 70 804 Б — 3/3, для 166 278 Б — 6/7. Девять `201` сохранили ID и адрес шлюза. Один `503` за 24,65 с после восьми попыток, `Retry-After: 30`. 88 тестов Worker, пять сценариев прокси и `typecheck` прошли. Надёжность публикации остаётся открытой. |
 | 2026-11-30 | **INF-02, закрытие для релиза** ✅ | INF-02 принят для ближайшего релиза на служебном домене Yandex API Gateway. Риск повторного `503` на больших POST после исчерпания попыток принят. VPS, собственный домен и повторная проверка стабильности перенесены в конец плана. |
+| 2026-11-30 | **ID-01, идентификаторы пакета** ✅ | `applicationId` и iOS bundle id переведены на `io.github.goddammit1.player`: `com.player.player` занят Pllayer в Google Play. Kotlin/JNI namespace, схема `playerapp://` и каталоги Windows оставлены. Release APK собран с новым id и прежней подписью `42:C1:…:EE:08`, debug — `io.github.goddammit1.player.debug`. `flutter analyze` чистый, 1 449 тестов (4 пропущены). README описывает переход с 4.1.0 через полный бэкап. Устройство по ADB было недоступно. |
 | 2026-11-30 | **INF-01, изоляция Genius** ✅ | Создан новый API client `Player`; его access token (SHA-256 `847f773b…`) записан в `GENIUS_TOKENS`. Первый боевой запрос — `200`, `x-genius-remaining: 9999`, reset 86 400 с. Старый client `app` (`132731`) с раскрытым токеном `c8347971…` (8 874 остатка) изолирован: его токены могут выжечь только свою квоту. UI Genius не даёт удалить/отозвать клиента (Edit только Save, All API Clients без delete, поиск support без результата); удаление старого — через support, на стабильность больше не влияет. |
 
 **Проверено на устройстве** (OnePlus PLC110, Android 16, debug `com.player.player.debug`, 4.1.0+38):
@@ -92,7 +93,7 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
 |---|:---:|---|---|---|
 | **LEG-01** | **P0** | Лицензии | ✅ Открыть проект под GPL-3.0 (требование Soulseek.NET и Vibra) | `LICENSE`, `README.md`, `soulseek-wrapper/THIRD_PARTY_NOTICES.md` |
 | **LEG-02** | **P0** | Лицензии | 🟡 Экран лицензий и правовой дисклеймер в приложении | `lib/ui/pages/about_page.dart` |
-| **ID-01** | **P0** | Брендинг | Уникальное имя, `applicationId`, схема deep-link и пути данных с учётом установок v4.1.0 | `android/app/build.gradle.kts`, `AndroidManifest.xml`, `windows/runner/Runner.rc`, `lib/main.dart` |
+| **ID-01** | **P0** | Брендинг | ✅ `applicationId` и iOS bundle id — `io.github.goddammit1.player` (`com.player.player` занят Pllayer в Google Play); схема и пути Windows сохранены, переход с 4.1.0 — через полный бэкап | `android/app/build.gradle.kts`, `AndroidManifest.xml`, `windows/runner/Runner.rc`, `lib/main.dart` |
 | **INF-01** | **P0** | Инфраструктура | ✅ Боевой поиск и кэш работают, случаи ошибок закрыты, iOS-сборка прошла в Codemagic (`Runner.app.zip` 12,5 МБ) и на macOS 26 (`Runner.app` 30,8 МБ). Старый токен из `v4.1.0` изолирован в отдельном API client `app`; боевой `GENIUS_TOKENS` переведён на новый client `Player` (первый запрос — `200`, remaining 9 999; старый токен — 8 874 в своей квоте). Остаётся гигиеническое удаление старого клиента через support | `share-server/src/genius.ts`, `share-server/src/index.ts`, `lib/sources/artwork_provider.dart`, `lib/core/lyrics/genius_lyrics.dart`, `env.json.example` |
 | **INF-02** | **P0** | Инфраструктура | ✅ Android без VPN, боевой адрес, Windows и учёт повторов подтверждены. Риск `503` на больших POST принят для релиза, переход на VPS и собственный домен отложен | `share-server/gateway.yaml`, `share-server/src/index.ts`, `share-server/src/admission.ts`, `share-server/src/rate-limit.ts`, `share-server/upload-proxy/index.js` |
 | **INF-03** | **P1** | Инфраструктура | 🟡 Перевести проверку обновлений с GitHub REST API (лимит 60 req/ч с IP) на статический `version.json` | `lib/core/update_service.dart` |
@@ -135,15 +136,24 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
    - **Source code / GitHub** — ссылка на репозиторий.
    - **Disclaimer** — краткое уведомление о том, что приложение не хранит и не транслирует защищённый контент со своих серверов, а предоставляет интерфейс к открытым источникам и P2P-сети.
 
-### ID-01. Уникальное имя и идентификаторы пакета
+### ID-01. Уникальное имя и идентификаторы пакета ✅
+**Статус:** решено 30 ноября 2026 года до следующей публичной раздачи.
+
 **Проблема:**
-- `applicationId = "com.player.player"` (`android/app/build.gradle.kts:44`), имя приложения `Player` (`AndroidManifest.xml:21`), схема `playerapp://` (`AndroidManifest.xml:55`), каталог данных на Windows `%APPDATA%\com.player\player`.
+- `applicationId = "com.player.player"`, имя приложения `Player`, схема `playerapp://`, каталог данных на Windows `%APPDATA%\com.player\player`.
 - После первой публичной раздачи поменять `applicationId` на Android невозможно без того, чтобы обновление ставилось вторым приложением рядом со старым.
 
-**Решение перед следующей публикацией**
+**Решение**
+- Android `applicationId` и iOS bundle id — `io.github.goddammit1.player`. Проверка 30 ноября: `com.player.player` уже занят приложением Pllayer (Athive Technologies) в Google Play, а страница `io.github.goddammit1.player` отдаёт `404`, то есть идентификатор свободен. Смена до релиза дешевле, чем конфликт подписей после него.
+- Внутренний Kotlin/JNI namespace остаётся `com.player.player`: имена нативных методов Vibra и R-классов не меняются. Публичная личность приложения — только `applicationId`; это зафиксировано комментарием в `build.gradle.kts`.
+- Отображаемое имя `Player` сохраняется на ближайший релиз. Оно меняется отдельно от `applicationId` и не требует миграции; финальное имя для магазина можно выбрать до листинга.
+- Схема `playerapp://p/<id>` сохраняется: старые ссылки открываются в новой сборке. HTTPS App Links добавляются в DIST-01.
+- Каталоги Windows `%APPDATA%\com.player\player` и `%LOCALAPPDATA%\com.player\player` сохраняются. `CompanyName`/`ProductName` в `Runner.rc` не меняются, иначе `path_provider` переедет и потеряет БД, обложки и кэш.
+- Переход с 4.1.0: старая и новая сборки могут стоять рядом. В старой — **Settings → Backup → Export everything**, установка нового APK, в новой — **Import everything**. Автоматический перенос невозможен: приватный каталог старого пакета недоступен. Инструкция добавлена в README.
+- `tools/build_release.ps1` отказывается собирать APK, если `applicationId` не равен `io.github.goddammit1.player`; `tools/install_release.ps1` и тестовые фикстуры используют новый id.
+- Следующий релиз должен получить `versionCode` больше 38: проверочная сборка сохранила `4.1.0+38`, чтобы не менять версию до решения по релизу.
 
-1. Зафиксировать, сохраняется ли `com.player.player`. Смена отображаемого имени возможна отдельно от смены `applicationId`.
-2. При смене идентификатора предусмотреть перенос данных между установками. При смене схемы ссылок или каталогов Windows проверить старые ссылки, базу и кэш.
+**Проверка:** `flutter analyze` чистый, 1 449 тестов прошли (4 пропущены), release APK собран с `applicationId=io.github.goddammit1.player`, debug APK — с `io.github.goddammit1.player.debug`. Подпись release APK прежняя, `42:C1:…:EE:08`. Устройство по ADB в этот раз недоступно, установка на телефон не проверялась.
 
 ---
 
@@ -448,7 +458,7 @@ Cache-Control: public, s-maxage=300
 - В комментарии `AndroidManifest.xml:50` уже отмечено: *«https-фильтр с autoVerify добавится вместе с доменом»*.
 
 **Что сделать на публичном адресе `share-server`.**
-1. После решения по ID-01 отдавать по HTTPS без перенаправлений `/.well-known/assetlinks.json` с отношением `delegate_permission/common.handle_all_urls`, `namespace: android_app`, финальным `package_name` и `sha256_cert_fingerprints` релизного сертификата. Если доменом релиза остаётся служебный адрес шлюза, `assetlinks.json` нужно добавить в маршруты шлюза и Worker. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
+1. Для `io.github.goddammit1.player` отдавать по HTTPS без перенаправлений `/.well-known/assetlinks.json` с отношением `delegate_permission/common.handle_all_urls`, `namespace: android_app`, этим `package_name` и `sha256_cert_fingerprints` релизного сертификата `42:C1:…:EE:08`. Если доменом релиза остаётся служебный адрес шлюза, `assetlinks.json` нужно добавить в маршруты шлюза и Worker. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
 2. В `AndroidManifest.xml` добавить `intent-filter` с `android:autoVerify="true"`, `android:scheme="https"`, `android:host="<домен>"` и `android:pathPrefix="/p/"`.
 
 ### DIST-02. Автоматизация релизов в GitHub Actions и инсталлятор Windows
@@ -482,7 +492,7 @@ Cache-Control: public, s-maxage=300
 
 1. **INF-01.** ✅ Worker выложен и проверен, случаи ошибок и приёмка iOS закрыты. Остаётся только внешний отзыв раскрытого токена; после подтверждения перепроверить боевой поиск.
 2. **INF-02.** ✅ Android без VPN, боевой адрес, Windows и учёт квоты при повторах подтверждены. Риск `503` на больших POST принят для ближайшего релиза. Дальнейшая проверка — [VPS и собственный домен](#vps-и-собственный-домен).
-3. **ID-01.** Зафиксировать решение по идентификатору с учётом уже выпущенного APK.
+3. **ID-01.** ✅ Android `applicationId` и iOS bundle id — `io.github.goddammit1.player`; `com.player.player` занят в Google Play. Схема `playerapp://` и каталоги Windows сохранены. Переход с 4.1.0 — экспорт полного бэкапа, установка новой сборки, импорт.
 4. **LEG-02.** При сборке из нового тега проверить ссылку на исходники. LEG-01, SRC-01 и DIAG-01 в рабочем дереве выполнены.
 
 ### Этап 2 — Удобство и стабильность для широкой аудитории (P1)

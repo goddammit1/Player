@@ -27,7 +27,7 @@ AppRelease _release(String version) => AppRelease(
 void _mockPackageInfo(String version) {
   PackageInfo.setMockInitialValues(
     appName: 'Player',
-    packageName: 'com.player.player',
+    packageName: 'io.github.goddammit1.player',
     version: version,
     buildNumber: '30',
     buildSignature: '',

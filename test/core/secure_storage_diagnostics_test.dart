@@ -31,7 +31,7 @@ void main() {
     });
     PackageInfo.setMockInitialValues(
       appName: 'Player',
-      packageName: 'com.player.player',
+      packageName: 'io.github.goddammit1.player',
       version: '3.0.1',
       buildNumber: '32',
       buildSignature: '',

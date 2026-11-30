@@ -199,7 +199,7 @@ void main() {
   setUp(() async {
     PackageInfo.setMockInitialValues(
       appName: 'Player',
-      packageName: 'com.player.player',
+      packageName: 'io.github.goddammit1.player',
       version: 'test',
       buildNumber: '0',
       buildSignature: '',
