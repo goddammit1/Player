@@ -117,6 +117,57 @@ function validateExtra(input: unknown, where: string): Record<string, ExtraValue
 /** Временные токены источника не попадают в публичный снимок даже из старого клиента. */
 const PRIVATE_EXTRA_KEYS = new Set(["trackAuthorization", "track_authorization"]);
 
+/**
+ * Убирает временные поля источника из уже сохранённого снимка.
+ *
+ * Нужна для записей, созданных до появления allowlist: боевой API не должен
+ * отдавать `trackAuthorization` даже из старого gzip. Возвращает исходный
+ * объект, если удалять нечего.
+ */
+export function sanitizePayload(payload: SharePayload): SharePayload {
+  let changed = false;
+  const tracks = payload.playlist.tracks.map((track) => {
+    if (track.extra === undefined) return track;
+    const extra = stripPrivate(track.extra);
+    if (extra === track.extra) return track;
+    changed = true;
+    if (isObject(extra) && Object.keys(extra).length === 0) {
+      const { extra: _removed, ...rest } = track;
+      return rest;
+    }
+    return { ...track, extra: extra as Record<string, ExtraValue> };
+  });
+  if (!changed) return payload;
+  return { ...payload, playlist: { ...payload.playlist, tracks } };
+}
+
+function stripPrivate(value: ExtraValue): ExtraValue {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const out = value.map((item) => {
+      const clean = stripPrivate(item);
+      if (clean !== item) changed = true;
+      return clean;
+    });
+    return changed ? out : value;
+  }
+  if (isObject(value)) {
+    let changed = false;
+    const out: Record<string, ExtraValue> = {};
+    for (const [key, item] of Object.entries(value)) {
+      const clean = stripPrivate(item);
+      if (clean !== item) changed = true;
+      if (PRIVATE_EXTRA_KEYS.has(key)) {
+        changed = true;
+        continue;
+      }
+      out[key] = clean;
+    }
+    return changed ? out : value;
+  }
+  return value;
+}
+
 function extraValue(v: unknown, where: string, depth: number, budget: { nodes: number }): ExtraValue {
   if (++budget.nodes > MAX_EXTRA_NODES) bad(`${where}: too many values`);
   if (v === null || typeof v === "boolean") return v;

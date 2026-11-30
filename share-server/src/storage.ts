@@ -1,12 +1,14 @@
 import { HttpError } from "./http";
 import { gunzip, gzip } from "./gzip";
 import { canonicalJson, idCandidates, sha256, toHex } from "./id";
-import type { SharePayload } from "./validate";
+import { sanitizePayload, type SharePayload } from "./validate";
 
 interface SnapshotMeta {
   sha: string;
   /** Начало текущего срока жизни записи, epoch ms. */
   createdAtMs?: number;
+  /** true — в снимке нет временных полей источника. */
+  sanitized?: boolean;
 }
 
 export interface SavedSnapshot {
@@ -21,6 +23,8 @@ export interface StoredSnapshot {
   data: ArrayBuffer;
   /** null — запись создана до введения срока жизни. */
   createdAtMs: number | null;
+  /** false — запись создана старым клиентом и требует очистки при выдаче. */
+  sanitized: boolean;
 }
 
 const key = (id: string) => `p:${id}`;
@@ -59,13 +63,18 @@ export function snapshotCacheControl(
   return `public, max-age=${maxAge}${opts.immutable ? ", immutable" : ""}`;
 }
 
-function storageError(e: unknown): HttpError {
+function isQuotaError(e: unknown): boolean {
   const text = String(e).toLowerCase();
-  const quota =
+  return (
     text.includes("429") ||
     text.includes("quota") ||
     text.includes("limit") ||
-    text.includes("rate");
+    text.includes("rate")
+  );
+}
+
+function storageError(e: unknown): HttpError {
+  const quota = isQuotaError(e);
   console.error(`[share] KV write failed (${quota ? "quota" : "unavailable"})`, e);
   return new HttpError(
     503,
@@ -79,6 +88,21 @@ function storageError(e: unknown): HttpError {
   );
 }
 
+function storageReadError(e: unknown): HttpError {
+  const quota = isQuotaError(e);
+  console.error(`[share] KV read failed (${quota ? "quota" : "unavailable"})`, e);
+  return new HttpError(
+    503,
+    quota
+      ? "Share storage read quota is exhausted, try again later"
+      : "Share storage is temporarily unavailable",
+    {
+      "retry-after": quota ? "3600" : "60",
+      "x-share-error": quota ? "storage-read-quota" : "storage-read",
+    },
+  );
+}
+
 async function putSnapshot(
   kv: KVNamespace,
   id: string,
@@ -88,7 +112,7 @@ async function putSnapshot(
 ): Promise<void> {
   try {
     await kv.put(key(id), await gzip(canonical), {
-      metadata: { sha, createdAtMs } satisfies SnapshotMeta,
+      metadata: { sha, createdAtMs, sanitized: true } satisfies SnapshotMeta,
       expirationTtl: SNAPSHOT_TTL_SECONDS,
     });
   } catch (e) {
@@ -105,6 +129,7 @@ async function reuseConcurrentSnapshot(
   kv: KVNamespace,
   id: string,
   sha: string,
+  minCreatedAtMs = 0,
 ): Promise<SavedSnapshot | null> {
   try {
     const existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
@@ -112,14 +137,14 @@ async function reuseConcurrentSnapshot(
     await existing.value.cancel();
     if (existing.metadata?.sha !== sha) return null;
     const createdAtMs = existing.metadata.createdAtMs;
-    const startedAt =
-      typeof createdAtMs === "number" && Number.isFinite(createdAtMs)
-        ? createdAtMs
-        : Date.now();
+    if (typeof createdAtMs !== "number" || !Number.isFinite(createdAtMs)) return null;
+    // Для продления принимаем только запись, которую действительно обновили
+    // после нашего PUT: та же метка времени — это не подтверждение продления.
+    if (createdAtMs < minCreatedAtMs) return null;
     return {
       id,
-      createdAtMs: startedAt,
-      expiresAtMs: startedAt + SNAPSHOT_TTL_MS,
+      createdAtMs,
+      expiresAtMs: createdAtMs + SNAPSHOT_TTL_MS,
       written: false,
     };
   } catch {
@@ -137,7 +162,12 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
   const sha = toHex(hash);
 
   for (const id of idCandidates(hash)) {
-    const existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
+    let existing;
+    try {
+      existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
+    } catch (e) {
+      throw storageReadError(e);
+    }
     if (existing.value === null) {
       const createdAtMs = Date.now();
       try {
@@ -154,10 +184,12 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
     if (existing.metadata?.sha !== sha) continue;
 
     const createdAtMs = existing.metadata.createdAtMs;
-    if (typeof createdAtMs === "number" && Number.isFinite(createdAtMs)) {
-      const expiresAtMs = createdAtMs + SNAPSHOT_TTL_MS;
+    const previous =
+      typeof createdAtMs === "number" && Number.isFinite(createdAtMs) ? createdAtMs : 0;
+    if (previous > 0) {
+      const expiresAtMs = previous + SNAPSHOT_TTL_MS;
       if (expiresAtMs - Date.now() > RENEW_BELOW_MS) {
-        return { id, createdAtMs, expiresAtMs, written: false };
+        return { id, createdAtMs: previous, expiresAtMs, written: false };
       }
     }
     // Новая запись, запись без срока или почти истёкшая — продлеваем.
@@ -165,7 +197,10 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
     try {
       await putSnapshot(kv, id, canonical, sha, renewedAtMs);
     } catch (e) {
-      const concurrent = await reuseConcurrentSnapshot(kv, id, sha);
+      // Принимаем только подтверждённо более свежую запись: если метка
+      // времени не изменилась, продления не было, и 201 со старым сроком
+      // вводил бы клиента в заблуждение.
+      const concurrent = await reuseConcurrentSnapshot(kv, id, sha, previous + 1);
       if (concurrent !== null) return concurrent;
       throw e;
     }
@@ -176,13 +211,19 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
 
 /** Сжатый снимок как есть — для GET /api/p/:id. */
 export async function loadSnapshotGzip(kv: KVNamespace, id: string): Promise<StoredSnapshot | null> {
-  const stored = await kv.getWithMetadata<SnapshotMeta>(key(id), "arrayBuffer");
+  let stored;
+  try {
+    stored = await kv.getWithMetadata<SnapshotMeta>(key(id), "arrayBuffer");
+  } catch (e) {
+    throw storageReadError(e);
+  }
   if (stored.value === null) return null;
   const createdAtMs = stored.metadata?.createdAtMs;
   return {
     data: stored.value,
     createdAtMs:
       typeof createdAtMs === "number" && Number.isFinite(createdAtMs) ? createdAtMs : null,
+    sanitized: stored.metadata?.sanitized === true,
   };
 }
 
@@ -194,6 +235,9 @@ export interface LoadedSnapshot {
 export async function loadSnapshot(kv: KVNamespace, id: string): Promise<LoadedSnapshot | null> {
   const stored = await loadSnapshotGzip(kv, id);
   if (stored === null) return null;
-  const payload = JSON.parse(new TextDecoder().decode(await gunzip(stored.data))) as SharePayload;
-  return { payload, createdAtMs: stored.createdAtMs };
+  const parsed = JSON.parse(new TextDecoder().decode(await gunzip(stored.data))) as SharePayload;
+  return {
+    payload: stored.sanitized ? parsed : sanitizePayload(parsed),
+    createdAtMs: stored.createdAtMs,
+  };
 }

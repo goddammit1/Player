@@ -4,12 +4,13 @@ import { readBodyLimited } from "../src/gzip";
 import { canonicalJson, idCandidates, sha256, toHex } from "../src/id";
 import { MAX_COMPRESSED_BYTES } from "../src/limits";
 import {
+  loadSnapshotGzip,
   saveSnapshot,
   snapshotCacheControl,
   snapshotMaxAgeSeconds,
   SNAPSHOT_TTL_MS,
 } from "../src/storage";
-import { validatePayload, type SharePayload } from "../src/validate";
+import { sanitizePayload, validatePayload, type SharePayload } from "../src/validate";
 
 const payload: SharePayload = validatePayload({
   format: "player_playlist_share",
@@ -106,6 +107,87 @@ describe("saveSnapshot storage failures", () => {
     });
   });
 
+  it("maps a read failure during upload to 503 storage-read", async () => {
+    const kv = {
+      getWithMetadata: async () => {
+        throw new Error("KV GET failed: 429 read quota exceeded");
+      },
+    } as unknown as KVNamespace;
+
+    await expect(saveSnapshot(kv, payload)).rejects.toMatchObject({
+      status: 503,
+      headers: {
+        "retry-after": "3600",
+        "x-share-error": "storage-read-quota",
+      },
+    });
+  });
+
+  it("maps a read failure during download to 503 storage-read", async () => {
+    const kv = {
+      getWithMetadata: async () => {
+        throw new Error("KV GET failed: 429 read quota exceeded");
+      },
+    } as unknown as KVNamespace;
+
+    await expect(loadSnapshotGzip(kv, "AAAAAAAAAA")).rejects.toMatchObject({
+      status: 503,
+      headers: {
+        "retry-after": "3600",
+        "x-share-error": "storage-read-quota",
+      },
+    });
+  });
+
+  it("does not report a renewal when the stored timestamp did not change", async () => {
+    const digest = await sha();
+    const createdAtMs = Date.now() - (SNAPSHOT_TTL_MS - 90_000);
+    const kv = {
+      getWithMetadata: async () => ({
+        value: new Blob([]).stream(),
+        metadata: { sha: digest, createdAtMs, sanitized: true },
+      }),
+      put: async () => {
+        throw new Error("KV PUT failed: 429 quota exceeded");
+      },
+    } as unknown as KVNamespace;
+
+    await expect(saveSnapshot(kv, payload)).rejects.toMatchObject({
+      status: 503,
+      headers: {
+        "retry-after": "3600",
+        "x-share-error": "storage-quota",
+      },
+    });
+  });
+
+  it("accepts a concurrent renewal only when its timestamp is newer", async () => {
+    const digest = await sha();
+    const oldCreatedAt = Date.now() - (SNAPSHOT_TTL_MS - 90_000);
+    const newCreatedAt = oldCreatedAt + 5_000;
+    let reads = 0;
+    const kv = {
+      getWithMetadata: async () => {
+        reads++;
+        return {
+          value: new Blob([]).stream(),
+          metadata: {
+            sha: digest,
+            createdAtMs: reads === 1 ? oldCreatedAt : newCreatedAt,
+            sanitized: true,
+          },
+        };
+      },
+      put: async () => {
+        throw new Error("KV PUT failed: 429 per-key write limit");
+      },
+    } as unknown as KVNamespace;
+
+    const saved = await saveSnapshot(kv, payload);
+    expect(saved.written).toBe(false);
+    expect(saved.createdAtMs).toBe(newCreatedAt);
+  });
+
   it("maps other write failures to a short Retry-After", async () => {
     const kv = {
       getWithMetadata: async () => ({ value: null, metadata: null }),
@@ -145,5 +227,40 @@ describe("saveSnapshot storage failures", () => {
     expect(saved.written).toBe(false);
     expect(saved.id).toBe(idCandidates(await sha256(canonical))[0]);
     expect(saved.createdAtMs).toBe(createdAtMs);
+  });
+});
+
+describe("sanitizePayload", () => {
+  it("removes temporary authorization keys recursively", () => {
+    const dirty: SharePayload = {
+      ...payload,
+      playlist: {
+        ...payload.playlist,
+        tracks: [
+          {
+            ...payload.playlist.tracks[0],
+            extra: {
+              transcodings: [
+                { url: "https://api.example/t/1", trackAuthorization: "secret" },
+              ],
+              track_authorization: "secret-too",
+              keep: 1,
+            },
+          },
+        ],
+      },
+    };
+
+    const clean = sanitizePayload(dirty);
+    expect(clean.playlist.tracks[0].extra).toEqual({
+      transcodings: [{ url: "https://api.example/t/1" }],
+      keep: 1,
+    });
+    // Исходный объект не мутируется.
+    expect(dirty.playlist.tracks[0].extra?.track_authorization).toBe("secret-too");
+    expect(
+      (dirty.playlist.tracks[0].extra?.transcodings as Array<Record<string, unknown>>)[0]
+        .trackAuthorization,
+    ).toBe("secret");
   });
 });

@@ -214,7 +214,11 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
 ```bash
 cd share-server
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run backfill-ttl
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run sanitize-snapshots
 ```
+
+`sanitize-snapshots` убирает из ранее сохранённых снимков временные поля
+источника (SoundCloud `trackAuthorization`), сохраняя ID и срок жизни.
 
 Свой домен (INF-02) отложен: на публичный запуск боевой адрес —
 `https://player-share-server.player-share-server.workers.dev`, он зафиксирован

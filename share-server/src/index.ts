@@ -1,11 +1,11 @@
 import { GeniusEnv, handleGeniusSearch } from "./genius";
-import { gunzipLimited, readBodyLimited } from "./gzip";
+import { gunzip, gunzipLimited, gzip, readBodyLimited } from "./gzip";
 import { HttpError, errorJson, json } from "./http";
-import { ID_PATTERN } from "./id";
+import { ID_PATTERN, canonicalJson } from "./id";
 import { MAX_COMPRESSED_BYTES, MAX_DECOMPRESSED_BYTES } from "./limits";
 import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
 import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotCacheControl } from "./storage";
-import { validatePayload } from "./validate";
+import { sanitizePayload, validatePayload, type SharePayload } from "./validate";
 
 export interface Env extends GeniusEnv {
   PLAYLISTS: KVNamespace;
@@ -86,23 +86,42 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
   );
 }
 
+/** Меняется при очистке старых снимков: прежние edge-записи перестают находиться. */
+const SNAPSHOT_CACHE_VERSION = "2";
+
+function snapshotCacheKey(request: Request): Request {
+  const url = new URL(request.url);
+  url.searchParams.set("__snapshot", SNAPSHOT_CACHE_VERSION);
+  return new Request(url.toString(), { method: "GET" });
+}
+
 async function getSnapshot(id: string, request: Request, env: Env): Promise<Response> {
   if (!ID_PATTERN.test(id)) {
     return errorJson(404, "Playlist not found", { "cache-control": "no-store" });
   }
 
   const cache = caches.default;
-  const cached = await cache.match(request);
+  const cacheKey = snapshotCacheKey(request);
+  const cached = await cache.match(cacheKey);
   if (cached) return withCacheStatus(cached, "HIT");
 
   const stored = await loadSnapshotGzip(env.PLAYLISTS, id);
   if (stored === null) {
     return errorJson(404, "Playlist not found", { "cache-control": "no-store" });
   }
+  let body: ArrayBuffer | Uint8Array = stored.data;
+  if (!stored.sanitized) {
+    // Старый gzip мог сохранить временный токен источника. Новые записи
+    // помечены sanitized, поэтому распаковка здесь нужна только для старых.
+    const parsed = JSON.parse(
+      new TextDecoder().decode(await gunzip(stored.data)),
+    ) as SharePayload;
+    body = await gzip(new TextEncoder().encode(canonicalJson(sanitizePayload(parsed))));
+  }
   // Снимки неизменяемы, но ссылка живёт 180 дней: HTTP-кэш не должен
   // переживать запись в KV, иначе удалённый снимок ещё год отдаётся из кэша.
   const cacheControl = snapshotCacheControl(stored.createdAtMs, { immutable: true });
-  const response = new Response(stored.data, {
+  const response = new Response(body, {
     headers: {
       "content-type": "application/gzip",
       "cache-control": cacheControl,
@@ -112,7 +131,7 @@ async function getSnapshot(id: string, request: Request, env: Env): Promise<Resp
   if (cacheControl !== "no-store") {
     try {
       // Повторные импорты одной ссылки не читают KV в том же дата-центре.
-      await cache.put(request, response.clone());
+      await cache.put(cacheKey, response.clone());
     } catch (e) {
       console.error("[share] edge cache put failed", e);
     }

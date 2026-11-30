@@ -197,6 +197,40 @@ describe("POST /api/p + GET /api/p/:id", () => {
     expect(stored.playlist.tracks[0].extra.trackAuthorization).toBeUndefined();
   });
 
+  it("sanitizes a snapshot stored before the allowlist", async () => {
+    const id = "OldAuthSna";
+    const oldPayload = {
+      format: "player_playlist_share",
+      version: 1,
+      playlist: {
+        name: "Old snapshot",
+        tracks: [
+          {
+            id: "t1",
+            source_id: "soundcloud",
+            title: "X",
+            artist: "Y",
+            extra: {
+              transcodings: [{ url: "https://api.example/t/1" }],
+              trackAuthorization: "secret-token",
+            },
+          },
+        ],
+      },
+    };
+    await kv.put(`p:${id}`, await gzipBytes(JSON.stringify(oldPayload)), {
+      metadata: { sha: "old", createdAtMs: Date.now() - 1_000 },
+    });
+
+    const got = await call(`/api/p/${id}`);
+    expect(got.status).toBe(200);
+    const stored = JSON.parse(await gunzipText(await got.arrayBuffer()));
+    expect(stored.playlist.tracks[0].extra).toEqual({
+      transcodings: [{ url: "https://api.example/t/1" }],
+    });
+    expect(stored.playlist.tracks[0].extra.trackAuthorization).toBeUndefined();
+  });
+
   it.each([
     ["wrong format", { ...payload(), format: "player_playlists_backup" }],
     ["unsupported version", { ...payload(), version: 2 }],
