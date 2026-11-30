@@ -68,6 +68,10 @@ if (-not $apksigner) {
     $cmd = Get-Command apksigner -ErrorAction SilentlyContinue
     if ($cmd) { $apksigner = $cmd.Source }
 }
+if (-not $apksigner) {
+    Write-Error 'apksigner not found (checked Android SDK build-tools and PATH). Refusing to install an unverified APK.'
+    exit 1
+}
 
 # aapt reads the package id from the APK manifest. Never trust the file name.
 $aapt = Find-AndroidBuildTool -Name 'aapt.exe'
@@ -84,6 +88,29 @@ if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
 
 $appId = $script:ExpectedApplicationId
 Write-Host "APK package: $builtAppId"
+
+# Verify the signature before touching the device. A non-zero apksigner exit
+# must abort even in PowerShell 7, where native failures are not terminating.
+$javaHomeCandidates = @(
+    "$env:LOCALAPPDATA\Android\Android Studio\jbr"
+    "C:\Program Files\Android\Android Studio\jbr"
+    "C:\Program Files\Java\jdk-17.0.3"
+)
+foreach ($jh in $javaHomeCandidates) {
+    if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
+}
+$signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $apk
+if (-not $signature.Ok) {
+    Write-Host $signature.Output
+    Write-Error "APK failed apksigner verify (exit $($signature.ExitCode)). Refusing to install."
+    exit 1
+}
+if (-not (Test-ExpectedReleaseCertificate -Sha256 $signature.Sha256)) {
+    $actual = if ($signature.Sha256) { $signature.Sha256 } else { '<missing>' }
+    Write-Error "APK is signed with '$actual', expected release certificate '$($script:ExpectedReleaseCertificateSha256)'. Refusing to install."
+    exit 1
+}
+Write-Host "APK certificate SHA-256: $($signature.Sha256)"
 
 Write-Host "Using adb: $adb"
 
@@ -105,23 +132,6 @@ if ($offline.Count -gt 0) {
 if ($connected.Count -eq 0) {
     Write-Error 'No connected devices. Enable USB debugging, use a data cable, and check adb devices.'
     exit 1
-}
-
-# Print APK certificate fingerprint for diagnosis.
-if ($apksigner) {
-    Write-Host ''
-    Write-Host 'APK signing certificate (SHA-256):' -ForegroundColor Cyan
-    $javaHomeCandidates = @(
-        "$env:LOCALAPPDATA\Android\Android Studio\jbr"
-        "C:\Program Files\Android\Android Studio\jbr"
-        "C:\Program Files\Java\jdk-17.0.3"
-    )
-    foreach ($jh in $javaHomeCandidates) {
-        if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
-    }
-    & $apksigner verify --print-certs $apk 2>&1 |
-        Select-String -Pattern 'SHA-256 digest' |
-        ForEach-Object { Write-Host "  $_" }
 }
 
 # Print installed app certificate fingerprint, if the app is already installed.

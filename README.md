@@ -124,8 +124,8 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
    | Команда | Что делает |
    |---------|------------|
    | `tools\run.ps1` | `flutter run`, аргументы пробрасываются (`-d windows` и т.п.) |
-   | `tools\build_release.ps1 [--split-per-abi]` | release APK; нужен HTTPS `SHARE_BASE_URL`; `GENIUS_TOKEN` вырезается, `--dart-define*` запрещены; package id проверяется в исходнике и в каждом готовом APK; старые выходные APK удаляются перед сборкой |
-   | `tools\install_release.ps1 [-AllowUninstall] [-Apk <path>]` | установка APK или выбранного ABI; package id проверяется до ADB, при конфликте удаление только по явному флагу |
+   | `tools\build_release.ps1 [--split-per-abi]` | release APK; нужен HTTPS `SHARE_BASE_URL`; `GENIUS_TOKEN` вырезается, `--dart-define*` запрещены; package id и подпись проверяются в каждом готовом APK; старые выходные APK удаляются перед сборкой |
+   | `tools\install_release.ps1 [-AllowUninstall] [-Apk <path>]` | установка APK или выбранного ABI; package id и подпись проверяются до ADB, при конфликте удаление только по явному флагу |
    | `tools\test_release_guards.ps1` | положительные и отрицательные проверки package id, включая комментарии, регистр и debug APK |
    | `tools\build_windows.ps1 [-Zip]` | release-сборка `player.exe`, опционально zip; те же проверки, что у APK |
    | `tools\build_version_manifest.ps1 -Version <x.y.z>` | `build\version.json` для релиза (INF-03) |
@@ -373,8 +373,8 @@ Pllayer в Google Play: Android не разрешает две разные по
 `%APPDATA%\com.player\player` остаётся на месте. Пока установлены обе
 Android-версии, система может открыть старую по умолчанию или показать
 выбор приложения для `playerapp://`; обе версии называются «Player», поэтому
-после импорта удалите старую, чтобы ссылки однозначно открывали новую.
-HTTPS App Links появятся в DIST-01.
+после импорта удалите старую, а также debug-сборку, если она осталась, чтобы
+ссылки однозначно открывали новую. HTTPS App Links появятся в DIST-01.
 
 ### Windows
 

@@ -87,13 +87,54 @@ Check 'missing id is rejected' (($null -eq $actual) -and (-not (Test-ExpectedApp
 
 # Integration check: a real APK with the .debug suffix must not pass the
 # release package guard. Skipped when the debug APK has not been built.
-$debugApk = Join-Path (Split-Path $PSScriptRoot -Parent) 'build\app\outputs\flutter-apk\app-debug.apk'
+$projectRoot = Split-Path $PSScriptRoot -Parent
+$debugApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-debug.apk'
 $aapt = Find-AndroidBuildTool -Name 'aapt.exe'
 if ($aapt -and (Test-Path $debugApk)) {
     $debugId = Get-ApkApplicationId -Aapt $aapt -Apk $debugApk
     Check 'built debug APK is rejected for release' (-not (Test-ExpectedApplicationId -Actual $debugId))
 } else {
     Write-Host 'SKIP  built debug APK check (aapt or APK missing)' -ForegroundColor Yellow
+}
+
+# Signature guard: apksigner may reject a file while PowerShell continues.
+# The helper must return Ok=false and the release certificate must be checked.
+$apksigner = Find-AndroidBuildTool -Name 'apksigner.bat'
+if ($apksigner) {
+    $javaHomeCandidates = @(
+        "$env:LOCALAPPDATA\Android\Android Studio\jbr"
+        "C:\Program Files\Android\Android Studio\jbr"
+        "C:\Program Files\Java\jdk-17.0.3"
+    )
+    foreach ($jh in $javaHomeCandidates) {
+        if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
+    }
+
+    $releaseApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-release.apk'
+    if (Test-Path $releaseApk) {
+        $releaseSig = Get-ApkSignerInfo -Apksigner $apksigner -Apk $releaseApk
+        Check 'built release APK passes apksigner' ($releaseSig.Ok)
+        Check 'built release APK uses the release certificate' (Test-ExpectedReleaseCertificate -Sha256 $releaseSig.Sha256)
+    } else {
+        Write-Host 'SKIP  built release APK signature check (APK missing)' -ForegroundColor Yellow
+    }
+
+    if (Test-Path $debugApk) {
+        $debugSig = Get-ApkSignerInfo -Apksigner $apksigner -Apk $debugApk
+        Check 'debug APK signature is rejected for release' ($debugSig.Ok -and -not (Test-ExpectedReleaseCertificate -Sha256 $debugSig.Sha256))
+    }
+
+    # A .apk that is not a signed Android package: apksigner exits non-zero.
+    $badApk = Join-Path ([System.IO.Path]::GetTempPath()) ("player-unsigned-" + [guid]::NewGuid().ToString('N') + ".apk")
+    try {
+        Set-Content -Path $badApk -Value 'not a signed android package'
+        $badSig = Get-ApkSignerInfo -Apksigner $apksigner -Apk $badApk
+        Check 'apksigner failure is detected for an unsigned/invalid APK' (-not $badSig.Ok)
+    } finally {
+        Remove-Item -LiteralPath $badApk -Force -ErrorAction SilentlyContinue
+    }
+} else {
+    Write-Host 'SKIP  signature checks (apksigner missing)' -ForegroundColor Yellow
 }
 
 if ($failures -gt 0) {

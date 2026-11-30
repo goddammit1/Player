@@ -100,6 +100,10 @@ if (-not $apksigner) {
     $cmd = Get-Command apksigner -ErrorAction SilentlyContinue
     if ($cmd) { $apksigner = $cmd.Source }
 }
+if (-not $apksigner) {
+    Write-Error 'apksigner not found (checked Android SDK build-tools and PATH). A release APK must be signature-verified.'
+    exit 1
+}
 
 # aapt reads the package id from the built APK. Without it the late check
 # cannot prove which application will be installed.
@@ -197,24 +201,31 @@ try {
         Write-Host "Package: $($_.Package)"
     }
 
-    if ($apksigner) {
-        Write-Host ''
-        Write-Host 'APK signing certificate (SHA-256):' -ForegroundColor Cyan
-        # apksigner needs JAVA_HOME. Try Android Studio bundled JBR first.
-        $javaHomeCandidates = @(
-            "$env:LOCALAPPDATA\Android\Android Studio\jbr"
-            "C:\Program Files\Android\Android Studio\jbr"
-            "C:\Program Files\Java\jdk-17.0.3"
-        )
-        foreach ($jh in $javaHomeCandidates) {
-            if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
+    Write-Host ''
+    Write-Host 'APK signing certificate (SHA-256):' -ForegroundColor Cyan
+    # apksigner needs JAVA_HOME. Try Android Studio bundled JBR first.
+    $javaHomeCandidates = @(
+        "$env:LOCALAPPDATA\Android\Android Studio\jbr"
+        "C:\Program Files\Android\Android Studio\jbr"
+        "C:\Program Files\Java\jdk-17.0.3"
+    )
+    foreach ($jh in $javaHomeCandidates) {
+        if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
+    }
+    foreach ($item in $verified) {
+        $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $item.Path
+        if (-not $signature.Ok) {
+            Write-Host $signature.Output
+            Write-Error "APK $($item.Path) failed apksigner verify (exit $($signature.ExitCode)). Refusing to report success."
+            exit 1
         }
-        foreach ($item in $verified) {
-            if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }
-            & $apksigner verify --print-certs $item.Path 2>&1 |
-                Select-String -Pattern 'SHA-256 digest' |
-                ForEach-Object { Write-Host "  $_" }
+        if (-not (Test-ExpectedReleaseCertificate -Sha256 $signature.Sha256)) {
+            $actual = if ($signature.Sha256) { $signature.Sha256 } else { '<missing>' }
+            Write-Error "APK $($item.Path) is signed with '$actual', expected release certificate '$($script:ExpectedReleaseCertificateSha256)'."
+            exit 1
         }
+        if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }
+        Write-Host "  SHA-256: $($signature.Sha256)"
     }
 
     Write-Host ''
