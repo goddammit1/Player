@@ -46,13 +46,25 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Короткие ссылки на плейлисты: playerapp://p/<id> (share-server/).
-                 https-фильтр с autoVerify добавится вместе с доменом. -->
+            <!-- Короткие ссылки на плейлисты: playerapp://p/<id> и
+                 https://<host>/p/<id> (share-server/). HTTPS-фильтр проверяется
+                 Android при установке через
+                 https://<host>/.well-known/assetlinks.json; host должен
+                 совпадать с PUBLIC_BASE_URL (share-server/wrangler.jsonc). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="playerapp" android:host="p"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net"
+                    android:pathPrefix="/p/"/>
             </intent-filter>
         </activity>
 

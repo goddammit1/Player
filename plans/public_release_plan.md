@@ -1,20 +1,20 @@
 # План подготовки приложения к публичному распространению
 
-> **Срез проверки:** 30 ноября 2026 года, повторная приёмка больших POST и исправлений Cloud Function для INF-02 в рабочем дереве на базе `main` (`d6afa55`). Последняя боевая серия выполнена на Worker `ec614230…` и Cloud Function `d4e8otj…`, спецификация шлюза 1.3.0, версия в `pubspec.yaml` — `4.1.0+38`. Опубликованный тег `v4.1.0` указывает на более ранний коммит `6712a0c`. [Релиз v4.1.0](https://github.com/goddammit1/Player/releases/tag/v4.1.0)
+> **Срез проверки:** 1 декабря 2026 года, реализация и приёмка HTTPS App Links (DIST-01) в рабочем дереве на базе `main` (`5db5478`). Боевой Worker `44a07e8a…`, спецификация шлюза 1.4.0, версия в `pubspec.yaml` — `4.1.0+38`. Опубликованный тег `v4.1.0` указывает на более ранний коммит `6712a0c`. [Релиз v4.1.0](https://github.com/goddammit1/Player/releases/tag/v4.1.0)
 > **Платформы:** Android (основная), Windows (десктоп), iOS (сборка без подписи через Codemagic)
 > **Цель:** перевести плеер из режима «для личного использования» в продукт, готовый к публичной раздаче сотням и тысячам пользователей без падения инфраструктуры, юридических конфликтов и тупиков в UX.
 
-Из 18 задач выполнены 6 (LEG-01, INF-01, INF-02, SRC-01, SRC-02, DIAG-01). Частично выполнены 4 (LEG-02, ID-01, INF-03, DIST-03). Остальные 8 открыты. Аудит зависимостей входит в проверку лицензий. У INF-01 остаётся только внешний follow-up — отзыв старого токена через Genius Support.
+Из 18 задач выполнены 7 (LEG-01, INF-01, INF-02, SRC-01, SRC-02, DIAG-01, DIST-01). Частично выполнены 4 (LEG-02, ID-01, INF-03, DIST-03). Остальные 7 открыты. Аудит зависимостей входит в проверку лицензий. У INF-01 остаётся только внешний follow-up — отзыв старого токена через Genius Support.
 
-## Следующие шаги — DIST-01
+## Следующие шаги — SRC-03
 
-Боевой `GET /api/genius/search` отвечает `200`, повторный запрос даёт `x-genius-cache: HIT`, клиент без токена получает обложку и текст. Пул ключей, кэш и обработка ошибок закрыты; боевой Worker выложен (`Version ID eed31144…`). iOS-сборка с `SHARE_BASE_URL` прошла в Codemagic (`6b0d7fd4…`, `Runner.app.zip` 12,5 МБ) и на macOS 26 / Xcode 26.6 (`Runner.app` 30,8 МБ). Старый токен из `v4.1.0` всё ещё активен (8 874 остатка), но изолирован в отдельном API client `app`; боевой `GENIUS_TOKENS` переведён на новый client `Player` — первый запрос дал `200` и `x-genius-remaining: 9999`. Стабильность обложек и текстов больше не зависит от старого ключа; остаётся гигиеническое удаление старого клиента через support.
+HTTPS App Links закрыты 1 декабря 2026 года. Боевой `GET /.well-known/assetlinks.json` на шлюзе отдаёт `200` без редиректа и `application/json`; Google Digital Asset Links подтвердил связку `io.github.goddammit1.player` с сертификатом `42:C1:…:EE:08`. В release APK есть `autoVerify`-фильтр для `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net/p/`; на OnePlus домен в состоянии `verified`, холодная и тёплая https-ссылка открывают импорт 3 000 треков. Worker `44a07e8a…`, спецификация шлюза 1.4.0. Схема `playerapp://` остаётся запасной; собственный домен по-прежнему отложен.
 
-INF-02 закрыт для ближайшего релиза. Android без VPN принят на Beeline Wi‑Fi и LTE, Windows release собран с адресом Yandex API Gateway, исправления учёта повторов подтверждены. В последней серии больших POST прошли 9 из 10, один запрос на 166 278 Б вернул `503` после восьми попыток. Остаточный риск принят, проверка маршрута через VPS и свой домен перенесена в конец плана. В ID-01 подтверждены совместная установка, свежесть ABI-APK, обязательная проверка подписи и импорт по `playerapp://` при холодном и тёплом запуске. Открыты распознавание, апдейтер и сборка iOS. Следующая задача по ссылкам — HTTPS App Links в DIST-01. [Перепроверка ID-01](#перепроверка-dec8d64), [VPS и собственный домен](#vps-и-собственный-домен)
+INF-02 закрыт для ближайшего релиза. Android без VPN принят на Beeline Wi‑Fi и LTE, Windows release собран с адресом Yandex API Gateway, исправления учёта повторов подтверждены. В последней серии больших POST прошли 9 из 10, один запрос на 166 278 Б вернул `503` после восьми попыток. Остаточный риск принят, проверка маршрута через VPS и свой домен перенесена в конец плана. В ID-01 подтверждены совместная установка, свежесть ABI-APK, обязательная проверка подписи и импорт по `playerapp://` при холодном и тёплом запуске. Открыты распознавание, апдейтер и сборка iOS. Следующий пункт по порядку — SRC-03: прокси и индикатор недоступности SoundCloud. [Перепроверка ID-01](#перепроверка-dec8d64), [VPS и собственный домен](#vps-и-собственный-домен)
 
 ## Журнал выполнения
 
-Записи за 29 ноября описывают сделанные тогда изменения. Сводка и матрица учитывают проверку 30 ноября.
+Записи за 29 ноября описывают сделанные тогда изменения. Сводка и матрица учитывают проверку 1 декабря.
 
 | Дата | Пункт | Что сделано |
 |---|---|---|
@@ -66,8 +66,10 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
 | 2026-12-01 | **ID-01, перепроверка `dec8d64`** 🟡 | Windows PowerShell 5.1 и PowerShell 7.6.9 отклонили неподписанный APK, чужой сертификат и отсутствие `apksigner`. Установщик завершился до вызова ADB. Сборка всё ещё печатает `Build succeeded` до отказа проверки подписи. [Результаты перепроверки](#перепроверка-dec8d64) |
 | 2026-12-01 | **ID-01, порядок вывода сборки** ✅ | `Build succeeded` и `Built APKs` перенесены после проверки package id и подписи всех APK. Отрицательный прогон с debug-подписью и правильным ID вернул `1` без сообщения об успехе и списка; успешная сборка печатает сертификат `42:C1:…:EE:08`, затем успех и список. |
 | 2026-11-30 | **INF-01, изоляция Genius** ✅ | Создан новый API client `Player`; его access token (SHA-256 `847f773b…`) записан в `GENIUS_TOKENS`. Первый боевой запрос — `200`, `x-genius-remaining: 9999`, reset 86 400 с. Старый client `app` (`132731`) с раскрытым токеном `c8347971…` (8 874 остатка) изолирован: его токены могут выжечь только свою квоту. UI Genius не даёт удалить/отозвать клиента (Edit только Save, All API Clients без delete, поиск support без результата); удаление старого — через support, на стабильность больше не влияет. |
+| 2026-12-01 | **DIST-01, assetlinks и guard** ✅ | Worker отдаёт `GET/HEAD /.well-known/assetlinks.json` без редиректа (`application/json`, `max-age=3600`) с `io.github.goddammit1.player` и сертификатом `42:C1:…:EE:08`. В спецификацию шлюза 1.4.0 добавлен статический маршрут до catch-all. В манифест добавлен `autoVerify`-фильтр `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net/p/`. `release_id_guard.ps1` и `build_release.ps1` проверяют совпадение `env.json`, `PUBLIC_BASE_URL`, `android:host` и `assetlinks.ts`; `test_release_guards.ps1` — пакет, сертификат и `handle_all_urls` (18 проверок). 91 тест Worker (+3), `typecheck` чистый. Worker `44a07e8a…`, шлюз `ACTIVE`. |
+| 2026-12-01 | **DIST-01, приёмка** ✅ | Боевой шлюз: `/.well-known/assetlinks.json` — `200` без редиректа, Google Digital Asset Links вернул statement с пакетом и сертификатом (`maxAge` 3 599 с). Release APK 162,7 МБ собран с новым фильтром, `aapt` подтвердил `autoVerify`, `https`, хост и `/p/`; установлен поверх прежней версии. На OnePlus `pm get-app-links` — домен `verified`. Холодная ссылка на снимок 3 000 треков открыла Player напрямую и диалог «Import playlist?»; тёплая ссылка с `singleTop` доставлена в текущий экземпляр и снова показала диалог. [Скриншоты](../build/device_screens/dist01_https_cold.png), [тёплый запуск](../build/device_screens/dist01_https_warm.png) |
 
-**Проверено на устройстве** (OnePlus PLC110, Android 16, debug `com.player.player.debug`, 4.1.0+38):
+**Проверено на устройстве** (OnePlus PLC110, Android 16; debug `com.player.player.debug` и release `io.github.goddammit1.player`, 4.1.0+38):
 
 - About: все новые плитки; экран лицензий и полный текст GPL-3.0 для `Soulseek.NET`.
 - Licenses: шапка с иконкой/версией/копирайтом, поиск (`gpl` → Player, Soulseek.NET, Vibra), чипы типов, детальная страница GPL с сохранёнными абзацами; «Source code» открывает браузер.
@@ -76,6 +78,7 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
 - Sources: невалидный URL отклоняется, валидное зеркало сохраняется и нормализуется, Reset возвращает `https://rmr.muzmo.cc`.
 - Soulseek: Generate account создал `user_bc904157`, сохранил и подключил к сети; на экране видно уведомление о модифицированном Soulseek.NET (Additional Terms §7).
 - Check for updates: `version.json` вернул 404 → прозрачный фолбэк на GitHub API → «You're up to date».
+- DIST-01 (release `io.github.goddammit1.player`): `pm get-app-links` — `verified`; холодная и тёплая `https://…/p/MT4YnFEV26` открыли диалог импорта 3 000 треков. Скриншоты: `build/device_screens/dist01_https_cold.png`, `build/device_screens/dist01_https_warm.png`.
 - Логи: `build/device_logs_2026-11-29.txt`; скриншоты: `build/device_screens/`.
 
 ---
@@ -111,7 +114,7 @@ INF-02 закрыт для ближайшего релиза. Android без VPN
 | **UX-02** | **P1** | UX / Онбординг | Короткий онбординг при первом запуске (источники, Soulseek lossless, плитка Shazam, бэкапы) | `lib/ui/pages/home_page.dart`, `lib/ui/widgets/` |
 | **UX-03** | **P2** | Десктоп | Windows: один экземпляр приложения, сворачивание в трей, глобальные/локальные хоткеи | `windows/runner/`, `lib/ui/desktop/desktop_shell.dart` |
 | **UX-04** | **P2** | Источники | Поддержка локальных аудиофайлов с устройства (MP3/FLAC/M4A) | `lib/sources/local_files_source.dart` *(новое)* |
-| **DIST-01**| **P1** | Доставка | HTTPS Android App Links (`assetlinks.json` на своём домене) вместо только `playerapp://` | `android/app/src/main/AndroidManifest.xml`, `share-server/src/index.ts` |
+| **DIST-01**| **P1** | Доставка | ✅ HTTPS Android App Links: `assetlinks.json` на Worker и шлюзе, `autoVerify`-фильтр для `/p/`, холодная и тёплая ссылка проверены на OnePlus | `android/app/src/main/AndroidManifest.xml`, `share-server/src/index.ts`, `share-server/src/assetlinks.ts`, `share-server/gateway.yaml` |
 | **DIST-02**| **P1** | Доставка | CI/CD (GitHub Actions): автосборка `--split-per-abi` APK, Windows ZIP (установщик опционален) и SHA-256 | `.github/workflows/release.yml` *(новое)*, `tools/build_release.ps1`, `tools/build_windows.ps1` |
 | **DIST-03**| **P1** | Доставка | 🟡 Поддержка Obtainium и понятный гайд по обходу Google Play Protect / Windows SmartScreen | `README.md`, страница релиза |
 
@@ -481,14 +484,24 @@ Cache-Control: public, s-maxage=300
 
 ## 7. Блок 6 — Сборка, доставка и обход защит ОС (P1)
 
-### DIST-01. HTTPS Deep Links (Android App Links)
-**Проблема:**
-- Сейчас в `AndroidManifest.xml:51-56` зарегистрирована только кастомная схема `playerapp://p/<id>`. В Telegram, WhatsApp и большинстве мессенджеров ссылки `playerapp://...` не являются кликабельными.
-- В комментарии `AndroidManifest.xml:50` уже отмечено: *«https-фильтр с autoVerify добавится вместе с доменом»*.
+### DIST-01. HTTPS Deep Links (Android App Links) ✅
+**Статус:** выполнено 1 декабря 2026 года. Боевой Worker `44a07e8a…`, спецификация шлюза 1.4.0.
 
-**Что сделать на публичном адресе `share-server`.**
-1. Для `io.github.goddammit1.player` отдавать по HTTPS без перенаправлений `/.well-known/assetlinks.json` с отношением `delegate_permission/common.handle_all_urls`, `namespace: android_app`, этим `package_name` и `sha256_cert_fingerprints` релизного сертификата `42:C1:…:EE:08`. Если доменом релиза остаётся служебный адрес шлюза, `assetlinks.json` нужно добавить в маршруты шлюза и Worker. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
-2. В `AndroidManifest.xml` добавить `intent-filter` с `android:autoVerify="true"`, `android:scheme="https"`, `android:host="<домен>"` и `android:pathPrefix="/p/"`.
+**Проблема:**
+- Раньше в `AndroidManifest.xml` была только кастомная схема `playerapp://p/<id>`. В Telegram, WhatsApp и большинстве мессенджеров такие ссылки не кликабельны.
+- Обычная https-ссылка на `/p/<id>` открывалась в браузере, а не в приложении.
+
+**Что сделано на публичном адресе `share-server`.**
+1. `share-server/src/assetlinks.ts` и маршрут `GET/HEAD /.well-known/assetlinks.json` в Worker: без перенаправлений, `application/json`, `delegate_permission/common.handle_all_urls`, `namespace: android_app`, `io.github.goddammit1.player` и SHA-256 релизного сертификата `42:C1:…:EE:08`.
+2. В `share-server/gateway.yaml` статический маршрут `/.well-known/assetlinks.json` добавлен до catch-all, чтобы служебный домен Yandex API Gateway отдавал файл с `200`, а не `404`. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
+3. В `AndroidManifest.xml` добавлен `intent-filter` с `android:autoVerify="true"`, `android:scheme="https"`, `android:host="d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net"` и `android:pathPrefix="/p/"`. Схема `playerapp://` осталась запасным путём.
+4. Разбор ссылок менять не пришлось: `MainActivity` и `PlaylistShareService.parseId` уже принимали `https://<host>/p/<id>` и извлекали только 10-символьный ID; загрузка идёт с настроенного `SHARE_BASE_URL`, а не с произвольного origin.
+5. `tools/release_id_guard.ps1` и `tools/build_release.ps1` теперь сверяют `env.json`, `PUBLIC_BASE_URL`, `android:host` и `assetlinks.ts`; расхождение останавливает релизную сборку. `tools/test_release_guards.ps1` проверяет пакет, сертификат и `handle_all_urls`.
+
+**Приёмка.**
+- Шлюз: `200`, `application/json`, без `Location`; `HEAD` — `200`. Google Digital Asset Links API вернул statement с пакетом и сертификатом.
+- APK: `aapt dump xmltree` подтверждает `autoVerify`, `https`, хост и `/p/`; подпись `42:C1:…:EE:08`.
+- OnePlus: `pm get-app-links io.github.goddammit1.player` — домен `verified`. Холодная и тёплая https-ссылка на снимок 3 000 треков открыли Player и диалог «Import playlist?». Скриншоты — `build/device_screens/dist01_https_cold.png` и `dist01_https_warm.png`.
 
 ### DIST-02. Автоматизация релизов в GitHub Actions и инсталлятор Windows
 **Проблема:**
@@ -525,7 +538,7 @@ Cache-Control: public, s-maxage=300
 4. **LEG-02.** При сборке из нового тега проверить ссылку на исходники. LEG-01, SRC-01 и DIAG-01 в рабочем дереве выполнены.
 
 ### Этап 2 — Удобство и стабильность для широкой аудитории (P1)
-5. **DIST-01.** Включить HTTPS App Links (`/.well-known/assetlinks.json`) на публичном адресе `share-server`.
+5. **DIST-01.** ✅ HTTPS App Links включены: `assetlinks.json` отдают Worker и шлюз, release APK проверяет домен, холодная и тёплая ссылка открывают импорт.
 6. **SRC-02 + SRC-03:** Ручная настройка зеркала Muzmo готова. Остаются прокси и индикатор доступности для SoundCloud.
 7. **UX-01 + UX-02:** Локализация интерфейса (`ru`/`en`) и стартовый онбординг.
 8. **INF-03 + DIST-02 + DIST-03:** Статический манифест обновлений, автосборка релизов в GitHub Actions, конфиг Obtainium.

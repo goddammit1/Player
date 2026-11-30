@@ -55,6 +55,34 @@ if (-not (Test-ExpectedApplicationId -Actual $sourceAppId)) {
     exit 1
 }
 
+# Android App Links: the APK can only claim links on a host whose
+# /.well-known/assetlinks.json lists this package and the release certificate.
+# Refuse a build whose manifest, env.json and Worker assets disagree.
+$manifestText = Get-Content (Join-Path $root 'android\app\src\main\AndroidManifest.xml') -Raw
+if (-not (Test-AppLinkHost -ManifestText $manifestText -HostName $shareUri.Host)) {
+    Write-Error "AndroidManifest.xml has no https autoVerify /p/ filter for '$($shareUri.Host)'. Shared links would open in a browser."
+    exit 1
+}
+$wranglerText = Get-Content (Join-Path $root 'share-server\wrangler.jsonc') -Raw
+$publicHost = Get-PublicShareHost -WranglerText $wranglerText
+if ([string]::IsNullOrWhiteSpace($publicHost) -or $publicHost -cne $shareUri.Host.ToLowerInvariant()) {
+    Write-Error "share-server PUBLIC_BASE_URL host '$publicHost' does not match SHARE_BASE_URL host '$($shareUri.Host)'. Links and App Links would diverge."
+    exit 1
+}
+$assetLinksText = Get-Content (Join-Path $root 'share-server\src\assetlinks.ts') -Raw
+if ((Get-AssetLinksPackageName -Text $assetLinksText) -cne $sourceAppId) {
+    Write-Error 'share-server/src/assetlinks.ts does not list the release applicationId.'
+    exit 1
+}
+if ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -cne $script:ExpectedReleaseCertificateSha256) {
+    Write-Error 'share-server/src/assetlinks.ts does not list the release signing certificate.'
+    exit 1
+}
+if (-not (Test-AssetLinksText -Text $assetLinksText)) {
+    Write-Error 'share-server/src/assetlinks.ts is missing handle_all_urls or android_app.'
+    exit 1
+}
+
 # Release-define bez klientskogo GENIUS_TOKEN, dazhe esli on est v env.json:
 # tokeny Genius hranyatsya v sekrete Worker (GENIUS_TOKENS).
 $releaseConfig = [ordered]@{}

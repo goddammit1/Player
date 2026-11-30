@@ -165,9 +165,14 @@ Kotlin-слой (плагин, foreground service, загрузки, кэш) н�
 
 «Share link» в меню плейлиста загружает его снимок на собственный сервер и
 возвращает короткую ссылку `<SHARE_BASE_URL>/p/<id>`. Ссылку открывают через
-«Import from link» (меню «+» / карточка «new playlist») или по deep link
-`playerapp://p/<id>` (Android). В браузере `/p/<id>` показывает страницу с
-треками и OG-превью для мессенджеров.
+«Import from link» (меню «+» / карточка «new playlist»). В браузере `/p/<id>`
+показывает страницу с треками и OG-превью для мессенджеров.
+
+На Android 12+ та же https-ссылка открывает приложение напрямую: домен
+публичного шлюза привязан к `io.github.goddammit1.player` и релизному
+сертификату через `/.well-known/assetlinks.json` (Android App Links,
+`android:autoVerify`). Схема `playerapp://p/<id>` остаётся запасной для старых
+Android, браузеров и сборок, у которых домен ещё не проверен.
 
 Сервер — Cloudflare Worker + KV в [`share-server/`](share-server), нужен Node.js:
 
@@ -215,6 +220,14 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
 Genius нет удаления клиента или отзыва отдельных access tokens, поэтому
 старый клиент удаляется через support; на стабильность обложек это уже не
 влияет.
+
+App Links: `/.well-known/assetlinks.json` отдают и Worker, и Yandex API
+Gateway. Файл перечисляет `io.github.goddammit1.player` и SHA-256 релизного
+сертификата; debug-сборка использует другой package id и сертификат, поэтому
+ссылки проверяются только у release APK. При смене домена или сертификата
+обновите `assetlinks.ts`, `android:host` в `AndroidManifest.xml` и
+`PUBLIC_BASE_URL` — `tools/build_release.ps1` откажется собирать релиз при
+расхождении.
 
 `SHARE_BASE_URL` в `env.json`:
 
@@ -370,11 +383,12 @@ Pllayer в Google Play: Android не разрешает две разные по
 Проверьте перенос, только потом удаляйте старую установку.
 
 Схема `playerapp://` и каталоги данных Windows не меняются:
-`%APPDATA%\com.player\player` остаётся на месте. Пока установлены обе
-Android-версии, система может открыть старую по умолчанию или показать
-выбор приложения для `playerapp://`; обе версии называются «Player», поэтому
-после импорта удалите старую, а также debug-сборку, если она осталась, чтобы
-ссылки однозначно открывали новую. HTTPS App Links появятся в DIST-01.
+`%APPDATA%\com.player\player` остаётся на месте. В следующей сборке
+https-ссылки на домен шлюза открывают Player напрямую (Android App Links).
+Пока установлены обе Android-версии, `playerapp://` может открыть старую по
+умолчанию или показать выбор приложения; обе версии называются «Player»,
+поэтому после импорта удалите старую, а также debug-сборку, если она осталась.
+После этого https-ссылки однозначно открывают новую версию.
 
 ### Windows
 

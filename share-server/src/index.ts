@@ -1,4 +1,5 @@
 import { UploadAdmission } from "./admission";
+import { ASSET_LINKS } from "./assetlinks";
 import { clientIp, isTrustedGateway } from "./client-ip";
 import { GeniusEnv, handleGeniusSearch } from "./genius";
 import { gunzip, gunzipLimited, gzip, readBodyLimited } from "./gzip";
@@ -39,6 +40,11 @@ export default {
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+
+  if (path === "/.well-known/assetlinks.json") {
+    if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
+    return assetLinksResponse(request.method === "HEAD");
+  }
 
   if (path === "/health") return new Response("ok");
 
@@ -231,5 +237,20 @@ function methodNotAllowed(allow: string): Response {
   return new Response(JSON.stringify({ error: "Method not allowed" }), {
     status: 405,
     headers: { allow, "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+/**
+ * Digital Asset Links. Тело фиксированное, поэтому отвечаем без KV и кэша
+ * приложения; edge-кэш может держать копию, но она обязана обновляться после
+ * смены сертификата. Редиректов быть не должно — Android их отклоняет.
+ */
+function assetLinksResponse(head: boolean): Response {
+  return new Response(head ? null : JSON.stringify(ASSET_LINKS), {
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "public, max-age=3600",
+      "x-content-type-options": "nosniff",
+    },
   });
 }

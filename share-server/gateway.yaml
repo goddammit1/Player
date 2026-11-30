@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: Player share-server gateway
-  version: 1.3.0
+  version: 1.4.0
 x-yc-apigateway:
   variables:
     # Секрет доверенной границы. Должен совпадать с секретом Worker
@@ -22,6 +22,37 @@ x-yc-apigateway:
       default: "unset"
       description: Service account allowed to invoke the upload function
 paths:
+  # Digital Asset Links для Android App Links. Android запрашивает этот файл
+  # без редиректов; статический маршрут должен обходить catch-all ниже.
+  "/.well-known/assetlinks.json":
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/.well-known/assetlinks.json
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://player-share-server.player-share-server.workers.dev/.well-known/assetlinks.json
+        method: HEAD
+        headers:
+          Host: player-share-server.player-share-server.workers.dev
+          Transfer-Encoding: ''
+          Connection: ''
+          X-Gateway-Token: ${var.gateway_token}
+        omitEmptyHeaders: true
+        timeouts:
+          connect: 5
+          read: 20
+
   /health:
     get:
       parameters:

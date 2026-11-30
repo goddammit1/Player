@@ -85,9 +85,27 @@ android {
 $actual = Get-ConfiguredApplicationId -GradleText $missing
 Check 'missing id is rejected' (($null -eq $actual) -and (-not (Test-ExpectedApplicationId -Actual $actual)))
 
+# App Links: manifest host, assetlinks package/certificate and PUBLIC_BASE_URL
+# must stay in sync. A stale host silently sends every shared link to a browser.
+$projectRoot = Split-Path $PSScriptRoot -Parent
+$manifestPath = Join-Path $projectRoot 'android\app\src\main\AndroidManifest.xml'
+$manifestText = Get-Content $manifestPath -Raw
+$wranglerText = Get-Content (Join-Path $projectRoot 'share-server\wrangler.jsonc') -Raw
+$publicHost = Get-PublicShareHost -WranglerText $wranglerText
+Check 'PUBLIC_BASE_URL host is readable' (-not [string]::IsNullOrWhiteSpace($publicHost))
+Check 'manifest has an autoVerify https /p/ filter for PUBLIC_BASE_URL' (Test-AppLinkHost -ManifestText $manifestText -HostName $publicHost)
+Check 'manifest rejects a different https host' (-not (Test-AppLinkHost -ManifestText $manifestText -HostName 'example.com'))
+$appLinkHosts = @(Get-AppLinkHosts -ManifestText $manifestText)
+Check 'manifest declares exactly one https app-link host' ($appLinkHosts.Count -eq 1)
+
+$assetLinksPath = Join-Path $projectRoot 'share-server\src\assetlinks.ts'
+$assetLinksText = Get-Content $assetLinksPath -Raw
+Check 'assetlinks package id matches the release id' ((Get-AssetLinksPackageName -Text $assetLinksText) -ceq $script:ExpectedApplicationId)
+Check 'assetlinks certificate matches the release certificate' ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -ceq $script:ExpectedReleaseCertificateSha256)
+Check 'assetlinks declares handle_all_urls for android_app' (Test-AssetLinksText -Text $assetLinksText)
+
 # Integration check: a real APK with the .debug suffix must not pass the
 # release package guard. Skipped when the debug APK has not been built.
-$projectRoot = Split-Path $PSScriptRoot -Parent
 $debugApk = Join-Path $projectRoot 'build\app\outputs\flutter-apk\app-debug.apk'
 $aapt = Find-AndroidBuildTool -Name 'aapt.exe'
 if ($aapt -and (Test-Path $debugApk)) {
