@@ -10,13 +10,5 @@
          не путался с установленным рядом релизом. -->
     <application
         android:label="Player Debug"
-        tools:replace="android:label">
-        <!-- Soulseek AAR (.NET/Mono) объявляет провайдер с фиксированным
-             authority — без переопределения debug не встаёт рядом с релизом
-             (INSTALL_FAILED_CONFLICTING_PROVIDER). -->
-        <provider
-            android:name="mono.MonoRuntimeProvider"
-            android:authorities="${applicationId}.mono.MonoRuntimeProvider.__mono_init__"
-            tools:replace="android:authorities"/>
-    </application>
+        tools:replace="android:label"/>
 </manifest>

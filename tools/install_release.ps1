@@ -1,11 +1,14 @@
 # Installs the release APK onto a connected device via adb.
-# Auto-fixes signature conflicts (INSTALL_FAILED_UPDATE_INCOMPATIBLE):
-# in that case it uninstalls the old build and installs fresh.
+# Verifies the APK package id before touching the device. A signature or
+# version conflict is reported; replacing the installed app requires the
+# explicit -AllowUninstall switch and deletes its data.
 # NOTE: keep this file ASCII-only. Windows PowerShell 5.1 reads .ps1 as ANSI,
 # so non-ASCII text without a BOM corrupts string literals and breaks parsing.
+param([switch]$AllowUninstall)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 $apk = Join-Path $root 'build\app\outputs\flutter-apk\app-release.apk'
 if (-not (Test-Path $apk)) {
     # If a fat APK was not built, show any available release APKs for diagnosis.
@@ -51,8 +54,21 @@ if (-not $apksigner) {
     if ($cmd) { $apksigner = $cmd.Source }
 }
 
-# applicationId (needed to reinstall on signature conflict).
-$appId = 'io.github.goddammit1.player'
+# aapt reads the package id from the APK manifest. Never trust the file name.
+$aapt = Find-AndroidBuildTool -Name 'aapt.exe'
+if (-not $aapt) {
+    Write-Error 'aapt.exe not found (checked Android SDK build-tools and PATH). Cannot verify the APK package id before install.'
+    exit 1
+}
+$builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $apk
+if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
+    $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
+    Write-Error "APK package is '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to touch the device."
+    exit 1
+}
+
+$appId = $script:ExpectedApplicationId
+Write-Host "APK package: $builtAppId"
 
 Write-Host "Using adb: $adb"
 
@@ -126,18 +142,26 @@ if ($joined -match 'Success') {
     exit 0
 }
 
-# Signature conflict: the installed build is signed with a different key
-# (debug or an older release). Reinstall from scratch.
+# Signature/version conflict. Replacing the installed app deletes its data,
+# so it only happens with an explicit switch.
 if ($joined -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' -or
     $joined -match 'signatures do not match' -or
     $joined -match 'INSTALL_FAILED_VERSION_DOWNGRADE') {
-    Write-Warning ""
+    Write-Warning ''
     Write-Warning "Signature/version conflict with installed $appId."
     if ($apksigner -and $installedFingerprint) {
         Write-Warning 'The APK and the installed app have different signing certificates.'
         Write-Warning 'This usually means the old build was signed with a different keystore.'
     }
-    Write-Warning "Uninstalling old build and reinstalling (app data will be reset)."
+    if (-not $AllowUninstall) {
+        Write-Host ''
+        Write-Host 'Refusing to uninstall the installed app automatically.' -ForegroundColor Yellow
+        Write-Host "Its data would be deleted. If replacement is intended, run:" -ForegroundColor Yellow
+        Write-Host "  adb uninstall $appId" -ForegroundColor Yellow
+        Write-Host 'then rerun this script. Or rerun with -AllowUninstall to do both steps.' -ForegroundColor Yellow
+        exit 1
+    }
+    Write-Warning "Uninstalling installed build and reinstalling (app data will be reset)."
     & $adb uninstall $appId 2>&1 | Write-Host
     $retry = & $adb install $apk 2>&1
     $retry | Write-Host

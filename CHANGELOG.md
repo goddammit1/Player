@@ -66,10 +66,18 @@
 
 - **Новый Android `applicationId`.** Пакет переименован в
   `io.github.goddammit1.player` (iOS bundle id — тот же): `com.player.player`
-  занят приложением Pllayer в Google Play, и Android не установит вторую
-  подпись под тем же именем. Схема `playerapp://` и каталоги данных Windows
-  сохранены. Для перехода с 4.1.0 нужен полный бэкап (Settings → Backup →
-  Export everything) до установки новой сборки, затем Import everything.
+  занят приложением Pllayer в Google Play, а Android не разрешает две разные
+  подписи под одним `applicationId`. Схема `playerapp://` и каталоги данных
+  Windows сохранены. Для перехода с 4.1.0 нужен полный бэкап (Settings →
+  Backup → Export everything) до установки новой сборки, затем Import
+  everything. Бэкап не переносит файлы кастомных обложек, офлайн-аудио и
+  пароль Soulseek: их нужно добавить, скачать и ввести заново. Старую
+  установку удаляйте только после проверки импорта.
+- **Совместная установка с 4.1.0.** Soulseek AAR объявлял
+  `MonoRuntimeProvider` с фиксированным authority, из-за чего установка
+  рядом с прежним пакетом падала с `INSTALL_FAILED_CONFLICTING_PROVIDER`.
+  Authority сделан package-specific (`${applicationId}.mono...`), поэтому
+  обе версии могут стоять на устройстве одновременно.
 - **Пилотный вход через Yandex API Gateway.** Для сетей РФ ссылки и API
   идут через `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net`;
   шлюз отдаёт большие gzip-снимки, которые `workers.dev` обрывает около

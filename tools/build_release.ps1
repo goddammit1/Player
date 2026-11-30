@@ -43,15 +43,15 @@ if ($shareBase -match '(^|\.)workers\.dev($|/)') {
 }
 
 # com.player.player is used by Pllayer in Google Play: Android refuses to
-# install two different signatures under one package. A release must use the
-# fixed unique id so an accidental revert cannot ship a conflicting APK.
+# install two different signatures under one package. The source check is
+# early diagnostics; the built APK is checked again below.
+. (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 $gradleFile = Join-Path $root 'android\app\build.gradle.kts'
 $gradleText = Get-Content $gradleFile -Raw
-$appIdMatch = [regex]::Match($gradleText, 'applicationId\s*=\s*"([^"]+)"')
-$expectedAppId = 'io.github.goddammit1.player'
-if (-not $appIdMatch.Success -or $appIdMatch.Groups[1].Value -ne $expectedAppId) {
-    $actual = if ($appIdMatch.Success) { $appIdMatch.Groups[1].Value } else { '<missing>' }
-    Write-Error "applicationId is '$actual', expected '$expectedAppId'. Refusing to build a release APK."
+$sourceAppId = Get-ConfiguredApplicationId -GradleText $gradleText
+if (-not (Test-ExpectedApplicationId -Actual $sourceAppId)) {
+    $actual = if ($sourceAppId) { $sourceAppId } else { '<missing>' }
+    Write-Error "applicationId is '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to build a release APK."
     exit 1
 }
 
@@ -101,6 +101,14 @@ if (-not $apksigner) {
     if ($cmd) { $apksigner = $cmd.Source }
 }
 
+# aapt reads the package id from the built APK. Without it the late check
+# cannot prove which application will be installed.
+$aapt = Find-AndroidBuildTool -Name 'aapt.exe'
+if (-not $aapt) {
+    Write-Error 'aapt.exe not found (checked Android SDK build-tools and PATH). Cannot verify the built APK package id.'
+    exit 1
+}
+
 Push-Location $root
 try {
     Write-Host 'Release build diagnostics:' -ForegroundColor Cyan
@@ -112,6 +120,7 @@ try {
     Write-Host "  key.properties: $keyprops"
     Write-Host "  keystore: $keystore"
     Write-Host "  apksigner: $apksigner"
+    Write-Host "  aapt: $aapt"
     Write-Host ''
 
     flutter build apk --release --dart-define-from-file=$buildEnv @args
@@ -132,9 +141,19 @@ try {
         exit 1
     }
 
+    # The source check only sees build.gradle.kts. Verify the manifest that
+    # will actually be signed and installed.
+    $builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $apk
+    if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
+        $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
+        Write-Error "Built APK package is '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to report success."
+        exit 1
+    }
+
     Write-Host ''
     Write-Host 'Build succeeded.' -ForegroundColor Green
     Write-Host "APK: $apk"
+    Write-Host "Package: $builtAppId"
 
     if ($apksigner) {
         Write-Host ''

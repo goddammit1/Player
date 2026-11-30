@@ -56,6 +56,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Soulseek AAR declares a fixed Mono provider authority, so two
+             installs (old com.player.player and the new package) would fight
+             over it. Make the authority package-specific; the provider class
+             and Mono initialization are unchanged. Same override as debug. -->
+        <provider
+            android:name="mono.MonoRuntimeProvider"
+            android:authorities="${applicationId}.mono.MonoRuntimeProvider.__mono_init__"
+            tools:replace="android:authorities" />
+
         <service
             android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
