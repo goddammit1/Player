@@ -109,6 +109,21 @@ if (-not $aapt) {
     exit 1
 }
 
+# --split-per-abi produces app-<abi>-release.apk and leaves any previous
+# universal app-release.apk in place. Remove old release outputs first so a
+# failed or split build cannot be reported as success using a stale APK.
+$apkDir = Join-Path $root 'build\app\outputs\flutter-apk'
+New-Item -ItemType Directory -Force -Path $apkDir | Out-Null
+$staleApks = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue)
+if ($staleApks.Count -gt 0) {
+    Write-Host 'Removing previous release APK outputs to avoid a stale success report:' -ForegroundColor Yellow
+    $staleApks | ForEach-Object {
+        Write-Host "  $($_.Name)"
+        Remove-Item -LiteralPath $_.FullName -Force
+    }
+}
+$splitPerAbi = @($args | Where-Object { $_ -like '--split-per-abi*' }).Count -gt 0
+
 Push-Location $root
 try {
     Write-Host 'Release build diagnostics:' -ForegroundColor Cyan
@@ -121,6 +136,7 @@ try {
     Write-Host "  keystore: $keystore"
     Write-Host "  apksigner: $apksigner"
     Write-Host "  aapt: $aapt"
+    Write-Host "  split-per-abi: $splitPerAbi"
     Write-Host ''
 
     flutter build apk --release --dart-define-from-file=$buildEnv @args
@@ -129,31 +145,57 @@ try {
         exit $LASTEXITCODE
     }
 
-    $apk = Join-Path $root 'build\app\outputs\flutter-apk\app-release.apk'
-    if (-not (Test-Path $apk)) {
-        # Flutter sometimes outputs split APKs if ABI filtering is configured.
-        $candidates = Get-ChildItem -Path (Join-Path $root 'build\app\outputs\flutter-apk') -Filter '*-release.apk' -ErrorAction SilentlyContinue
-        if ($candidates) {
-            Write-Warning "app-release.apk not found, but the following release APKs were built:"
-            $candidates | ForEach-Object { Write-Warning "  $($_.Name)" }
+    if ($splitPerAbi) {
+        $artifacts = @(
+            Get-ChildItem -Path $apkDir -Filter 'app-*-release.apk' -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -ne 'app-release.apk' } |
+                Sort-Object Name
+        )
+        if ($artifacts.Count -eq 0) {
+            $candidates = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue)
+            if ($candidates.Count -gt 0) {
+                Write-Warning 'Build produced these release APKs:'
+                $candidates | ForEach-Object { Write-Warning "  $($_.Name)" }
+            }
+            Write-Error '--split-per-abi was requested, but no app-<abi>-release.apk was produced.'
+            exit 1
         }
-        Write-Error "Expected APK not found: $apk"
-        exit 1
+    } else {
+        $apk = Join-Path $apkDir 'app-release.apk'
+        if (-not (Test-Path $apk)) {
+            $candidates = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue)
+            if ($candidates.Count -gt 0) {
+                Write-Warning "app-release.apk not found. The following release APKs exist:"
+                $candidates | ForEach-Object { Write-Warning "  $($_.Name)" }
+            }
+            Write-Error "Expected APK not found: $apk"
+            exit 1
+        }
+        $artifacts = @(Get-Item $apk)
     }
 
-    # The source check only sees build.gradle.kts. Verify the manifest that
-    # will actually be signed and installed.
-    $builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $apk
-    if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
-        $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
-        Write-Error "Built APK package is '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to report success."
-        exit 1
+    # The source check only sees build.gradle.kts. Verify the manifest of every
+    # APK that will be signed and installed; stale outputs were removed above.
+    $verified = @()
+    foreach ($artifact in $artifacts) {
+        $builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $artifact.FullName
+        if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
+            $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
+            Write-Error "Built APK $($artifact.Name) has package '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to report success."
+            exit 1
+        }
+        $verified += [pscustomobject]@{
+            Path = $artifact.FullName
+            Package = $builtAppId
+        }
     }
 
     Write-Host ''
     Write-Host 'Build succeeded.' -ForegroundColor Green
-    Write-Host "APK: $apk"
-    Write-Host "Package: $builtAppId"
+    $verified | ForEach-Object {
+        Write-Host "APK: $($_.Path)"
+        Write-Host "Package: $($_.Package)"
+    }
 
     if ($apksigner) {
         Write-Host ''
@@ -167,13 +209,23 @@ try {
         foreach ($jh in $javaHomeCandidates) {
             if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
         }
-        & $apksigner verify --print-certs $apk 2>&1 |
-            Select-String -Pattern 'SHA-256 digest' |
-            ForEach-Object { Write-Host "  $_" }
+        foreach ($item in $verified) {
+            if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }
+            & $apksigner verify --print-certs $item.Path 2>&1 |
+                Select-String -Pattern 'SHA-256 digest' |
+                ForEach-Object { Write-Host "  $_" }
+        }
     }
 
     Write-Host ''
-    Write-Host 'Install on device: tools\install_release.ps1'
+    if ($splitPerAbi) {
+        Write-Host 'Install on device (pick one ABI):'
+        $verified | ForEach-Object {
+            Write-Host "  tools\install_release.ps1 -Apk `"$($_.Path)`""
+        }
+    } else {
+        Write-Host 'Install on device: tools\install_release.ps1'
+    }
 } finally {
     Pop-Location
 }

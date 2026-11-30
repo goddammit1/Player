@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/share/playlist_share_service.dart';
@@ -26,10 +27,18 @@ class ShareLinkListener extends ConsumerStatefulWidget {
 }
 
 class _ShareLinkListenerState extends ConsumerState<ShareLinkListener> {
+  /// Резервный канал из MainActivity.onNewIntent: app_links может потерять
+  /// тёплый intent, тогда ссылка приходит сюда.
+  static const _deepLinkChannel = MethodChannel('player/deep_link');
+
   StreamSubscription<Uri>? _sub;
 
   /// Ссылки, пришедшие, пока открыт диалог предыдущей, обрабатываются по очереди.
   Future<void> _queue = Future.value();
+
+  /// app_links и резервный канал могут доставить один intent дважды.
+  String? _lastLink;
+  DateTime? _lastLinkAt;
 
   @override
   void initState() {
@@ -42,11 +51,24 @@ class _ShareLinkListenerState extends ConsumerState<ShareLinkListener> {
         if (kDebugMode) debugPrint('[ShareLinkListener] $e');
       },
     );
+    _deepLinkChannel.setMethodCallHandler((call) async {
+      if (call.method != 'link' || call.arguments is! String) return;
+      final uri = Uri.tryParse(call.arguments as String);
+      if (uri != null) _onLink(uri);
+    });
   }
 
   void _onLink(Uri uri) {
     final link = uri.toString();
     if (PlaylistShareService.parseId(link) == null) return;
+    final now = DateTime.now();
+    if (_lastLink == link &&
+        _lastLinkAt != null &&
+        now.difference(_lastLinkAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastLink = link;
+    _lastLinkAt = now;
     _queue = _queue
         .then((_) async {
           // При холодном старте ссылка приходит до первого кадра домашнего экрана.
@@ -63,6 +85,7 @@ class _ShareLinkListenerState extends ConsumerState<ShareLinkListener> {
   @override
   void dispose() {
     _sub?.cancel();
+    _deepLinkChannel.setMethodCallHandler(null);
     super.dispose();
   }
 

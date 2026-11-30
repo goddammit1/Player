@@ -78,6 +78,15 @@
   рядом с прежним пакетом падала с `INSTALL_FAILED_CONFLICTING_PROVIDER`.
   Authority сделан package-specific (`${applicationId}.mono...`), поэтому
   обе версии могут стоять на устройстве одновременно.
+- **Раздельная сборка APK проверяется по фактическим файлам.** Перед
+  `flutter build apk` удаляются прежние `*-release.apk`; при
+  `--split-per-abi` проверяются и подписываются все созданные ABI-APK, а
+  устаревший универсальный файл не может выдать ложный успех.
+  `tools\install_release.ps1 -Apk <path>` ставит выбранный ABI.
+- **Deep link при уже запущенном приложении.** `MainActivity.onNewIntent`
+  дополнительно передаёт `playerapp://` в Dart по каналу `player/deep_link`;
+  слушатель дедуплицирует доставку, поэтому диалог импорта появляется и при
+  тёплом старте, а не только после холодного запуска.
 - **Пилотный вход через Yandex API Gateway.** Для сетей РФ ссылки и API
   идут через `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net`;
   шлюз отдаёт большие gzip-снимки, которые `workers.dev` обрывает около

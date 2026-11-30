@@ -53,6 +53,13 @@ class MainActivity : AudioServiceActivity() {
     /** Поиск из уведомления (lib/ui/widgets/song_recognition_listener.dart). */
     private var recognitionChannel: MethodChannel? = null
 
+    /**
+     * Резервная доставка deep link в Dart. app_links обрабатывает холодный
+     * старт и onNewIntent, но при уже запущенном приложении событие может
+     * потеряться между Activity и Flutter. Канал гарантирует передачу.
+     */
+    private var deepLinkChannel: MethodChannel? = null
+
     /** Запрос холодного старта: Dart забирает его, когда готов UI. */
     private var pendingSearch: String? = null
 
@@ -83,6 +90,11 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
+
+        deepLinkChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "player/deep_link"
+        )
 
         updateChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -119,6 +131,11 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Keep getIntent() in sync for plugins that read it on reattach.
+        setIntent(intent)
+        playlistLinkOf(intent)?.let { link ->
+            deepLinkChannel?.invokeMethod("link", link)
+        }
         val query = searchQueryOf(intent) ?: return
         val channel = recognitionChannel
         if (channel != null) {
@@ -126,6 +143,14 @@ class MainActivity : AudioServiceActivity() {
         } else {
             pendingSearch = query
         }
+    }
+
+    /** Deep link на плейлист: playerapp://p/<id> или https://<host>/p/<id>. */
+    private fun playlistLinkOf(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val data = intent.dataString ?: return null
+        if (!data.startsWith("playerapp://p/") && !data.contains("/p/")) return null
+        return data
     }
 
     private fun searchQueryOf(intent: Intent?): String? {

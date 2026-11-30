@@ -4,24 +4,39 @@
 # explicit -AllowUninstall switch and deletes its data.
 # NOTE: keep this file ASCII-only. Windows PowerShell 5.1 reads .ps1 as ANSI,
 # so non-ASCII text without a BOM corrupts string literals and breaks parsing.
-param([switch]$AllowUninstall)
+param([switch]$AllowUninstall, [string]$Apk)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'release_id_guard.ps1')
-$apk = Join-Path $root 'build\app\outputs\flutter-apk\app-release.apk'
-if (-not (Test-Path $apk)) {
-    # If a fat APK was not built, show any available release APKs for diagnosis.
-    $apkDir = Join-Path $root 'build\app\outputs\flutter-apk'
-    if (Test-Path $apkDir) {
-        $candidates = Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue
-        if ($candidates) {
-            Write-Warning "app-release.apk not found. The following release APKs exist:"
-            $candidates | ForEach-Object { Write-Warning "  $($_.Name)" }
-        }
+$apkDir = Join-Path $root 'build\app\outputs\flutter-apk'
+
+if ($Apk) {
+    if (-not (Test-Path -LiteralPath $Apk)) {
+        Write-Error "APK not found: $Apk"
+        exit 1
     }
-    Write-Error "APK not found: $apk. Build it first: .\tools\build_release.ps1"
-    exit 1
+    $apk = (Resolve-Path -LiteralPath $Apk).Path
+} else {
+    # Flutter --split-per-abi writes standalone per-ABI APKs and no universal
+    # app-release.apk. Prefer the universal file, then ARM64 for phones.
+    $universal = Join-Path $apkDir 'app-release.apk'
+    $arm64 = Join-Path $apkDir 'app-arm64-v8a-release.apk'
+    if (Test-Path $universal) {
+        $apk = $universal
+    } elseif (Test-Path $arm64) {
+        $apk = $arm64
+        Write-Host "Using split ARM64 APK: $arm64"
+    } else {
+        $candidates = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue)
+        if ($candidates.Count -gt 0) {
+            Write-Warning 'No universal app-release.apk. Available release APKs:'
+            $candidates | ForEach-Object { Write-Warning "  $($_.FullName)" }
+            Write-Warning 'Pass one with: tools\install_release.ps1 -Apk <path>'
+        }
+        Write-Error "No installable release APK in $apkDir. Build it first: .\tools\build_release.ps1"
+        exit 1
+    }
 }
 
 # Locate adb. Prefer the real SDK adb.exe over any PATH shim, because a broken
