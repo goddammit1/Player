@@ -195,14 +195,7 @@ try {
     }
 
     Write-Host ''
-    Write-Host 'Build succeeded.' -ForegroundColor Green
-    $verified | ForEach-Object {
-        Write-Host "APK: $($_.Path)"
-        Write-Host "Package: $($_.Package)"
-    }
-
-    Write-Host ''
-    Write-Host 'APK signing certificate (SHA-256):' -ForegroundColor Cyan
+    Write-Host 'Verifying APK signatures (SHA-256):' -ForegroundColor Cyan
     # apksigner needs JAVA_HOME. Try Android Studio bundled JBR first.
     $javaHomeCandidates = @(
         "$env:LOCALAPPDATA\Android\Android Studio\jbr"
@@ -226,6 +219,16 @@ try {
         }
         if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }
         Write-Host "  SHA-256: $($signature.Sha256)"
+    }
+
+    # Only now, after package ids and every signature are verified, is the
+    # build allowed to report success and list the ready artifacts.
+    Write-Host ''
+    Write-Host 'Build succeeded.' -ForegroundColor Green
+    Write-Host 'Built APKs:'
+    $verified | ForEach-Object {
+        Write-Host "APK: $($_.Path)"
+        Write-Host "Package: $($_.Package)"
     }
 
     Write-Host ''
