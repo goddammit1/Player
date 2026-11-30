@@ -246,6 +246,9 @@ try {
             exit 1
         }
         if (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $artifact.FullName -HostName $shareUri.Host)) {
+            if ($script:LastApkManifestError) {
+                Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
+            }
             Write-Error "Built APK $($artifact.Name) does not contain the complete autoVerify https /p/ filter for '$($shareUri.Host)' or has the wrong package id."
             exit 1
         }

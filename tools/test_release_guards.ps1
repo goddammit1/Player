@@ -21,6 +21,12 @@ function Check {
 
 $javaReady = Initialize-JavaHome
 Check 'Java is available for Android SDK tools' $javaReady
+if ($javaReady) {
+    $savedJavaHome = $env:JAVA_HOME
+    $env:JAVA_HOME = '"' + $savedJavaHome + '"'
+    Check 'quoted JAVA_HOME is normalized' (Initialize-JavaHome)
+    $env:JAVA_HOME = $savedJavaHome
+}
 
 $valid = @'
 android {
@@ -106,10 +112,12 @@ Check 'manifest declares exactly one https app-link host' ($appLinkHosts.Count -
 function New-TestManifest {
     param(
         [string]$Body,
-        [string]$ActivityAttributes = 'android:name=".MainActivity" android:exported="true"'
+        [string]$ActivityAttributes = 'android:name=".MainActivity" android:exported="true"',
+        [string]$ApplicationAttributes = ''
     )
-    return ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity ' +
-        $ActivityAttributes + '>' + $Body + '</activity></application></manifest>')
+    return ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application ' +
+        $ApplicationAttributes + '><activity ' + $ActivityAttributes + '>' + $Body +
+        '</activity></application></manifest>')
 }
 
 $validBody = @'
@@ -209,6 +217,33 @@ Check 'data without an explicit scheme is rejected' (-not (Test-AppLinkFilter -M
 $wildcardScheme = $validBody.Replace('android:scheme="https"', 'android:scheme="*"')
 Check 'wildcard scheme is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $wildcardScheme) -HostName 'share.example'))
 
+$applicationDisabled = New-TestManifest -Body $validBody -ApplicationAttributes 'android:enabled="false"'
+Check 'disabled application is rejected' (-not (Test-AppLinkFilter -ManifestText $applicationDisabled -HostName 'share.example'))
+
+$activityDisabled = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".MainActivity" android:exported="true" android:enabled="false"'
+Check 'disabled MainActivity is rejected' (-not (Test-AppLinkFilter -ManifestText $activityDisabled -HostName 'share.example'))
+
+$wrongMainClass = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".bad.MainActivity" android:exported="true"'
+Check 'a similarly named non-MainActivity class is rejected' (-not (Test-AppLinkFilter -ManifestText $wrongMainClass -HostName 'share.example'))
+
+$aliasManifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>' +
+    '<activity android:name=".MainActivity" android:exported="true">' + $validBody + '</activity>' +
+    '<activity-alias android:name=".Alias" android:targetActivity=".MainActivity" android:exported="true">' + $validBody + '</activity-alias>' +
+    '</application></manifest>'
+Check 'exact activity-alias with an HTTPS filter is rejected' (-not (Test-AppLinkFilter -ManifestText $aliasManifest -HostName 'share.example'))
+
+$aliasBroadManifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>' +
+    '<activity android:name=".MainActivity" android:exported="true">' + $validBody + '</activity>' +
+    '<activity-alias android:name=".Alias" android:targetActivity=".MainActivity" android:exported="true">' + $pathPrefix + '</activity-alias>' +
+    '</application></manifest>'
+Check 'activity-alias with a broad /p/ filter is rejected' (-not (Test-AppLinkFilter -ManifestText $aliasBroadManifest -HostName 'share.example'))
+
+$otherActivityManifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>' +
+    '<activity android:name=".MainActivity" android:exported="true">' + $validBody + '</activity>' +
+    '<activity android:name=".OtherActivity" android:exported="true">' + $validBody + '</activity>' +
+    '</application></manifest>'
+Check 'another activity with an HTTPS filter is rejected' (-not (Test-AppLinkFilter -ManifestText $otherActivityManifest -HostName 'share.example'))
+
 # Base URLs: JSONC comments must not shadow the real value, and clients may
 # only receive a root HTTPS origin (they append /api/p and /p themselves).
 $jsoncWithComment = @'
@@ -248,6 +283,17 @@ Check 'base URL with internal whitespace is rejected' ($null -eq (Get-Normalized
 $checkedBase = Get-NormalizedHttpsBaseUrl -Value 'https://share.example'
 $checkedLink = [System.Uri]($checkedBase + '/p/0123456789')
 Check 'the actual shared link uses the checked origin' (($checkedLink.Scheme -ceq 'https') -and ($checkedLink.Host -ceq 'share.example') -and ($checkedLink.AbsolutePath -ceq '/p/0123456789'))
+Check 'backslashes in the base URL are rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https:\\share.example'))
+Check 'a single backslash in the base URL is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https:\share.example'))
+Check 'empty userinfo before @ is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://@share.example'))
+Check 'a dot-dot path is rejected before normalization' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example/a/..'))
+Check 'a trailing slash normalizes to a root origin' ((Get-NormalizedHttpsBaseUrl -Value 'https://share.example/') -ceq 'https://share.example')
+$jsoncBackslash = '{ "vars": { "PUBLIC_BASE_URL": "https:\\\\share.example" } }'
+Check 'PUBLIC_BASE_URL with backslashes is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncBackslash))
+$jsoncAt = '{ "vars": { "PUBLIC_BASE_URL": "https://@share.example" } }'
+Check 'PUBLIC_BASE_URL with empty userinfo is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncAt))
+$jsoncDotPath = '{ "vars": { "PUBLIC_BASE_URL": "https://share.example/a/.." } }'
+Check 'PUBLIC_BASE_URL with a dot-dot path is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncDotPath))
 
 # The served Digital Asset Links file is canonical JSON. Strict comparison
 # rejects a second element, an object instead of an array, computed/wrong
@@ -292,6 +338,8 @@ Check 'wrong package value is rejected' (-not (Test-AssetLinksJson -Text $validA
 Check 'wrong certificate value is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace($certColon, ('00' + $certColon.Substring(2)))))
 Check 'string instead of relation array is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('["delegate_permission/common.handle_all_urls"]', '"delegate_permission/common.handle_all_urls"')))
 Check 'string instead of fingerprint array is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('["' + $certColon + '"]', '"' + $certColon + '"')))
+Check 'space inside the relation string is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('handle_all_urls"', 'handle_all_urls "')))
+Check 'space inside the namespace string is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"android_app"', '"android_app "')))
 Check 'extra JSON key is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"relation"', '"extra": true, "relation"')))
 Check 'JSON comments are rejected' (-not (Test-AssetLinksJson -Text ("// comment`n" + $validAssetLinks)))
 
@@ -316,10 +364,25 @@ if ($javaReady -and $apkanalyzer -and (Test-Path $debugApk)) {
 
 if ($javaReady -and $apkanalyzer) {
     if (Test-Path $releaseApk) {
-        Check 'built release APK has the complete App Links filter' (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName $publicHost)
+        $releaseManifest = Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName $publicHost
+        if (-not $releaseManifest -and $script:LastApkManifestError) {
+            Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
+        }
+        Check 'built release APK has the complete App Links filter' $releaseManifest
         Check 'built release APK rejects another App Links host' (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName 'example.com'))
     } else {
         Write-Host 'SKIP  built release APK App Links check (APK missing)' -ForegroundColor Yellow
+    }
+
+    # A tool failure must keep its output for diagnostics instead of looking
+    # like a manifest mismatch.
+    $badApk = Join-Path ([System.IO.Path]::GetTempPath()) ("player-not-an-apk-" + [guid]::NewGuid().ToString('N') + ".apk")
+    try {
+        Set-Content -Path $badApk -Value 'not an android package'
+        $badXml = Get-ApkManifestXml -ApkAnalyzer $apkanalyzer -Apk $badApk
+        Check 'apkanalyzer failure reason is preserved' (($null -eq $badXml) -and (-not [string]::IsNullOrWhiteSpace($script:LastApkManifestError)))
+    } finally {
+        Remove-Item -LiteralPath $badApk -Force -ErrorAction SilentlyContinue
     }
 
     $abiApks = @(
@@ -331,7 +394,11 @@ if ($javaReady -and $apkanalyzer) {
         Write-Host 'SKIP  built ABI APK App Links check (no ABI APKs)' -ForegroundColor Yellow
     } else {
         foreach ($abiApk in $abiApks) {
-            Check "built ABI APK $($abiApk.Name) has the complete App Links filter" (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $abiApk.FullName -HostName $publicHost)
+            $abiManifest = Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $abiApk.FullName -HostName $publicHost
+            if (-not $abiManifest -and $script:LastApkManifestError) {
+                Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
+            }
+            Check "built ABI APK $($abiApk.Name) has the complete App Links filter" $abiManifest
         }
     }
 } else {

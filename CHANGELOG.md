@@ -20,11 +20,14 @@
   release defines, разбирает канонический `assetlinks.json` (его импортирует
   Worker) и проверяет полный HTTPS-фильтр и манифест каждого готового APK
   через `apkanalyzer`; `tools/test_release_guards.ps1` содержит отрицательные
-  проверки комментариев, port/mimeType/pathPrefix, второго `<data>`, пустого
+  проверки комментариев, port/mimeType/pathPrefix, второго `<data>`,
+  отключённых application/activity, `activity-alias`, неверного класса
+  `MainActivity`, backslash/`/..` в URL, пробелов внутри DAL-строк, пустого
   или расширенного statement, путей и регистра, а `tools/check_applinks.ps1`
   требует точный `application/json` и проверяет боевой файл, APK и Google
   Digital Asset Links. Java ищется до `apkanalyzer`/`apksigner`, включая JBR
-  Android Studio. На OnePlus домен `verified`: холодная и тёплая https-ссылка
+  Android Studio; `JAVA_HOME` в кавычках нормализуется, причина отказа
+  `apkanalyzer` сохраняется. На OnePlus домен `verified`: холодная и тёплая https-ссылка
   показывают импорт 3 000 треков, а `/p/` и лишний сегмент уходят в браузер.
 - **Проект открыт под GPL-3.0.** Добавлен корневой `LICENSE`, notices
   сторонних компонентов (Soulseek.NET, Vibra) и раздел «Лицензия» в README.

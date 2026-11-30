@@ -1,5 +1,6 @@
 import { UploadAdmission } from "./admission";
 import { ASSET_LINKS } from "./assetlinks";
+import { publicBaseUrl } from "./base-url";
 import { clientIp, isTrustedGateway } from "./client-ip";
 import { GeniusEnv, handleGeniusSearch } from "./genius";
 import { gunzip, gunzipLimited, gzip, readBodyLimited } from "./gzip";
@@ -230,7 +231,7 @@ async function getPage(id: string, env: Env, url: URL): Promise<Response> {
 }
 
 function baseUrl(env: Env, url: URL): string {
-  return (env.PUBLIC_BASE_URL || url.origin).replace(/\/+$/, "");
+  return publicBaseUrl(env.PUBLIC_BASE_URL, url.origin);
 }
 
 function methodNotAllowed(allow: string): Response {

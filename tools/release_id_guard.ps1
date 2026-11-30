@@ -4,6 +4,10 @@
 $script:ExpectedApplicationId = 'io.github.goddammit1.player'
 $script:ExpectedReleaseCertificateSha256 = '42c133e78e8eaff393118b639faa9ad9900cfde10c72ae312d1409c64478ee08'
 $script:AndroidNamespace = 'http://schemas.android.com/apk/res/android'
+# The source manifest uses the relative name; apkanalyzer prints the resolved
+# class. Anything else (e.g. .bad.MainActivity) must not satisfy the guard.
+$script:SourceMainActivity = '.MainActivity'
+$script:ApkMainActivity = 'com.player.player.MainActivity'
 # https://<host>/p/ + exactly ten alphanumeric wildcards. Android's simple
 # glob uses '.' for one character; this rejects /p/ and /p/<id>/extra.
 $script:AppLinkPathPattern = '/p/..........'
@@ -151,6 +155,11 @@ function Get-NormalizedHttpsBaseUrl {
     # trailing space or any embedded whitespace makes that URL invalid.
     if ($Value -cne $Value.Trim()) { return $null }
     if ($Value -match '\s') { return $null }
+    # Reject non-canonical spellings before System.Uri can normalize them:
+    # https:\\host, https://@host and paths like /a/.. all become a root URL
+    # in Uri, but the Worker would keep the original bytes.
+    if ($Value -cnotmatch '^https://[^/?#\\]+/?$') { return $null }
+    if ($Value -match '@') { return $null }
     $uri = $null
     if (-not [System.Uri]::TryCreate($Value, [System.UriKind]::Absolute, [ref]$uri)) {
         return $null
@@ -217,10 +226,11 @@ function Get-AppLinkHosts {
     $doc = Get-ManifestXmlDocument -ManifestText $ManifestText
     if ($null -eq $doc) { return @() }
     $ns = Get-AndroidNamespaceManager -Document $doc
-    foreach ($activity in $doc.SelectNodes('/manifest/application/activity', $ns)) {
-        $name = $activity.GetAttribute('name', $script:AndroidNamespace)
-        if ($name -notmatch '(^|\.)MainActivity$') { continue }
-        foreach ($filter in $activity.SelectNodes('intent-filter', $ns)) {
+    $components = @()
+    $components += @($doc.SelectNodes('/manifest/application/activity', $ns))
+    $components += @($doc.SelectNodes('/manifest/application/activity-alias', $ns))
+    foreach ($component in $components) {
+        foreach ($filter in $component.SelectNodes('intent-filter', $ns)) {
             foreach ($data in $filter.SelectNodes('data', $ns)) {
                 $scheme = $data.GetAttribute('scheme', $script:AndroidNamespace)
                 if ($scheme -ine 'https') { continue }
@@ -230,6 +240,18 @@ function Get-AppLinkHosts {
         }
     }
     return @($hosts.Keys)
+}
+
+function Test-FilterHttpsCapable {
+    param(
+        [Parameter(Mandatory = $true)]$Filter,
+        [Parameter(Mandatory = $true)]$NamespaceManager
+    )
+
+    foreach ($data in $Filter.SelectNodes('data', $NamespaceManager)) {
+        if (Test-HttpsCapableData -Data $data) { return $true }
+    }
+    return $false
 }
 
 # One HTTPS intent-filter must contain exactly VIEW, DEFAULT + BROWSABLE,
@@ -289,7 +311,8 @@ function Test-ExactAppLinkFilter {
 function Test-AppLinkFilter {
     param(
         [Parameter(Mandatory = $true)][string]$ManifestText,
-        [string]$HostName
+        [string]$HostName,
+        [string]$ActivityName = $script:SourceMainActivity
     )
 
     if ([string]::IsNullOrWhiteSpace($HostName)) { return $false }
@@ -297,29 +320,46 @@ function Test-AppLinkFilter {
     if ($null -eq $doc) { return $false }
     $ns = Get-AndroidNamespaceManager -Document $doc
 
+    $application = $doc.SelectSingleNode('/manifest/application', $ns)
+    if ($null -eq $application) { return $false }
+    $applicationEnabled = $application.GetAttribute('enabled', $script:AndroidNamespace)
+    if ($applicationEnabled -ne '' -and $applicationEnabled -ine 'true') { return $false }
+
     $activity = $null
     foreach ($candidate in $doc.SelectNodes('/manifest/application/activity', $ns)) {
         $name = $candidate.GetAttribute('name', $script:AndroidNamespace)
-        if ($name -match '(^|\.)MainActivity$') { $activity = $candidate; break }
+        if ($name -ceq $ActivityName) { $activity = $candidate; break }
     }
     if ($null -eq $activity) { return $false }
     if ($activity.GetAttribute('exported', $script:AndroidNamespace) -cne 'true') {
         return $false
     }
+    $activityEnabled = $activity.GetAttribute('enabled', $script:AndroidNamespace)
+    if ($activityEnabled -ne '' -and $activityEnabled -ine 'true') { return $false }
 
-    # Any filter that can match an HTTPS VIEW intent must be the single exact
-    # filter. A second https filter or an extra data element is a broadened
-    # route, not a duplicate that can be ignored.
+    # Every component that can answer an HTTPS VIEW must be the expected
+    # MainActivity with exactly one exact filter. A disabled activity, an
+    # activity-alias, or another activity with a foreign filter is a routing
+    # change, not a harmless duplicate.
+    $components = @()
+    $components += @($doc.SelectNodes('/manifest/application/activity', $ns))
+    $components += @($doc.SelectNodes('/manifest/application/activity-alias', $ns))
+
     $httpsFilters = 0
-    foreach ($filter in $activity.SelectNodes('intent-filter', $ns)) {
-        $httpsCapable = $false
-        foreach ($data in $filter.SelectNodes('data', $ns)) {
-            if (Test-HttpsCapableData -Data $data) { $httpsCapable = $true; break }
-        }
-        if (-not $httpsCapable) { continue }
-        $httpsFilters++
-        if (-not (Test-ExactAppLinkFilter -Filter $filter -NamespaceManager $ns -HostName $HostName)) {
-            return $false
+    foreach ($component in $components) {
+        $isExpected = (
+            $component.LocalName -ceq 'activity' -and
+            $component.GetAttribute('name', $script:AndroidNamespace) -ceq $ActivityName
+        )
+        foreach ($filter in $component.SelectNodes('intent-filter', $ns)) {
+            if (-not (Test-FilterHttpsCapable -Filter $filter -NamespaceManager $ns)) {
+                continue
+            }
+            if (-not $isExpected) { return $false }
+            $httpsFilters++
+            if (-not (Test-ExactAppLinkFilter -Filter $filter -NamespaceManager $ns -HostName $HostName)) {
+                return $false
+            }
         }
     }
     return ($httpsFilters -eq 1)
@@ -383,6 +423,34 @@ function Get-AssetLinksCertificateSha256 {
 # rejects a second element, an object instead of an array, computed package
 # values, uppercase relation/namespace, extra keys, strings instead of arrays
 # and any other structure the Worker would serialize differently.
+# Removes whitespace between JSON tokens but preserves every character inside
+# strings. A trailing space inside relation is a different relation and must
+# fail the exact comparison.
+function ConvertTo-MinifiedJson {
+    param([Parameter(Mandatory = $true)][string]$Text)
+
+    $sb = New-Object System.Text.StringBuilder
+    $inString = $false
+    $escape = $false
+    foreach ($char in $Text.ToCharArray()) {
+        if ($inString) {
+            [void]$sb.Append($char)
+            if ($escape) { $escape = $false }
+            elseif ($char -ceq '\') { $escape = $true }
+            elseif ($char -ceq '"') { $inString = $false }
+            continue
+        }
+        if ($char -ceq '"') {
+            $inString = $true
+            [void]$sb.Append($char)
+            continue
+        }
+        if ([char]::IsWhiteSpace($char)) { continue }
+        [void]$sb.Append($char)
+    }
+    return $sb.ToString()
+}
+
 function Test-AssetLinksJson {
     param(
         [Parameter(Mandatory = $true)][string]$Text,
@@ -390,10 +458,11 @@ function Test-AssetLinksJson {
         [string]$CertificateSha256 = $script:ExpectedReleaseCertificateSha256
     )
 
-    $actual = ($Text -replace '\s', '')
-    if ($actual.Length -gt 0 -and [int][char]$actual[0] -eq 0xFEFF) {
-        $actual = $actual.Substring(1)
+    $clean = $Text
+    if ($clean.Length -gt 0 -and [int][char]$clean[0] -eq 0xFEFF) {
+        $clean = $clean.Substring(1)
     }
+    $actual = ConvertTo-MinifiedJson -Text $clean
     $cert = ConvertTo-ColonSha256 -Hex $CertificateSha256
     if ($null -eq $cert) { return $false }
     $expected = '[{"relation":["delegate_permission/common.handle_all_urls"],' +
@@ -416,6 +485,7 @@ function Get-ApkManifestXml {
         [Parameter(Mandatory = $true)][string]$Apk
     )
 
+    $script:LastApkManifestError = $null
     $previousEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -424,7 +494,10 @@ function Get-ApkManifestXml {
     } finally {
         $ErrorActionPreference = $previousEap
     }
-    if ($exitCode -ne 0) { return $null }
+    if ($exitCode -ne 0) {
+        $script:LastApkManifestError = (($output | Out-String).Trim())
+        return $null
+    }
     $text = ($output | Out-String)
     $start = $text.IndexOf('<?xml')
     if ($start -gt 0) { $text = $text.Substring($start) }
@@ -444,7 +517,7 @@ function Test-ApkAppLinkManifest {
     $doc = Get-ManifestXmlDocument -ManifestText $xml
     if ($null -eq $doc) { return $false }
     if ($doc.DocumentElement.GetAttribute('package') -cne $ExpectedPackageName) { return $false }
-    return (Test-AppLinkFilter -ManifestText $xml -HostName $HostName)
+    return (Test-AppLinkFilter -ManifestText $xml -HostName $HostName -ActivityName $script:ApkMainActivity)
 }
 
 function Find-ApkAnalyzer {
@@ -466,7 +539,17 @@ function Find-ApkAnalyzer {
 # error. Returns true when bin\java.exe exists.
 function Initialize-JavaHome {
     if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
-        if (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe')) { return $true }
+        # A quoted JAVA_HOME ("C:\...") is a common Windows mistake. Normalize
+        # it instead of letting Join-Path throw before the JBR fallback runs.
+        $quoted = $env:JAVA_HOME.Trim().Trim('"').Trim("'")
+        try {
+            if ($quoted -and (Test-Path (Join-Path $quoted 'bin\java.exe'))) {
+                $env:JAVA_HOME = $quoted
+                return $true
+            }
+        } catch {
+            # Fall through to the JBR/JDK search.
+        }
     }
 
     $candidates = @()

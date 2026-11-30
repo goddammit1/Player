@@ -78,7 +78,11 @@ if (-not [string]::IsNullOrWhiteSpace($Apk)) {
             $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $apkPath
             Check 'APK passes apksigner' ($signature.Ok)
             Check 'APK uses the release certificate' (Test-ExpectedReleaseCertificate -Sha256 $signature.Sha256)
-            Check 'APK manifest has the complete App Links filter' (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $apkPath -HostName $hostName)
+            $manifestOk = Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $apkPath -HostName $hostName
+            if (-not $manifestOk -and $script:LastApkManifestError) {
+                Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
+            }
+            Check 'APK manifest has the complete App Links filter' $manifestOk
             Check 'APK package id matches the release id' ((Get-ApkApplicationId -Aapt $aapt -Apk $apkPath) -ceq $script:ExpectedApplicationId)
             Check 'APK certificate is the one required by assetlinks' ($signature.Sha256 -ceq $script:ExpectedReleaseCertificateSha256)
         }
