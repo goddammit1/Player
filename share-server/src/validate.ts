@@ -114,6 +114,9 @@ function validateExtra(input: unknown, where: string): Record<string, ExtraValue
   return extraValue(input, `${where}.extra`, 1, budget) as Record<string, ExtraValue>;
 }
 
+/** Временные токены источника не попадают в публичный снимок даже из старого клиента. */
+const PRIVATE_EXTRA_KEYS = new Set(["trackAuthorization", "track_authorization"]);
+
 function extraValue(v: unknown, where: string, depth: number, budget: { nodes: number }): ExtraValue {
   if (++budget.nodes > MAX_EXTRA_NODES) bad(`${where}: too many values`);
   if (v === null || typeof v === "boolean") return v;
@@ -136,7 +139,9 @@ function extraValue(v: unknown, where: string, depth: number, budget: { nodes: n
     const out: Record<string, ExtraValue> = {};
     for (const key of keys) {
       if (key.length === 0 || key.length > MAX_EXTRA_KEY_LENGTH) bad(`${where}: invalid key`);
-      out[key] = extraValue(v[key], `${where}.${key}`, depth + 1, budget);
+      const value = extraValue(v[key], `${where}.${key}`, depth + 1, budget);
+      // Значение проверено, но в публичный JSON не попадает.
+      if (!PRIVATE_EXTRA_KEYS.has(key)) out[key] = value;
     }
     return out;
   }

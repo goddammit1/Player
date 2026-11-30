@@ -71,7 +71,7 @@ describe("POST /api/p + GET /api/p/:id", () => {
     expect(again.expires_at).not.toBe(first.expires_at);
   });
 
-  it("uses a one-hour HTTP cache for a snapshot without lifetime metadata", async () => {
+  it("uses a short HTTP cache for a snapshot without lifetime metadata", async () => {
     const { id } = await (await upload(payload("legacy"))).json<{ id: string }>();
     const stored = await kv.getWithMetadata(`p:${id}`, "arrayBuffer");
     const meta = stored.metadata as { sha: string };
@@ -80,7 +80,70 @@ describe("POST /api/p + GET /api/p/:id", () => {
 
     const got = await call(`/api/p/${id}`);
     expect(got.status).toBe(200);
-    expect(got.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(got.headers.get("cache-control")).toBe("public, max-age=60, immutable");
+  });
+
+  it("bounds the HTTP cache to the remaining lifetime", async () => {
+    const { id } = await (await upload(payload("cache-edge"))).json<{ id: string }>();
+    const stored = await kv.getWithMetadata(`p:${id}`, "arrayBuffer");
+    const meta = stored.metadata as { sha: string; createdAtMs: number };
+    const almostDone = Date.now() - (SNAPSHOT_TTL_MS - 65_000);
+    await kv.put(`p:${id}`, stored.value!, {
+      metadata: { sha: meta.sha, createdAtMs: almostDone },
+      expirationTtl: 65,
+    });
+
+    const api = await call(`/api/p/${id}`);
+    const apiMaxAge = Number(/max-age=(\d+)/.exec(api.headers.get("cache-control") ?? "")?.[1]);
+    expect(apiMaxAge).toBeGreaterThanOrEqual(63);
+    expect(apiMaxAge).toBeLessThanOrEqual(65);
+    expect(api.headers.get("cache-control")).toContain("immutable");
+    const page = await call(`/p/${id}`);
+    const pageMaxAge = Number(/max-age=(\d+)/.exec(page.headers.get("cache-control") ?? "")?.[1]);
+    expect(pageMaxAge).toBeGreaterThanOrEqual(63);
+    expect(pageMaxAge).toBeLessThanOrEqual(65);
+  });
+
+  it("does not cache a snapshot whose lifetime has already ended", async () => {
+    const { id } = await (await upload(payload("cache-expired"))).json<{ id: string }>();
+    const stored = await kv.getWithMetadata(`p:${id}`, "arrayBuffer");
+    const meta = stored.metadata as { sha: string; createdAtMs: number };
+    const expired = Date.now() - SNAPSHOT_TTL_MS - 60_000;
+    await kv.put(`p:${id}`, stored.value!, {
+      metadata: { sha: meta.sha, createdAtMs: expired },
+      expirationTtl: 60,
+    });
+
+    const api = await call(`/api/p/${id}`);
+    expect(api.status).toBe(200);
+    expect(api.headers.get("cache-control")).toBe("no-store");
+    const page = await call(`/p/${id}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("serves playlist API from the edge cache after the first request", async () => {
+    const name = `cache-hit-${Date.now()}-${Math.random()}`;
+    const { id } = await (await upload(payload(name))).json<{ id: string }>();
+
+    const first = await call(`/api/p/${id}`);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-share-cache")).toBe("MISS");
+    await first.arrayBuffer();
+
+    const second = await call(`/api/p/${id}`);
+    expect(second.status).toBe(200);
+    expect(second.headers.get("x-share-cache")).toBe("HIT");
+    expect(second.headers.get("cache-control")).toContain("immutable");
+  });
+
+  it("does not cache 404 responses", async () => {
+    const api = await call("/api/p/AAAAAAAAAA");
+    expect(api.status).toBe(404);
+    expect(api.headers.get("cache-control")).toBe("no-store");
+    const page = await call("/p/AAAAAAAAAA");
+    expect(page.status).toBe(404);
+    expect(page.headers.get("cache-control")).toBe("no-store");
   });
 
   it("gives different playlists different ids", async () => {
@@ -119,6 +182,19 @@ describe("POST /api/p + GET /api/p/:id", () => {
     const { id } = await (await upload(payload("n", [track(1, { extra })]))).json<{ id: string }>();
     const stored = JSON.parse(await gunzipText(await (await call(`/api/p/${id}`)).arrayBuffer()));
     expect(stored.playlist.tracks[0].extra).toEqual(extra);
+  });
+
+  it("strips temporary track authorization from public extra", async () => {
+    const extra = {
+      transcodings: [{ url: "https://api.example/t/1", format: { protocol: "progressive" } }],
+      trackAuthorization: "secret-token",
+    };
+    const { id } = await (await upload(payload("n", [track(1, { extra })]))).json<{ id: string }>();
+    const stored = JSON.parse(await gunzipText(await (await call(`/api/p/${id}`)).arrayBuffer()));
+    expect(stored.playlist.tracks[0].extra).toEqual({
+      transcodings: extra.transcodings,
+    });
+    expect(stored.playlist.tracks[0].extra.trackAuthorization).toBeUndefined();
   });
 
   it.each([

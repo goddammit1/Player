@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Одноразовая миграция снимков, созданных до появления 180-дневного срока
 // жизни: назначает TTL и metadata.createdAtMs. Повторный запуск безопасен —
-// записи с корректным createdAtMs пропускаются.
+// записи, у которых есть и createdAtMs, и будущий expiration, пропускаются.
 //
 // Нужны переменные окружения:
 //   CLOUDFLARE_API_TOKEN  — токен с правом Workers KV Storage Write
@@ -12,8 +12,9 @@
 //   node scripts/backfill-ttl.mjs --dry-run
 //   node scripts/backfill-ttl.mjs
 //
-// TTL отсчитывается от момента миграции: старым записям он раньше не
-// назначался, поэтому все они получают полные 180 дней.
+// TTL отсчитывается от момента записи каждой записи: старым записям он
+// раньше не назначался, поэтому все они получают полные 180 дней. После
+// записи скрипт перечитывает список и сверяет expiration с createdAtMs.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -87,15 +88,30 @@ async function writeValue(key, bytes, metadata) {
   if (!res.ok) throw new Error(`PUT ${key} → ${res.status}: ${await res.text()}`);
 }
 
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** У записи есть и метка времени, и будущий срок — миграция не нужна. */
+function isComplete(entry) {
+  const createdAtMs = entry.metadata?.createdAtMs;
+  const expiration = Number(entry.expiration);
+  return (
+    typeof createdAtMs === "number" &&
+    Number.isFinite(createdAtMs) &&
+    Number.isFinite(expiration) &&
+    expiration > nowSeconds()
+  );
+}
+
 const keys = (await listKeys()).filter((k) => k.name.startsWith("p:"));
-const createdAtMs = Date.now();
 let migrated = 0;
 let skipped = 0;
 let failed = 0;
+const migratedAt = new Map();
 
-for (const { name, metadata } of keys) {
+for (const entry of keys) {
+  const { name, metadata } = entry;
   const sha = metadata?.sha;
-  if (typeof metadata?.createdAtMs === "number" && Number.isFinite(metadata.createdAtMs)) {
+  if (isComplete(entry)) {
     skipped++;
     continue;
   }
@@ -104,19 +120,33 @@ for (const { name, metadata } of keys) {
     skipped++;
     continue;
   }
-  const bytes = await readValue(name);
+
+  let bytes;
+  try {
+    bytes = await readValue(name);
+  } catch (e) {
+    console.error(`failed ${name}: read ${e.message}`);
+    failed++;
+    continue;
+  }
   if (bytes === null) {
     console.warn(`skip ${name}: value is gone`);
     skipped++;
     continue;
   }
   if (dryRun) {
-    console.log(`would renew ${name} (${bytes.length} bytes)`);
+    console.log(
+      `would renew ${name} (${bytes.length} bytes; ` +
+        `createdAtMs=${metadata?.createdAtMs ?? "—"}, expiration=${entry.expiration ?? "—"})`,
+    );
     migrated++;
     continue;
   }
+
+  const createdAtMs = Date.now();
   try {
     await writeValue(name, bytes, { sha, createdAtMs });
+    migratedAt.set(name, createdAtMs);
     console.log(`renewed ${name} (${bytes.length} bytes)`);
     migrated++;
   } catch (e) {
@@ -125,8 +155,44 @@ for (const { name, metadata } of keys) {
   }
 }
 
+let verified = 0;
+let unverified = 0;
+if (!dryRun && migratedAt.size > 0) {
+  // KV list отдаёт expiration и metadata; даём API время на согласование.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  let after;
+  try {
+    after = await listKeys();
+  } catch (e) {
+    console.error(`verification failed: ${e.message}`);
+    unverified = migratedAt.size;
+  }
+  if (after) {
+    const byName = new Map(after.map((entry) => [entry.name, entry]));
+    for (const [name, createdAtMs] of migratedAt) {
+      const entry = byName.get(name);
+      const expiration = Number(entry?.expiration);
+      const expected = Math.floor(createdAtMs / 1000) + TTL_SECONDS;
+      if (
+        entry &&
+        typeof entry.metadata?.createdAtMs === "number" &&
+        Number.isFinite(expiration) &&
+        Math.abs(expiration - expected) <= 5
+      ) {
+        verified++;
+      } else {
+        console.warn(
+          `not verified ${name}: expiration=${entry?.expiration ?? "—"}, ` +
+            `createdAtMs=${entry?.metadata?.createdAtMs ?? "—"}, expected≈${expected}`,
+        );
+        unverified++;
+      }
+    }
+  }
+}
+
 console.log(
   `${dryRun ? "Dry run: " : ""}${migrated} renewed, ${skipped} skipped, ${failed} failed` +
-    ` (TTL ${TTL_SECONDS}s from ${new Date(createdAtMs).toISOString()})`,
+    (dryRun ? "" : `, ${verified} verified, ${unverified} unverified`),
 );
-if (failed > 0) process.exit(1);
+if (failed > 0 || unverified > 0) process.exit(1);

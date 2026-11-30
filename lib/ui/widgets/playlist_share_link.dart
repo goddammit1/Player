@@ -20,9 +20,9 @@ Future<void> sharePlaylistLink(
   WidgetRef ref,
   Playlist playlist,
 ) async {
-  final Uri url;
+  final SharedPlaylistLink link;
   try {
-    url = await runWithProgress(
+    link = await runWithProgress(
       context,
       () => PlaylistShareService.instance.upload(playlist),
     );
@@ -39,13 +39,45 @@ Future<void> sharePlaylistLink(
   }
 
   HapticHelper.success(ref: ref);
+  final url = link.url;
+  final expiry = _formatExpiry(link.expiresAt);
   if (isDesktop) {
     // На Windows системное окно «Поделиться» неудобно — ссылку проще вставить.
     await Clipboard.setData(ClipboardData(text: url.toString()));
-    if (context.mounted) showSuccessSnack(context, 'Link copied to clipboard');
+    if (context.mounted) {
+      showSuccessSnack(
+        context,
+        expiry == null
+            ? 'Link copied to clipboard'
+            : 'Link copied — expires $expiry',
+      );
+    }
     return;
   }
   await Share.share(url.toString(), subject: playlist.name);
+  if (context.mounted && expiry != null) {
+    showSuccessSnack(context, 'Link expires $expiry');
+  }
+}
+
+String? _formatExpiry(DateTime? date) {
+  if (date == null) return null;
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final utc = date.toUtc();
+  return '${utc.day} ${months[utc.month - 1]} ${utc.year}';
 }
 
 /// Модальный спиннер на время [action]: сетевые операции шаринга занимают

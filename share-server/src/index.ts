@@ -1,10 +1,10 @@
 import { GeniusEnv, handleGeniusSearch } from "./genius";
-import { gunzipLimited } from "./gzip";
+import { gunzipLimited, readBodyLimited } from "./gzip";
 import { HttpError, errorJson, json } from "./http";
 import { ID_PATTERN } from "./id";
 import { MAX_COMPRESSED_BYTES, MAX_DECOMPRESSED_BYTES } from "./limits";
 import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
-import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotMaxAgeSeconds } from "./storage";
+import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotCacheControl } from "./storage";
 import { validatePayload } from "./validate";
 
 export interface Env extends GeniusEnv {
@@ -20,7 +20,7 @@ export default {
     try {
       return await route(request, env);
     } catch (e) {
-      if (e instanceof HttpError) return errorJson(e.status, e.message);
+      if (e instanceof HttpError) return errorJson(e.status, e.message, e.headers);
       console.error(e);
       return errorJson(500, "Internal error");
     }
@@ -45,7 +45,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const api = path.match(/^\/api\/p\/([^/]+)$/);
   if (api) {
     if (request.method !== "GET") return methodNotAllowed("GET");
-    return getSnapshot(api[1], env);
+    return getSnapshot(api[1], request, env);
   }
 
   const page = path.match(/^\/p\/([^/]+)$/);
@@ -65,8 +65,7 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_COMPRESSED_BYTES) throw new HttpError(413, "Playlist is too large");
 
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MAX_COMPRESSED_BYTES) throw new HttpError(413, "Playlist is too large");
+  const body = await readBodyLimited(request, MAX_COMPRESSED_BYTES);
 
   const raw = await gunzipLimited(body, MAX_DECOMPRESSED_BYTES);
   let parsed: unknown;
@@ -87,28 +86,61 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
   );
 }
 
-async function getSnapshot(id: string, env: Env): Promise<Response> {
-  if (!ID_PATTERN.test(id)) return errorJson(404, "Playlist not found");
+async function getSnapshot(id: string, request: Request, env: Env): Promise<Response> {
+  if (!ID_PATTERN.test(id)) {
+    return errorJson(404, "Playlist not found", { "cache-control": "no-store" });
+  }
+
+  const cache = caches.default;
+  const cached = await cache.match(request);
+  if (cached) return withCacheStatus(cached, "HIT");
+
   const stored = await loadSnapshotGzip(env.PLAYLISTS, id);
-  if (stored === null) return errorJson(404, "Playlist not found");
+  if (stored === null) {
+    return errorJson(404, "Playlist not found", { "cache-control": "no-store" });
+  }
   // Снимки неизменяемы, но ссылка живёт 180 дней: HTTP-кэш не должен
   // переживать запись в KV, иначе удалённый снимок ещё год отдаётся из кэша.
-  const maxAge = snapshotMaxAgeSeconds(stored.createdAtMs);
-  return new Response(stored.data, {
+  const cacheControl = snapshotCacheControl(stored.createdAtMs, { immutable: true });
+  const response = new Response(stored.data, {
     headers: {
       "content-type": "application/gzip",
-      "cache-control": stored.createdAtMs === null
-        ? `public, max-age=${maxAge}`
-        : `public, max-age=${maxAge}, immutable`,
+      "cache-control": cacheControl,
+      "x-share-cache": "MISS",
     },
   });
+  if (cacheControl !== "no-store") {
+    try {
+      // Повторные импорты одной ссылки не читают KV в том же дата-центре.
+      await cache.put(request, response.clone());
+    } catch (e) {
+      console.error("[share] edge cache put failed", e);
+    }
+  }
+  return response;
+}
+
+function withCacheStatus(response: Response, status: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set("x-share-cache", status);
+  return new Response(response.body, { status: response.status, headers });
 }
 
 async function getPage(id: string, env: Env, url: URL): Promise<Response> {
-  const payload = ID_PATTERN.test(id) ? await loadSnapshot(env.PLAYLISTS, id) : null;
-  if (payload === null) return htmlResponse(renderNotFoundPage(env.DOWNLOAD_URL), 404, false);
+  const stored = ID_PATTERN.test(id) ? await loadSnapshot(env.PLAYLISTS, id) : null;
+  if (stored === null) {
+    return htmlResponse(renderNotFoundPage(env.DOWNLOAD_URL), 404, { cacheControl: "no-store" });
+  }
   const pageUrl = `${baseUrl(env, url)}/p/${id}`;
-  return htmlResponse(renderPlaylistPage(payload, { id, pageUrl, downloadUrl: env.DOWNLOAD_URL }));
+  return htmlResponse(
+    renderPlaylistPage(stored.payload, { id, pageUrl, downloadUrl: env.DOWNLOAD_URL }),
+    200,
+    {
+      cacheControl: snapshotCacheControl(stored.createdAtMs, {
+        capSeconds: 3600,
+      }),
+    },
+  );
 }
 
 function baseUrl(env: Env, url: URL): string {

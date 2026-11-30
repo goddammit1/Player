@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/playlist.dart';
 import 'playlist_share_codec.dart';
+import 'playlist_share_limits.dart';
 
 /// Ошибка шаринга с текстом, который можно показать пользователю.
 class PlaylistShareException implements Exception {
@@ -13,6 +14,16 @@ class PlaylistShareException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Ссылка на опубликованный снимок и срок её жизни.
+class SharedPlaylistLink {
+  const SharedPlaylistLink({required this.url, this.expiresAt});
+
+  final Uri url;
+
+  /// `expires_at` сервера; null — старый сервер не прислал срок.
+  final DateTime? expiresAt;
 }
 
 /// Короткие ссылки на плейлисты через собственный сервер `share-server/`.
@@ -38,12 +49,12 @@ class PlaylistShareService {
   static const String appScheme = 'playerapp';
 
   /// Лимит сервера на сжатое тело (`share-server/src/limits.ts`).
-  static const int maxCompressedBytes = 256 * 1024;
+  static const int maxCompressedBytes = PlaylistShareLimits.maxCompressedBytes;
 
   /// Лимит сервера на JSON после распаковки.
-  static const int maxJsonBytes = 4 * 1024 * 1024;
+  static const int maxJsonBytes = PlaylistShareLimits.maxJsonBytes;
 
-  static const int maxTracks = 3000;
+  static const int maxTracks = PlaylistShareLimits.maxTracks;
 
   static final RegExp _idPattern = RegExp(r'^[0-9A-Za-z]{10}$');
   static final RegExp _idInText = RegExp(
@@ -64,8 +75,8 @@ class PlaylistShareService {
     ),
   );
 
-  /// Загружает снимок плейлиста и возвращает ссылку на него.
-  Future<Uri> upload(Playlist playlist) async {
+  /// Загружает снимок плейлиста и возвращает ссылку и срок её жизни.
+  Future<SharedPlaylistLink> upload(Playlist playlist) async {
     _ensureEnabled();
     if (playlist.tracks.isEmpty) {
       throw const PlaylistShareException(
@@ -79,9 +90,11 @@ class PlaylistShareService {
     }
     // JSON + gzip большого плейлиста (до 3 000 треков) — сотни мс:
     // не в UI-изоляте, иначе замирает даже спиннер.
-    final encoded = await _encodeOffThread(playlist);
-    if (encoded.jsonBytes > maxJsonBytes) {
-      throw const PlaylistShareException('Playlist is too large to share');
+    final ShareEncoded encoded;
+    try {
+      encoded = await _encodeOffThread(playlist);
+    } on FormatException catch (e) {
+      throw PlaylistShareException(e.message);
     }
     final body = encoded.body;
     if (body.length > maxCompressedBytes) {
@@ -104,7 +117,11 @@ class PlaylistShareService {
           'Share server returned an invalid response',
         );
       }
-      return parsed;
+      final expiresRaw = res.data?['expires_at'];
+      return SharedPlaylistLink(
+        url: parsed,
+        expiresAt: expiresRaw is String ? DateTime.tryParse(expiresRaw) : null,
+      );
     } on DioException catch (e) {
       throw _mapError(e);
     }
@@ -164,13 +181,17 @@ class PlaylistShareService {
     switch (status) {
       case 404:
         return const PlaylistShareException(
-          'Playlist not found — the link may be broken',
+          'Playlist not found — the link may be broken or expired',
         );
       case 413:
         return const PlaylistShareException('Playlist is too large to share');
       case 429:
         return const PlaylistShareException(
           'Too many shares — try again in a minute',
+        );
+      case 503:
+        return const PlaylistShareException(
+          'Share server is temporarily unavailable — try again later',
         );
     }
     if (status != null) {

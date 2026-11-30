@@ -60,7 +60,7 @@ class SoundCloudSource implements TrackSource {
   final YoutubeCache cache;
 
   SoundCloudSource({YoutubeCache? cache})
-      : cache = cache ?? YoutubeCache.instance;
+    : cache = cache ?? YoutubeCache.instance;
 
   @override
   String get id => 'soundcloud';
@@ -102,7 +102,11 @@ class SoundCloudSource implements TrackSource {
 
   Future<String?> _fetchClientId() async {
     try {
-      if (kDebugMode) debugPrint('[SoundCloud] Парсим главную страницу для поиска client_id...');
+      if (kDebugMode) {
+        debugPrint(
+          '[SoundCloud] Парсим главную страницу для поиска client_id...',
+        );
+      }
       final pageResp = await _dio.get<String>(
         _siteUrl,
         options: Options(responseType: ResponseType.plain),
@@ -127,7 +131,9 @@ class SoundCloudSource implements TrackSource {
         if (id != null) {
           _clientId = id;
           if (kDebugMode) {
-            debugPrint('[SoundCloud] Успешно извлечен client_id: ${id.substring(0, 6)}...');
+            debugPrint(
+              '[SoundCloud] Успешно извлечен client_id: ${id.substring(0, 6)}...',
+            );
           }
           return id;
         }
@@ -142,7 +148,9 @@ class SoundCloudSource implements TrackSource {
       }
       return null;
     } catch (e) {
-      if (kDebugMode) debugPrint('[SoundCloud] Исключение при получении client_id: $e');
+      if (kDebugMode) {
+        debugPrint('[SoundCloud] Исключение при получении client_id: $e');
+      }
       return null;
     }
   }
@@ -184,11 +192,7 @@ class SoundCloudSource implements TrackSource {
 
     final resp = await _dio.get<dynamic>(
       '$_apiBase/search/tracks',
-      queryParameters: {
-        'q': q,
-        'client_id': clientId,
-        'limit': limit,
-      },
+      queryParameters: {'q': q, 'client_id': clientId, 'limit': limit},
     );
 
     if (resp.statusCode == 401) {
@@ -199,18 +203,16 @@ class SoundCloudSource implements TrackSource {
     }
 
     if (resp.statusCode != 200) {
-      if (kDebugMode) debugPrint('[SoundCloud] Поиск вернул HTTP ${resp.statusCode}');
+      if (kDebugMode) {
+        debugPrint('[SoundCloud] Поиск вернул HTTP ${resp.statusCode}');
+      }
       return const [];
     }
 
     return parseTracks(resp.data, limit);
   }
 
-  Future<List<Track>> _searchWith(
-    String clientId,
-    String q,
-    int limit,
-  ) async {
+  Future<List<Track>> _searchWith(String clientId, String q, int limit) async {
     final resp = await _dio.get<dynamic>(
       '$_apiBase/search/tracks',
       queryParameters: {'q': q, 'client_id': clientId, 'limit': limit},
@@ -219,8 +221,7 @@ class SoundCloudSource implements TrackSource {
     return parseTracks(resp.data, limit);
   }
 
-  Map<String, dynamic>? _asMap(Object? data) =>
-      SoundCloudParser.asMap(data);
+  Map<String, dynamic>? _asMap(Object? data) => SoundCloudParser.asMap(data);
 
   List<Track> parseTracks(Object? data, int limit) =>
       SoundCloudParser.parseTracks(id, data, limit);
@@ -356,16 +357,17 @@ class SoundCloudSource implements TrackSource {
     };
 
     Future<Response<dynamic>> hit(String cid) => _dio.get<dynamic>(
-          transcodingUrl,
-          queryParameters: {
-            ...queryParams,
-            'client_id': cid,
-          },
-        );
+      transcodingUrl,
+      queryParameters: {...queryParams, 'client_id': cid},
+    );
 
     var resp = await hit(clientId);
     if (resp.statusCode == 401) {
-      if (kDebugMode) debugPrint('[SoundCloud] Токен протух (401), инвалидируем client_id...');
+      if (kDebugMode) {
+        debugPrint(
+          '[SoundCloud] Токен протух (401), инвалидируем client_id...',
+        );
+      }
       _invalidateClientId();
       final fresh = await _ensureClientId();
       if (fresh != null) resp = await hit(fresh);
@@ -374,7 +376,8 @@ class SoundCloudSource implements TrackSource {
     if (resp.statusCode != 200) {
       if (kDebugMode) {
         debugPrint(
-            '[SoundCloud] ОШИБКА РЕЗОЛВА: HTTP ${resp.statusCode} от $transcodingUrl. Ответ: ${resp.data}');
+          '[SoundCloud] ОШИБКА РЕЗОЛВА: HTTP ${resp.statusCode} от $transcodingUrl. Ответ: ${resp.data}',
+        );
       }
       throw StateError('HTTP ${resp.statusCode}');
     }
@@ -390,7 +393,9 @@ class SoundCloudSource implements TrackSource {
   @override
   Future<String> resolveStreamUrl(Track track) async {
     if (kDebugMode) {
-      debugPrint('[SoundCloud] Резолв стрима для "${track.artist} - ${track.title}" (ID: ${track.id})');
+      debugPrint(
+        '[SoundCloud] Резолв стрима для "${track.artist} - ${track.title}" (ID: ${track.id})',
+      );
     }
 
     final rawTranscodings = track.extra['transcodings'] as List?;
@@ -411,7 +416,8 @@ class SoundCloudSource implements TrackSource {
     // Исключаем зашифрованные потоки
     transcodings.removeWhere((t) {
       final format = t['format'];
-      final protocol = (format is Map ? format['protocol'] as String? : '') ?? '';
+      final protocol =
+          (format is Map ? format['protocol'] as String? : '') ?? '';
       return protocol.contains('encrypted');
     });
 
@@ -426,7 +432,9 @@ class SoundCloudSource implements TrackSource {
         final cached = _streamResolveCache[cacheKey];
         if (cached != null && cached.isNotEmpty) {
           if (kDebugMode) {
-            debugPrint('[SoundCloud] Успешный резолв взят из кэша (${cacheKey.substring(0, cacheKey.length > 60 ? 60 : cacheKey.length)}...)');
+            debugPrint(
+              '[SoundCloud] Успешный резолв взят из кэша (${cacheKey.substring(0, cacheKey.length > 60 ? 60 : cacheKey.length)}...)',
+            );
           }
           return cached;
         }
@@ -434,7 +442,11 @@ class SoundCloudSource implements TrackSource {
     }
 
     if (transcodings.isEmpty) {
-      if (kDebugMode) debugPrint('[SoundCloud] Незашифрованные транскодинги отсутствуют в extra. Запрашиваем через API...');
+      if (kDebugMode) {
+        debugPrint(
+          '[SoundCloud] Незашифрованные транскодинги отсутствуют в extra. Запрашиваем через API...',
+        );
+      }
       final resolvedData = await _fetchTranscodingsForTrack(track);
       if (resolvedData != null) {
         transcodings = resolvedData.transcodings;
@@ -444,10 +456,36 @@ class SoundCloudSource implements TrackSource {
 
     if (transcodings.isEmpty) {
       throw StateError(
-          'SoundCloud: Для трека "${track.artist} - ${track.title}" нет доступных незашифрованных потоков.');
+        'SoundCloud: Для трека "${track.artist} - ${track.title}" нет доступных незашифрованных потоков.',
+      );
     }
 
-    // Сортируем: сначала пробуем MP3 (progressive), затем стандартный HLS
+    var attempt = await _tryTranscodings(track, transcodings, trackAuth);
+    if (attempt.url != null) return attempt.url!;
+
+    // Снимок мог быть опубликован без временного trackAuthorization:
+    // получаем свежие транскодинги и токен у SoundCloud и пробуем ещё раз.
+    final fresh = await _fetchTranscodingsForTrack(track);
+    if (fresh != null && fresh.transcodings.isNotEmpty) {
+      attempt = await _tryTranscodings(
+        track,
+        fresh.transcodings,
+        fresh.trackAuthorization ?? trackAuth,
+      );
+      if (attempt.url != null) return attempt.url!;
+    }
+
+    throw StateError(
+      'SoundCloud: Ни один открытый транскодинг не сработал для "${track.artist} - ${track.title}". Ошибка: ${attempt.error}',
+    );
+  }
+
+  Future<({String? url, Object? error})> _tryTranscodings(
+    Track track,
+    List<Map<String, dynamic>> transcodings,
+    String? trackAuth,
+  ) async {
+    // Сначала MP3 (progressive), затем стандартный HLS.
     transcodings.sort((a, b) {
       final protoA = (a['format'] is Map ? a['format']['protocol'] : '') ?? '';
       final protoB = (b['format'] is Map ? b['format']['protocol'] : '') ?? '';
@@ -455,11 +493,12 @@ class SoundCloudSource implements TrackSource {
       if (protoA != 'progressive' && protoB == 'progressive') return 1;
       return 0;
     });
-
     Object? lastError;
     for (final t in transcodings) {
       final tUrl = t['url'] as String?;
-      final protocol = (t['format'] is Map ? t['format']['protocol'] : 'unknown');
+      final protocol = (t['format'] is Map
+          ? t['format']['protocol']
+          : 'unknown');
       if (tUrl == null || tUrl.isEmpty) continue;
 
       if (kDebugMode) {
@@ -472,21 +511,23 @@ class SoundCloudSource implements TrackSource {
           trackAuthorization: trackAuth,
         );
         if (kDebugMode) {
-          debugPrint('[SoundCloud] УСПЕХ! Получен CDN URL: ${cdnUrl.substring(0, cdnUrl.length > 60 ? 60 : cdnUrl.length)}...');
+          debugPrint(
+            '[SoundCloud] УСПЕХ! Получен CDN URL: ${cdnUrl.substring(0, cdnUrl.length > 60 ? 60 : cdnUrl.length)}...',
+          );
         }
         // Wave 2: кэшируем успешный резолв по {trackId, mediaUri}.
         _streamResolveCache[_streamResolveCacheKey(track.id, tUrl)] = cdnUrl;
-        return cdnUrl;
+        return (url: cdnUrl, error: null);
       } catch (e) {
         lastError = e;
         if (kDebugMode) {
-          debugPrint('[SoundCloud] Транскодинг $protocol не сработал ($e). Пробуем следующий...');
+          debugPrint(
+            '[SoundCloud] Транскодинг $protocol не сработал ($e). Пробуем следующий...',
+          );
         }
       }
     }
-
-    throw StateError(
-        'SoundCloud: Ни один открытый транскодинг не сработал для "${track.artist} - ${track.title}". Ошибка: $lastError');
+    return (url: null, error: lastError);
   }
 
   String _streamResolveCacheKey(String trackId, String mediaUri) =>
@@ -532,7 +573,9 @@ class SoundCloudSource implements TrackSource {
     if (clientId == null) return null;
 
     try {
-      if (kDebugMode) debugPrint('[SoundCloud] GET $_apiBase/tracks/${track.id}');
+      if (kDebugMode) {
+        debugPrint('[SoundCloud] GET $_apiBase/tracks/${track.id}');
+      }
       final resp = await _dio.get<dynamic>(
         '$_apiBase/tracks/${track.id}',
         queryParameters: {'client_id': clientId},
@@ -550,7 +593,8 @@ class SoundCloudSource implements TrackSource {
             for (final t in rawTranscodings) {
               if (t is Map) {
                 final format = t['format'];
-                final protocol = (format is Map ? format['protocol'] as String? : '') ?? '';
+                final protocol =
+                    (format is Map ? format['protocol'] as String? : '') ?? '';
                 if (!protocol.contains('encrypted')) {
                   transcodings.add(Map<String, dynamic>.from(t));
                 }
@@ -570,7 +614,9 @@ class SoundCloudSource implements TrackSource {
     return _reResolveTranscodingsBySearch(track);
   }
 
-  Future<_TrackResolvedData?> _reResolveTranscodingsBySearch(Track track) async {
+  Future<_TrackResolvedData?> _reResolveTranscodingsBySearch(
+    Track track,
+  ) async {
     final query = '${track.artist} ${track.title}'.trim();
     if (query.isEmpty) return null;
 
@@ -603,7 +649,8 @@ class SoundCloudSource implements TrackSource {
           for (final t in rawTranscodings) {
             if (t is Map) {
               final format = t['format'];
-              final protocol = (format is Map ? format['protocol'] as String? : '') ?? '';
+              final protocol =
+                  (format is Map ? format['protocol'] as String? : '') ?? '';
               if (!protocol.contains('encrypted')) {
                 transcodings.add(Map<String, dynamic>.from(t));
               }
@@ -625,11 +672,15 @@ class SoundCloudSource implements TrackSource {
   @override
   Future<PlaybackSource> createPlaybackSource(Track track) async {
     if (kDebugMode) {
-      debugPrint('[SoundCloud] === Запуск воспроизведения: "${track.artist} - ${track.title}" ===');
+      debugPrint(
+        '[SoundCloud] === Запуск воспроизведения: "${track.artist} - ${track.title}" ===',
+      );
     }
 
-    final offlineSource =
-        await offline.createOfflinePlaybackSource(track, cache: cache);
+    final offlineSource = await offline.createOfflinePlaybackSource(
+      track,
+      cache: cache,
+    );
     if (offlineSource != null) {
       return offlineSource;
     }
@@ -656,10 +707,7 @@ class SoundCloudSource implements TrackSource {
         debugPrint('[SoundCloud] MP3-поток с записью в кэш');
       }
 
-      final cacheFile = await cache.fileForTrack(
-        track,
-        extension: 'mp3',
-      );
+      final cacheFile = await cache.fileForTrack(track, extension: 'mp3');
 
       return RemoteStream(
         Uri.parse(directUrl),
@@ -748,8 +796,5 @@ class _TrackResolvedData {
   final List<Map<String, dynamic>> transcodings;
   final String? trackAuthorization;
 
-  _TrackResolvedData({
-    required this.transcodings,
-    this.trackAuthorization,
-  });
+  _TrackResolvedData({required this.transcodings, this.trackAuthorization});
 }

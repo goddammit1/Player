@@ -1,6 +1,44 @@
 import { HttpError } from "./http";
 
 /**
+ * Читает тело запроса, обрывая чтение при превышении [maxBytes].
+ *
+ * Проверка `content-length` не спасает от chunked-запроса без заголовка,
+ * поэтому лимит применяется прямо к потоку, а не после `arrayBuffer()`.
+ */
+export async function readBodyLimited(request: Request, maxBytes: number): Promise<Uint8Array> {
+  if (request.body === null) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Отмена — best effort; главное — не отдавать тело дальше.
+        }
+        throw new HttpError(413, "Playlist is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/**
  * Распаковывает gzip потоково и обрывает распаковку, как только результат
  * превысит [maxBytes]: zip-бомба не успеет занять память и CPU-лимит Worker'а.
  */

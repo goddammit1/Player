@@ -15,7 +15,11 @@ const CSP =
   "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; " +
   "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-export function htmlResponse(body: string, status = 200, cache = true): Response {
+export function htmlResponse(
+  body: string,
+  status = 200,
+  opts: { cacheControl: string } = { cacheControl: "public, max-age=3600" },
+): Response {
   return new Response(body, {
     status,
     headers: {
@@ -23,7 +27,7 @@ export function htmlResponse(body: string, status = 200, cache = true): Response
       "content-security-policy": CSP,
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
-      ...(cache ? { "cache-control": "public, max-age=3600" } : {}),
+      "cache-control": opts.cacheControl,
     },
   });
 }

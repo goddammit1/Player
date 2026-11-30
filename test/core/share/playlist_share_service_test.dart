@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 import 'dart:io' show gzip;
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,11 +110,26 @@ void main() {
     test('posts gzip JSON and returns the link', () async {
       adapter.onPost(
         '$_base/api/p',
+        (s) => s.reply(201, {
+          'id': _id,
+          'url': '$_base/p/$_id',
+          'expires_at': '2027-05-29T14:08:55.682Z',
+        }),
+        data: Matchers.any,
+      );
+      final link = await service.upload(_playlist());
+      expect(link.url.toString(), '$_base/p/$_id');
+      expect(link.expiresAt, DateTime.utc(2027, 5, 29, 14, 8, 55, 682));
+    });
+
+    test('tolerates an older server without expires_at', () async {
+      adapter.onPost(
+        '$_base/api/p',
         (s) => s.reply(201, {'id': _id, 'url': '$_base/p/$_id'}),
         data: Matchers.any,
       );
-      final url = await service.upload(_playlist());
-      expect(url.toString(), '$_base/p/$_id');
+      final link = await service.upload(_playlist());
+      expect(link.expiresAt, isNull);
     });
 
     test('sends the codec payload', () async {
@@ -150,21 +166,119 @@ void main() {
     });
 
     test('refuses JSON above the server decompression limit', () async {
+      // Лимиты полей соблюдены; 4 МиБ превышает именно общий JSON.
       final huge = Playlist(
         id: 'p1',
         name: 'Huge',
         tracks: [
-          Track(
-            id: 't0',
-            sourceId: 'youtube',
-            title: 'Song',
-            artist: 'Artist',
-            extra: {'blob': 'x' * (PlaylistShareService.maxJsonBytes + 1)},
-          ),
+          for (var i = 0; i < 2200; i++)
+            Track(
+              id: 't$i',
+              sourceId: 'muzmo',
+              title: 'Song $i',
+              artist: 'Artist $i',
+              extra: {'streamUrl': 'https://${'x' * 1990}'},
+            ),
         ],
         createdAt: DateTime(2024),
       );
       expect(service.upload(huge), _shareError('too large'));
+    });
+
+    Playlist withTrack(Track track, {String name = 'Road trip'}) => Playlist(
+      id: 'p1',
+      name: name,
+      tracks: [track],
+      createdAt: DateTime(2024),
+    );
+
+    test('rejects a name longer than the server allows', () {
+      final p = withTrack(_playlist().tracks.first, name: 'x' * 201);
+      expect(service.upload(p), _shareError('name is too long'));
+    });
+
+    test('rejects a track title longer than the server allows', () {
+      final p = withTrack(
+        Track(
+          id: 't0',
+          sourceId: 'youtube',
+          title: 'x' * 1001,
+          artist: 'Artist',
+        ),
+      );
+      expect(service.upload(p), _shareError('title: too long'));
+    });
+
+    test('rejects an artwork URL longer than the server allows', () {
+      final p = withTrack(
+        Track(
+          id: 't0',
+          sourceId: 'youtube',
+          title: 'Song',
+          artist: 'Artist',
+          artworkUrl: 'https://${'x' * 2000}',
+        ),
+      );
+      expect(service.upload(p), _shareError('artwork_url: invalid'));
+    });
+
+    test('rejects extra data beyond every server limit', () {
+      final cases = <Object, String>{
+        [
+          [
+            [
+              [1],
+            ],
+          ],
+        ]: 'nested too deeply',
+        [
+          {'k' * 101: 1},
+        ]: 'invalid key',
+        [
+          {'peerUsername': 'x' * 2001},
+        ]: 'too long',
+        List.filled(33, 1): 'too many items',
+        [for (var i = 0; i < 32; i++) List.filled(10, i)]: 'too many values',
+      };
+      for (final entry in cases.entries) {
+        final p = withTrack(
+          Track(
+            id: 't0',
+            sourceId: 'soulseek',
+            title: 'Song',
+            artist: 'Artist',
+            extra: {'alternates': entry.key},
+          ),
+        );
+        expect(
+          service.upload(p),
+          _shareError(entry.value),
+          reason: entry.value,
+        );
+      }
+    });
+
+    test('refuses a body above the compressed limit', () async {
+      final rnd = Random(42);
+      String randomUrl() =>
+          'https://'
+          '${List.generate(1990, (_) => String.fromCharCode(33 + rnd.nextInt(90))).join()}';
+      final p = Playlist(
+        id: 'p1',
+        name: 'Incompressible',
+        tracks: [
+          for (var i = 0; i < 400; i++)
+            Track(
+              id: 't$i',
+              sourceId: 'muzmo',
+              title: 'Song $i',
+              artist: 'Artist $i',
+              extra: {'streamUrl': randomUrl()},
+            ),
+        ],
+        createdAt: DateTime(2024),
+      );
+      expect(service.upload(p), _shareError('too large'));
     });
 
     test('maps server errors to readable messages', () async {

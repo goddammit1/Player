@@ -1,3 +1,4 @@
+import { HttpError } from "./http";
 import { gunzip, gzip } from "./gzip";
 import { canonicalJson, idCandidates, sha256, toHex } from "./id";
 import type { SharePayload } from "./validate";
@@ -38,9 +39,44 @@ export const RENEW_BELOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** cache-control для снимка по фактическому остатку его срока жизни. */
 export function snapshotMaxAgeSeconds(createdAtMs: number | null, now = Date.now()): number {
   // Старым записям TTL не назначался: неизвестный срок кэшируем осторожно.
-  if (createdAtMs === null) return 3600;
+  if (createdAtMs === null) return 60;
   const remaining = Math.floor((createdAtMs + SNAPSHOT_TTL_MS - now) / 1000);
-  return Math.max(60, Math.min(SNAPSHOT_TTL_SECONDS, remaining));
+  return Math.max(0, Math.min(SNAPSHOT_TTL_SECONDS, remaining));
+}
+
+/**
+ * `Cache-Control` для снимка: кэш не должен переживать запись в KV.
+ * Для страницы дополнительно ограничиваем срок одним часом.
+ */
+export function snapshotCacheControl(
+  createdAtMs: number | null,
+  opts: { immutable?: boolean; capSeconds?: number } = {},
+  now = Date.now(),
+): string {
+  const remaining = snapshotMaxAgeSeconds(createdAtMs, now);
+  if (remaining <= 0) return "no-store";
+  const maxAge = Math.min(remaining, opts.capSeconds ?? remaining);
+  return `public, max-age=${maxAge}${opts.immutable ? ", immutable" : ""}`;
+}
+
+function storageError(e: unknown): HttpError {
+  const text = String(e).toLowerCase();
+  const quota =
+    text.includes("429") ||
+    text.includes("quota") ||
+    text.includes("limit") ||
+    text.includes("rate");
+  console.error(`[share] KV write failed (${quota ? "quota" : "unavailable"})`, e);
+  return new HttpError(
+    503,
+    quota
+      ? "Share storage quota is exhausted, try again later"
+      : "Share storage is temporarily unavailable",
+    {
+      "retry-after": quota ? "3600" : "60",
+      "x-share-error": quota ? "storage-quota" : "storage-unavailable",
+    },
+  );
 }
 
 async function putSnapshot(
@@ -50,10 +86,45 @@ async function putSnapshot(
   sha: string,
   createdAtMs: number,
 ): Promise<void> {
-  await kv.put(key(id), await gzip(canonical), {
-    metadata: { sha, createdAtMs } satisfies SnapshotMeta,
-    expirationTtl: SNAPSHOT_TTL_SECONDS,
-  });
+  try {
+    await kv.put(key(id), await gzip(canonical), {
+      metadata: { sha, createdAtMs } satisfies SnapshotMeta,
+      expirationTtl: SNAPSHOT_TTL_SECONDS,
+    });
+  } catch (e) {
+    throw storageError(e);
+  }
+}
+
+/**
+ * После неудачной записи проверяет, не записал ли тот же снимок параллельный
+ * запрос. Повторная запись одного ключа ограничена, поэтому гонка двух POST
+ * должна вернуть уже созданный id, а не ошибку.
+ */
+async function reuseConcurrentSnapshot(
+  kv: KVNamespace,
+  id: string,
+  sha: string,
+): Promise<SavedSnapshot | null> {
+  try {
+    const existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
+    if (existing.value === null) return null;
+    await existing.value.cancel();
+    if (existing.metadata?.sha !== sha) return null;
+    const createdAtMs = existing.metadata.createdAtMs;
+    const startedAt =
+      typeof createdAtMs === "number" && Number.isFinite(createdAtMs)
+        ? createdAtMs
+        : Date.now();
+    return {
+      id,
+      createdAtMs: startedAt,
+      expiresAtMs: startedAt + SNAPSHOT_TTL_MS,
+      written: false,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -69,7 +140,13 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
     const existing = await kv.getWithMetadata<SnapshotMeta>(key(id), "stream");
     if (existing.value === null) {
       const createdAtMs = Date.now();
-      await putSnapshot(kv, id, canonical, sha, createdAtMs);
+      try {
+        await putSnapshot(kv, id, canonical, sha, createdAtMs);
+      } catch (e) {
+        const concurrent = await reuseConcurrentSnapshot(kv, id, sha);
+        if (concurrent !== null) return concurrent;
+        throw e;
+      }
       return { id, createdAtMs, expiresAtMs: createdAtMs + SNAPSHOT_TTL_MS, written: true };
     }
     // Тело не нужно — только метаданные.
@@ -85,7 +162,13 @@ export async function saveSnapshot(kv: KVNamespace, payload: SharePayload): Prom
     }
     // Новая запись, запись без срока или почти истёкшая — продлеваем.
     const renewedAtMs = Date.now();
-    await putSnapshot(kv, id, canonical, sha, renewedAtMs);
+    try {
+      await putSnapshot(kv, id, canonical, sha, renewedAtMs);
+    } catch (e) {
+      const concurrent = await reuseConcurrentSnapshot(kv, id, sha);
+      if (concurrent !== null) return concurrent;
+      throw e;
+    }
     return { id, createdAtMs: renewedAtMs, expiresAtMs: renewedAtMs + SNAPSHOT_TTL_MS, written: true };
   }
   throw new Error("All id candidates collided");
@@ -103,8 +186,14 @@ export async function loadSnapshotGzip(kv: KVNamespace, id: string): Promise<Sto
   };
 }
 
-export async function loadSnapshot(kv: KVNamespace, id: string): Promise<SharePayload | null> {
+export interface LoadedSnapshot {
+  payload: SharePayload;
+  createdAtMs: number | null;
+}
+
+export async function loadSnapshot(kv: KVNamespace, id: string): Promise<LoadedSnapshot | null> {
   const stored = await loadSnapshotGzip(kv, id);
   if (stored === null) return null;
-  return JSON.parse(new TextDecoder().decode(await gunzip(stored.data))) as SharePayload;
+  const payload = JSON.parse(new TextDecoder().decode(await gunzip(stored.data))) as SharePayload;
+  return { payload, createdAtMs: stored.createdAtMs };
 }

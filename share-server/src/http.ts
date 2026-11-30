@@ -3,6 +3,7 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly headers: HeadersInit = {},
   ) {
     super(message);
   }
@@ -15,6 +16,10 @@ export function json(body: unknown, status = 200, headers: HeadersInit = {}): Re
   });
 }
 
-export function errorJson(status: number, message: string): Response {
-  return json({ error: message }, status);
+export function errorJson(
+  status: number,
+  message: string,
+  headers: HeadersInit = {},
+): Response {
+  return json({ error: message }, status, headers);
 }

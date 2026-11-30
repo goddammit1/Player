@@ -119,6 +119,152 @@ void main() {
         ]),
       );
     });
+
+    test('keeps SoundCloud transcodings but drops the temporary token', () {
+      final json = PlaylistShareCodec.toShareJson(
+        _p([
+          _t(
+            'sc',
+            source: 'soundcloud',
+            extra: {
+              'transcodings': [
+                {
+                  'url': 'https://api.example/t/1',
+                  'format': {'protocol': 'progressive'},
+                },
+              ],
+              'trackAuthorization': 'secret-token',
+            },
+          ),
+        ]),
+      );
+      final extra =
+          ((json['playlist'] as Map)['tracks'] as List).first['extra'] as Map;
+      expect(extra.keys, ['transcodings']);
+      expect(extra.containsKey('trackAuthorization'), isFalse);
+    });
+
+    test('drops extra for sources without a publishing allowlist', () {
+      final json = PlaylistShareCodec.toShareJson(
+        _p([
+          _t('x', source: 'unknown', extra: {'secret': 'value'}),
+        ]),
+      );
+      final track = ((json['playlist'] as Map)['tracks'] as List).first;
+      expect(track.containsKey('extra'), isFalse);
+    });
+  });
+
+  group('PlaylistShareCodec validation', () {
+    Playlist one(Track track, {String name = 'Road trip'}) => Playlist(
+      id: 'p',
+      name: name,
+      tracks: [track],
+      createdAt: DateTime(2024),
+    );
+
+    test('rejects a name longer than 200 characters', () {
+      expect(
+        () => PlaylistShareCodec.encodeForUpload(one(_t('a'), name: 'x' * 201)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('name is too long'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects extra data beyond depth, key, node and string limits', () {
+      final cases = <Object, String>{
+        [
+          [
+            [
+              [1],
+            ],
+          ],
+        ]: 'nested too deeply',
+        [
+          {'k' * 101: 1},
+        ]: 'invalid key',
+        [
+          {'peerUsername': 'x' * 2001},
+        ]: 'too long',
+        List.filled(33, 1): 'too many items',
+        [for (var i = 0; i < 32; i++) List.filled(10, i)]: 'too many values',
+      };
+      for (final entry in cases.entries) {
+        final track = _t(
+          'a',
+          source: 'soulseek',
+          extra: {'alternates': entry.key},
+        );
+        expect(
+          () => PlaylistShareCodec.encodeForUpload(one(track)),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains(entry.value),
+            ),
+          ),
+          reason: entry.value,
+        );
+      }
+    });
+
+    test('checks the JSON limit before compressing', () {
+      expect(
+        () =>
+            PlaylistShareCodec.encodeForUpload(one(_t('a')), maxJsonBytes: 10),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('too large'),
+          ),
+        ),
+      );
+    });
+
+    test('accepts 3000 tracks with Soulseek and SoundCloud metadata', () {
+      final tracks = [
+        for (var i = 0; i < 1500; i++)
+          _t(
+            's$i',
+            source: 'soulseek',
+            extra: {
+              'peerUsername': 'peer$i',
+              'remoteFilename': 'Music/$i.flac',
+              'sizeBytes': 1000000 + i,
+              'alternates': [
+                {
+                  'peerUsername': 'alt$i',
+                  'remoteFilename': 'Other/$i.flac',
+                  'sizeBytes': 1000000 + i,
+                },
+              ],
+            },
+          ),
+        for (var i = 0; i < 1500; i++)
+          _t(
+            'c$i',
+            source: 'soundcloud',
+            extra: {
+              'transcodings': [
+                {
+                  'url': 'https://api.example/t/$i',
+                  'format': {'protocol': 'progressive'},
+                },
+              ],
+            },
+          ),
+      ];
+      final encoded = PlaylistShareCodec.encodeForUpload(_p(tracks));
+      expect(encoded.jsonBytes, lessThanOrEqualTo(4 * 1024 * 1024));
+      expect(encoded.body, isNotEmpty);
+    });
   });
 
   group('PlaylistShareCodec encode/decode', () {
