@@ -53,21 +53,11 @@ try {
 }
 if ($null -ne $response) {
     Check 'assetlinks returns HTTP 200' ($response.StatusCode -eq 200)
-    Check 'assetlinks is JSON' (([string]$response.Headers['Content-Type']).ToLowerInvariant().StartsWith('application/json'))
+    $mediaType = ([string]$response.Headers['Content-Type']).Split(';')[0].Trim().ToLowerInvariant()
+    Check 'assetlinks is application/json (not a jsonp or text type)' ($mediaType -ceq 'application/json')
     Check 'assetlinks has no redirect' ([string]::IsNullOrEmpty([string]$response.Headers['Location']))
-
-    $statements = @($response.Content | ConvertFrom-Json)
-    Check 'assetlinks contains exactly one statement' ($statements.Count -eq 1)
-    if ($statements.Count -ge 1) {
-        $statement = $statements[0]
-        $target = $statement.target
-        $relations = @($statement.relation)
-        Check 'statement allows handle_all_urls' ($relations -contains 'delegate_permission/common.handle_all_urls')
-        Check 'statement uses android_app' ($target.namespace -ceq 'android_app')
-        Check 'statement lists the release package' ($target.package_name -ceq $script:ExpectedApplicationId)
-        $fingerprints = @($target.sha256_cert_fingerprints | ForEach-Object { ([string]$_).Replace(':', '').ToLowerInvariant() })
-        Check 'statement lists the release certificate' ($fingerprints -contains $script:ExpectedReleaseCertificateSha256)
-    }
+    # Exact canonical JSON: one array element, exact relation/package/cert.
+    Check 'assetlinks has the exact canonical statement' (Test-AssetLinksJson -Text ([string]$response.Content))
 }
 
 if (-not [string]::IsNullOrWhiteSpace($Apk)) {
@@ -76,23 +66,21 @@ if (-not [string]::IsNullOrWhiteSpace($Apk)) {
         Check "APK exists: $Apk" $false
     } else {
         $apkPath = $apkPath.Path
+        $javaReady = Initialize-JavaHome
+        Check 'Java is available for Android SDK tools' $javaReady
         $apksigner = Find-AndroidBuildTool -Name 'apksigner.bat'
         $apkanalyzer = Find-ApkAnalyzer
         $aapt = Find-AndroidBuildTool -Name 'aapt.exe'
 
-        if (-not $apksigner -or -not $apkanalyzer -or -not $aapt) {
-            Check 'APK tools are installed (aapt, apkanalyzer, apksigner)' $false
+        if (-not $javaReady -or -not $apksigner -or -not $apkanalyzer -or -not $aapt) {
+            Check 'APK tools are installed (Java, aapt, apkanalyzer, apksigner)' $false
         } else {
             $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $apkPath
             Check 'APK passes apksigner' ($signature.Ok)
             Check 'APK uses the release certificate' (Test-ExpectedReleaseCertificate -Sha256 $signature.Sha256)
             Check 'APK manifest has the complete App Links filter' (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $apkPath -HostName $hostName)
             Check 'APK package id matches the release id' ((Get-ApkApplicationId -Aapt $aapt -Apk $apkPath) -ceq $script:ExpectedApplicationId)
-
-            if ($null -ne $response -and $statements.Count -ge 1) {
-                $apkFingerprints = @($statements[0].target.sha256_cert_fingerprints | ForEach-Object { ([string]$_).Replace(':', '').ToLowerInvariant() })
-                Check 'APK certificate is the one served by assetlinks' ($apkFingerprints -contains $signature.Sha256)
-            }
+            Check 'APK certificate is the one required by assetlinks' ($signature.Sha256 -ceq $script:ExpectedReleaseCertificateSha256)
         }
     }
 }
@@ -107,11 +95,10 @@ if (-not $SkipGoogle) {
         $daoStatements = @($dao.statements)
         $matching = @(
             $daoStatements | Where-Object {
-                $_.relation -eq 'delegate_permission/common.handle_all_urls' -and
+                $null -ne $_.target.androidApp -and
+                $_.relation -ceq 'delegate_permission/common.handle_all_urls' -and
                 $_.target.androidApp.packageName -ceq $script:ExpectedApplicationId -and
-                (@($_.target.androidApp.certificate.sha256Fingerprint) | ForEach-Object {
-                    ([string]$_).Replace(':', '').ToLowerInvariant()
-                }) -contains $script:ExpectedReleaseCertificateSha256
+                (([string]$_.target.androidApp.certificate.sha256Fingerprint).Replace(':', '').ToLowerInvariant()) -ceq $script:ExpectedReleaseCertificateSha256
             }
         )
         Check 'Google Digital Asset Links sees the statement' ($matching.Count -ge 1)

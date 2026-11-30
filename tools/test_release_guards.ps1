@@ -19,6 +19,9 @@ function Check {
     $script:failures++
 }
 
+$javaReady = Initialize-JavaHome
+Check 'Java is available for Android SDK tools' $javaReady
+
 $valid = @'
 android {
     defaultConfig {
@@ -164,6 +167,48 @@ Check 'filter split across two intent-filter blocks is rejected' (-not (Test-App
 $validPlusCommented = New-TestManifest -Body ($validBody + '<!--' + $validBody + '-->')
 Check 'valid filter passes next to a commented filter' (Test-AppLinkFilter -ManifestText $validPlusCommented -HostName 'share.example')
 
+$upperHost = $validBody.Replace('android:host="share.example"', 'android:host="Share.Example"')
+Check 'uppercase host is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $upperHost) -HostName 'share.example'))
+
+$explicitPort = $validBody.Replace('android:host="share.example"', 'android:host="share.example" android:port="8443"')
+Check 'explicit port is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $explicitPort) -HostName 'share.example'))
+
+$mimeType = $validBody.Replace('android:host="share.example"', 'android:host="share.example" android:mimeType="application/json"')
+Check 'mimeType is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $mimeType) -HostName 'share.example'))
+
+$extraPrefix = $validBody.Replace('android:host="share.example"', 'android:host="share.example" android:pathPrefix="/p/"')
+Check 'extra pathPrefix is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $extraPrefix) -HostName 'share.example'))
+
+$secondData = $validBody.Replace(
+    '<data android:scheme="https" android:host="share.example" android:pathPattern="/p/.........."/>',
+    '<data android:scheme="https" android:host="share.example" android:pathPattern="/p/.........."/>' + "`n" +
+    '  <data android:scheme="https" android:host="evil.example" android:pathPattern="/p/.........."/>'
+)
+Check 'second data element with another host is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $secondData) -HostName 'share.example'))
+
+$secondFilter = $validBody + $validBody
+Check 'second HTTPS filter is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $secondFilter) -HostName 'share.example'))
+
+$extraAction = $validBody.Replace(
+    '<action android:name="android.intent.action.VIEW"/>',
+    '<action android:name="android.intent.action.VIEW"/>' + "`n" +
+    '  <action android:name="android.intent.action.SEND"/>'
+)
+Check 'extra action is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $extraAction) -HostName 'share.example'))
+
+$extraCategory = $validBody.Replace(
+    '<category android:name="android.intent.category.DEFAULT"/>',
+    '<category android:name="android.intent.category.DEFAULT"/>' + "`n" +
+    '  <category android:name="android.intent.category.LAUNCHER"/>'
+)
+Check 'extra category is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $extraCategory) -HostName 'share.example'))
+
+$noScheme = $validBody.Replace('android:scheme="https" ', '')
+Check 'data without an explicit scheme is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $noScheme) -HostName 'share.example'))
+
+$wildcardScheme = $validBody.Replace('android:scheme="https"', 'android:scheme="*"')
+Check 'wildcard scheme is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $wildcardScheme) -HostName 'share.example'))
+
 # Base URLs: JSONC comments must not shadow the real value, and clients may
 # only receive a root HTTPS origin (they append /api/p and /p themselves).
 $jsoncWithComment = @'
@@ -191,53 +236,64 @@ Check 'base URL with port 8443 is rejected' ($null -eq (Get-NormalizedHttpsBaseU
 Check 'empty base URL is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value ''))
 $jsoncWithPath = '{ "vars": { "PUBLIC_BASE_URL": "https://share.example/api" } }'
 Check 'PUBLIC_BASE_URL with a path is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncWithPath))
+$jsoncRootVsVars = '{ "PUBLIC_BASE_URL": "https://root.example", "vars": { "PUBLIC_BASE_URL": "https://vars.example" } }'
+Check 'Worker value comes from vars, not a root-level key' ((Get-PublicShareBaseUrl -WranglerText $jsoncRootVsVars) -ceq 'https://vars.example')
+$jsoncRootOnly = '{ "PUBLIC_BASE_URL": "https://root.example", "vars": {} }'
+Check 'root-level PUBLIC_BASE_URL without vars is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncRootOnly))
+$jsoncLowercase = '{ "vars": { "public_base_url": "https://share.example" } }'
+Check 'lowercase public_base_url is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncLowercase))
+$jsoncTrailingSpace = '{ "vars": { "PUBLIC_BASE_URL": "https://share.example " } }'
+Check 'PUBLIC_BASE_URL with trailing space is rejected' ($null -eq (Get-PublicShareBaseUrl -WranglerText $jsoncTrailingSpace))
+Check 'base URL with internal whitespace is rejected' ($null -eq (Get-NormalizedHttpsBaseUrl -Value 'https://share.example /api'))
+$checkedBase = Get-NormalizedHttpsBaseUrl -Value 'https://share.example'
+$checkedLink = [System.Uri]($checkedBase + '/p/0123456789')
+Check 'the actual shared link uses the checked origin' (($checkedLink.Scheme -ceq 'https') -and ($checkedLink.Host -ceq 'share.example') -and ($checkedLink.AbsolutePath -ceq '/p/0123456789'))
 
-# The served Digital Asset Links statement must be structurally non-empty and
-# use the constants; comments and an empty ASSET_LINKS array must not pass.
-$assetLinksPath = Join-Path $projectRoot 'share-server\src\assetlinks.ts'
+# The served Digital Asset Links file is canonical JSON. Strict comparison
+# rejects a second element, an object instead of an array, computed/wrong
+# values, uppercase relation/namespace, extra keys and strings instead of
+# arrays. The Worker imports this exact file.
+$assetLinksPath = Join-Path $projectRoot 'share-server\assetlinks.json'
 $assetLinksText = Get-Content $assetLinksPath -Raw
+$certColon = ConvertTo-ColonSha256 -Hex $script:ExpectedReleaseCertificateSha256
 Check 'assetlinks package id matches the release id' ((Get-AssetLinksPackageName -Text $assetLinksText) -ceq $script:ExpectedApplicationId)
 Check 'assetlinks certificate matches the release certificate' ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -ceq $script:ExpectedReleaseCertificateSha256)
-Check 'assetlinks serves one complete handle_all_urls statement' (Test-AssetLinksText -Text $assetLinksText)
+Check 'assetlinks serves one complete handle_all_urls statement' (Test-AssetLinksJson -Text $assetLinksText)
 
-$emptyAssetLinks = @'
-export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
-export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
-// relation: ["delegate_permission/common.handle_all_urls"]
-// namespace: "android_app"
-export const ASSET_LINKS = [];
-'@
-Check 'empty ASSET_LINKS array is rejected' (-not (Test-AssetLinksText -Text $emptyAssetLinks))
-
-$commentOnlyStatement = @'
-export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
-export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
-// relation: ["delegate_permission/common.handle_all_urls"]
-// namespace: "android_app"
-export const ASSET_LINKS = [{
-  relation: [],
-  target: {
-    namespace: "ios_app",
-    package_name: PLAYER_PACKAGE_NAME,
-    sha256_cert_fingerprints: [PLAYER_RELEASE_CERT_SHA256]
+$validAssetLinks = @"
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.goddammit1.player",
+      "sha256_cert_fingerprints": ["$certColon"]
+    }
   }
-}];
-'@
-Check 'relation/namespace in comments are rejected' (-not (Test-AssetLinksText -Text $commentOnlyStatement))
-
-$wrongPackageStatement = @'
-export const PLAYER_PACKAGE_NAME = "io.github.goddammit1.player";
-export const PLAYER_RELEASE_CERT_SHA256 = "AA:BB";
-export const ASSET_LINKS = [{
-  relation: ["delegate_permission/common.handle_all_urls"],
-  target: {
-    namespace: "android_app",
-    package_name: "com.other.player",
-    sha256_cert_fingerprints: [PLAYER_RELEASE_CERT_SHA256]
+]
+"@
+$assetObject = @"
+{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.goddammit1.player",
+    "sha256_cert_fingerprints": ["$certColon"]
   }
-}];
-'@
-Check 'statement with another package id is rejected' (-not (Test-AssetLinksText -Text $wrongPackageStatement))
+}
+"@
+Check 'valid JSON statement passes' (Test-AssetLinksJson -Text $validAssetLinks)
+Check 'empty JSON array is rejected' (-not (Test-AssetLinksJson -Text '[]'))
+Check 'second JSON element is rejected' (-not (Test-AssetLinksJson -Text ("[`n" + $assetObject + ",`n" + $assetObject + "`n]")))
+Check 'JSON object instead of an array is rejected' (-not (Test-AssetLinksJson -Text $assetObject))
+Check 'uppercase relation is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('delegate_permission/common.handle_all_urls', 'DELEGATE_PERMISSION/common.handle_all_urls')))
+Check 'uppercase namespace is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"android_app"', '"ANDROID_APP"')))
+Check 'wrong package value is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('io.github.goddammit1.player', 'com.other.player')))
+Check 'wrong certificate value is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace($certColon, ('00' + $certColon.Substring(2)))))
+Check 'string instead of relation array is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('["delegate_permission/common.handle_all_urls"]', '"delegate_permission/common.handle_all_urls"')))
+Check 'string instead of fingerprint array is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('["' + $certColon + '"]', '"' + $certColon + '"')))
+Check 'extra JSON key is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"relation"', '"extra": true, "relation"')))
+Check 'JSON comments are rejected' (-not (Test-AssetLinksJson -Text ("// comment`n" + $validAssetLinks)))
 
 # Integration checks on real APKs: package id and the merged App Links filter.
 # Skipped when the artifacts have not been built.
@@ -252,13 +308,13 @@ if ($aapt -and (Test-Path $debugApk)) {
     Write-Host 'SKIP  built debug APK check (aapt or APK missing)' -ForegroundColor Yellow
 }
 
-if ($apkanalyzer -and (Test-Path $debugApk)) {
+if ($javaReady -and $apkanalyzer -and (Test-Path $debugApk)) {
     Check 'built debug APK is rejected for App Links (wrong package)' (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $debugApk -HostName $publicHost))
 } else {
     Write-Host 'SKIP  built debug APK App Links check (apkanalyzer or APK missing)' -ForegroundColor Yellow
 }
 
-if ($apkanalyzer) {
+if ($javaReady -and $apkanalyzer) {
     if (Test-Path $releaseApk) {
         Check 'built release APK has the complete App Links filter' (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName $publicHost)
         Check 'built release APK rejects another App Links host' (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk -HostName 'example.com'))
@@ -285,16 +341,7 @@ if ($apkanalyzer) {
 # Signature guard: apksigner may reject a file while PowerShell continues.
 # The helper must return Ok=false and the release certificate must be checked.
 $apksigner = Find-AndroidBuildTool -Name 'apksigner.bat'
-if ($apksigner) {
-    $javaHomeCandidates = @(
-        "$env:LOCALAPPDATA\Android\Android Studio\jbr"
-        "C:\Program Files\Android\Android Studio\jbr"
-        "C:\Program Files\Java\jdk-17.0.3"
-    )
-    foreach ($jh in $javaHomeCandidates) {
-        if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
-    }
-
+if ($javaReady -and $apksigner) {
     if (Test-Path $releaseApk) {
         $releaseSig = Get-ApkSignerInfo -Apksigner $apksigner -Apk $releaseApk
         Check 'built release APK passes apksigner' ($releaseSig.Ok)

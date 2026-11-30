@@ -237,9 +237,9 @@ App Links: `/.well-known/assetlinks.json` отдают и Worker, и Yandex API
 Gateway. Файл перечисляет `io.github.goddammit1.player` и SHA-256 релизного
 сертификата; debug-сборка использует другой package id и сертификат, поэтому
 ссылки проверяются только у release APK. При смене домена или сертификата
-обновите `assetlinks.ts`, `android:host` в `AndroidManifest.xml` и
-`PUBLIC_BASE_URL` — `tools/build_release.ps1` откажется собирать релиз при
-расхождении.
+обновите `share-server/assetlinks.json` (его импортирует Worker), `android:host`
+в `AndroidManifest.xml` и `PUBLIC_BASE_URL` — `tools/build_release.ps1`
+откажется собирать релиз при расхождении.
 
 `SHARE_BASE_URL` в `env.json`:
 

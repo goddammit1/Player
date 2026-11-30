@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   advanceGeniusPoolForTesting,
   geniusPoolStateForTesting,
+  handleGeniusSearch,
   resetGeniusPoolForTesting,
   setGeniusPoolForTesting,
+  type GeniusEnv,
 } from "../src/genius";
 import { call, freshIp } from "./helpers";
 
@@ -39,10 +41,6 @@ function search(query: string, ip = freshIp()): Promise<Response> {
   });
 }
 
-function searchWith(query: string, headers: Record<string, string>): Promise<Response> {
-  return call(`/api/genius/search?q=${encodeURIComponent(query)}`, { headers });
-}
-
 function okHeaders(overrides: Record<string, string> = {}): HeadersInit {
   return {
     "content-type": "application/json",
@@ -73,6 +71,23 @@ function stubUpstream(
     return handler(entry);
   });
   return calls;
+}
+
+/**
+ * Deterministic in-memory stand-in for the Miniflare Rate Limiting binding.
+ * It records the key so the test can prove which client address was charged,
+ * without depending on the system-clock minute window.
+ */
+function keyedLimiter(allowedCalls: number): RateLimit & { readonly counts: Map<string, number> } {
+  const counts = new Map<string, number>();
+  return {
+    counts,
+    limit: async ({ key }: { key: string }) => {
+      const next = (counts.get(key) ?? 0) + 1;
+      counts.set(key, next);
+      return { success: next <= allowedCalls };
+    },
+  } as unknown as RateLimit & { readonly counts: Map<string, number> };
 }
 
 beforeEach(() => {
@@ -616,51 +631,49 @@ describe("GET /api/genius/search", () => {
     expect(new Set(calls.map((call) => call.authorization)).size).toBe(2);
   });
 
-  it("rate-limits Genius search per IP", async () => {
+  it("routes the Genius client limiter by the gateway client address", async () => {
+    const client = keyedLimiter(1);
+    const global = keyedLimiter(1000);
+    const env = {
+      GENIUS_TOKENS: "test-token-a",
+      GENIUS_LIMITER: client,
+      GENIUS_GLOBAL_LIMITER: global,
+      GATEWAY_TOKEN: "test-gateway-token",
+    } as GeniusEnv;
     stubUpstream(
       () => new Response(JSON.stringify(BODY), { status: 200, headers: okHeaders() }),
     );
-    const ip = freshIp();
-    const query = uniqueQuery("limit");
 
-    const statuses: number[] = [];
-    for (let i = 0; i < 130; i++) {
-      statuses.push((await search(query, ip)).status);
-    }
-
-    // Miniflare's Rate Limiting binding is approximate at the 60-second
-    // boundary: the exact 121st request is not guaranteed. The wrapper's
-    // ordering is locked down in rate-limit.test.ts; here we only require
-    // that the client is not rejected early and is rejected near the limit.
-    expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
-    const firstRejected = statuses.indexOf(429);
-    expect(firstRejected).toBeGreaterThanOrEqual(120);
-    expect(firstRejected).toBeLessThanOrEqual(125);
-    // Другой IP не затронут.
-    expect((await search(uniqueQuery("limit"))).status).toBe(200);
-  });
-
-  it("rate-limits Genius by the gateway client address, not the gateway IP", async () => {
-    stubUpstream(
-      () => new Response(JSON.stringify(BODY), { status: 200, headers: okHeaders() }),
-    );
-    const gatewayHeaders = {
-      "cf-connecting-ip": "192.0.2.12",
-      "x-gateway-token": "test-gateway-token",
+    const requestFor = (realIp: string, withGatewayToken = true) => {
+      const url = `https://share.test/api/genius/search?q=${encodeURIComponent(uniqueQuery("ip-route"))}`;
+      const headers: Record<string, string> = {
+        "cf-connecting-ip": "192.0.2.12",
+        "x-real-remote-address": realIp,
+      };
+      if (withGatewayToken) headers["x-gateway-token"] = "test-gateway-token";
+      return new Request(url, { headers });
     };
-    const first = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.9" };
-    const query = uniqueQuery("gwlimit");
-    const statuses: number[] = [];
-    for (let i = 0; i < 130; i++) {
-      statuses.push((await searchWith(query, first)).status);
-    }
-    expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
-    const firstRejected = statuses.indexOf(429);
-    expect(firstRejected).toBeGreaterThanOrEqual(120);
-    expect(firstRejected).toBeLessThanOrEqual(125);
 
-    // Другой клиент за тем же шлюзом не должен получить 429.
-    const second = { ...gatewayHeaders, "x-real-remote-address": "203.0.113.10" };
-    expect((await searchWith(uniqueQuery("gwlimit"), second)).status).toBe(200);
+    // The trusted gateway address gets one request; a retry from the same
+    // client is rejected, while another client behind the same gateway passes.
+    const first = requestFor("203.0.113.9");
+    expect((await handleGeniusSearch(first, env, new URL(first.url))).status).toBe(200);
+    expect(client.counts.has("genius:203.0.113.9")).toBe(true);
+
+    const retry = requestFor("203.0.113.9");
+    await expect(
+      handleGeniusSearch(retry, env, new URL(retry.url)),
+    ).rejects.toMatchObject({ status: 429 });
+
+    const other = requestFor("203.0.113.10");
+    expect((await handleGeniusSearch(other, env, new URL(other.url))).status).toBe(200);
+    expect(client.counts.has("genius:203.0.113.10")).toBe(true);
+
+    // Without the gateway secret the header is ignored and the binding key
+    // falls back to CF-Connecting-IP.
+    const forged = requestFor("203.0.113.11", false);
+    expect((await handleGeniusSearch(forged, env, new URL(forged.url))).status).toBe(200);
+    expect(client.counts.has("genius:192.0.2.12")).toBe(true);
+    expect(client.counts.has("genius:203.0.113.11")).toBe(false);
   });
 });

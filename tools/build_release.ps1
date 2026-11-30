@@ -7,6 +7,13 @@ $root = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $root 'env.json'
 . (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 
+# Android SDK tools need JAVA_HOME before apkanalyzer/apksigner, not after the
+# manifest check. Android Studio's bundled JBR is the common local install.
+if (-not (Initialize-JavaHome)) {
+    Write-Error 'Java not found. Set JAVA_HOME or install Android Studio JBR; apkanalyzer/apksigner cannot run.'
+    exit 1
+}
+
 if (-not (Test-Path $envFile)) {
     Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and set SHARE_BASE_URL."
     exit 1
@@ -73,17 +80,17 @@ if ([string]::IsNullOrWhiteSpace($publicBaseUrl) -or $publicBaseUrl -cne $shareB
     Write-Error "share-server PUBLIC_BASE_URL '$actual' does not match SHARE_BASE_URL '$shareBaseNormalized'. Links and App Links would diverge."
     exit 1
 }
-$assetLinksText = Get-Content (Join-Path $root 'share-server\src\assetlinks.ts') -Raw
+$assetLinksText = Get-Content (Join-Path $root 'share-server\assetlinks.json') -Raw
 if ((Get-AssetLinksPackageName -Text $assetLinksText) -cne $sourceAppId) {
-    Write-Error 'share-server/src/assetlinks.ts does not list the release applicationId.'
+    Write-Error 'share-server/assetlinks.json does not list the release applicationId.'
     exit 1
 }
 if ((Get-AssetLinksCertificateSha256 -Text $assetLinksText) -cne $script:ExpectedReleaseCertificateSha256) {
-    Write-Error 'share-server/src/assetlinks.ts does not list the release signing certificate.'
+    Write-Error 'share-server/assetlinks.json does not list the release signing certificate.'
     exit 1
 }
-if (-not (Test-AssetLinksText -Text $assetLinksText)) {
-    Write-Error 'share-server/src/assetlinks.ts does not serve exactly one handle_all_urls statement for android_app with the package and certificate constants.'
+if (-not (Test-AssetLinksJson -Text $assetLinksText)) {
+    Write-Error 'share-server/assetlinks.json is not the exact single handle_all_urls statement for android_app with the release package and certificate.'
     exit 1
 }
 
@@ -94,6 +101,9 @@ foreach ($property in $config.PSObject.Properties) {
     if ($property.Name -eq 'GENIUS_TOKEN') { continue }
     $releaseConfig[$property.Name] = $property.Value
 }
+# Flutter must compile the exact URL that was validated above, not the raw
+# env.json value with a trailing slash or outer whitespace.
+$releaseConfig['SHARE_BASE_URL'] = $shareBaseNormalized
 $buildEnv = Join-Path $root 'build\env.release.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $buildEnv) | Out-Null
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -102,6 +112,11 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     ($releaseConfig | ConvertTo-Json -Depth 10),
     $utf8NoBom
 )
+$writtenConfig = Get-Content $buildEnv -Raw | ConvertFrom-Json
+if ([string]$writtenConfig.SHARE_BASE_URL -cne $shareBaseNormalized) {
+    Write-Error "Release defines contain SHARE_BASE_URL '$($writtenConfig.SHARE_BASE_URL)', expected '$shareBaseNormalized'."
+    exit 1
+}
 
 # The release keystore is referenced from android/key.properties as
 # storeFile=app/player-release.jks, which Gradle resolves relative to the
@@ -173,7 +188,7 @@ Push-Location $root
 try {
     Write-Host 'Release build diagnostics:' -ForegroundColor Cyan
     Write-Host "  Flutter: $((Get-Command flutter -ErrorAction SilentlyContinue).Source)"
-    Write-Host "  Java: $((Get-Command java -ErrorAction SilentlyContinue).Source)"
+    Write-Host "  Java: $env:JAVA_HOME"
     Write-Host "  env.json: $envFile"
     Write-Host "  release defines: $buildEnv"
     Write-Host "  SHARE_BASE_URL: $shareBase"
@@ -242,15 +257,6 @@ try {
 
     Write-Host ''
     Write-Host 'Verifying APK signatures (SHA-256):' -ForegroundColor Cyan
-    # apksigner needs JAVA_HOME. Try Android Studio bundled JBR first.
-    $javaHomeCandidates = @(
-        "$env:LOCALAPPDATA\Android\Android Studio\jbr"
-        "C:\Program Files\Android\Android Studio\jbr"
-        "C:\Program Files\Java\jdk-17.0.3"
-    )
-    foreach ($jh in $javaHomeCandidates) {
-        if (Test-Path $jh) { $env:JAVA_HOME = $jh; break }
-    }
     foreach ($item in $verified) {
         $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $item.Path
         if (-not $signature.Ok) {
@@ -265,7 +271,7 @@ try {
         }
         $assetFingerprint = Get-AssetLinksCertificateSha256 -Text $assetLinksText
         if ($signature.Sha256 -cne $assetFingerprint) {
-            Write-Error "APK $($item.Path) signature '$($signature.Sha256)' does not match the fingerprint served by assetlinks.ts '$assetFingerprint'."
+            Write-Error "APK $($item.Path) signature '$($signature.Sha256)' does not match the fingerprint served by assetlinks.json '$assetFingerprint'."
             exit 1
         }
         if ($verified.Count -gt 1) { Write-Host "  $([System.IO.Path]::GetFileName($item.Path)):" }

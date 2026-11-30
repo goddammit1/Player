@@ -26,12 +26,14 @@ describe("GET /.well-known/assetlinks.json", () => {
       }>
     >();
     expect(body).toHaveLength(1);
-    expect(body[0].relation).toContain("delegate_permission/common.handle_all_urls");
-    expect(body[0].target.namespace).toBe("android_app");
-    expect(body[0].target.package_name).toBe(PLAYER_PACKAGE_NAME);
-    expect(body[0].target.sha256_cert_fingerprints).toEqual([
-      PLAYER_RELEASE_CERT_SHA256,
+    expect(body[0].relation).toEqual([
+      "delegate_permission/common.handle_all_urls",
     ]);
+    expect(body[0].target).toEqual({
+      namespace: "android_app",
+      package_name: PLAYER_PACKAGE_NAME,
+      sha256_cert_fingerprints: [PLAYER_RELEASE_CERT_SHA256],
+    });
     expect(body).toEqual(JSON.parse(JSON.stringify(ASSET_LINKS)));
   });
 

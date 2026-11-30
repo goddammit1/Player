@@ -15,13 +15,16 @@
   релизного сертификата, а в манифесте появился `autoVerify`-фильтр для
   `https` и ровно одного 10-символьного `/p/`-id. Пустой `/p/` и
   `/p/<id>/extra` больше не открывают приложение; схема `playerapp://p/<id>`
-  сохранена как запасной путь. `tools/build_release.ps1` сверяет полные
-  корневые HTTPS-адреса в `env.json` и `PUBLIC_BASE_URL`, разбирает
-  `assetlinks.ts` и проверяет манифест каждого готового APK через
-  `apkanalyzer`; `tools/test_release_guards.ps1` содержит отрицательные
-  проверки комментариев, пустого statement, путей и портов, а
-  `tools/check_applinks.ps1` проверяет боевой файл, APK и Google Digital Asset
-  Links. На OnePlus домен `verified`: холодная и тёплая https-ссылка
+  сохранена как запасной путь. `tools/build_release.ps1` сверяет exact
+  `vars.PUBLIC_BASE_URL` с `SHARE_BASE_URL`, записывает канонический URL в
+  release defines, разбирает канонический `assetlinks.json` (его импортирует
+  Worker) и проверяет полный HTTPS-фильтр и манифест каждого готового APK
+  через `apkanalyzer`; `tools/test_release_guards.ps1` содержит отрицательные
+  проверки комментариев, port/mimeType/pathPrefix, второго `<data>`, пустого
+  или расширенного statement, путей и регистра, а `tools/check_applinks.ps1`
+  требует точный `application/json` и проверяет боевой файл, APK и Google
+  Digital Asset Links. Java ищется до `apkanalyzer`/`apksigner`, включая JBR
+  Android Studio. На OnePlus домен `verified`: холодная и тёплая https-ссылка
   показывают импорт 3 000 треков, а `/p/` и лишний сегмент уходят в браузер.
 - **Проект открыт под GPL-3.0.** Добавлен корневой `LICENSE`, notices
   сторонних компонентов (Soulseek.NET, Vibra) и раздел «Лицензия» в README.
