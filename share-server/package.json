@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "backfill-ttl": "node scripts/backfill-ttl.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.6",

@@ -204,6 +204,22 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
 и `share-server/src/validate.ts`, держать в синхроне). Снимки неизменяемы:
 тот же плейлист даёт ту же ссылку.
 
+Лимиты `POST /api/p` — 256 КиБ gzip, 4 МиБ JSON после распаковки и 3 000
+треков; клиент проверяет их до сетевого вызова. Снимок и ссылка живут 180
+дней. Повторная публикация того же плейлиста возвращает прежний `id` и
+`expires_at`, но если до конца срока осталось меньше 30 дней, сервер продлевает
+запись. `GET /api/p/<id>` кэшируется только на остаток срока жизни.
+Записи, созданные до появления TTL, мигрируются один раз:
+
+```bash
+cd share-server
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run backfill-ttl
+```
+
+Свой домен (INF-02): добавьте зону в Cloudflare, привяжите её как
+`custom_domain` в `wrangler.jsonc`, затем пропишите `https://<домен>` в
+`PUBLIC_BASE_URL` и `SHARE_BASE_URL`.
+
 ## Подпись Android
 
 Release APK подписывается постоянным ключом из `android/key.properties`.

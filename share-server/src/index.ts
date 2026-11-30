@@ -4,7 +4,7 @@ import { HttpError, errorJson, json } from "./http";
 import { ID_PATTERN } from "./id";
 import { MAX_COMPRESSED_BYTES, MAX_DECOMPRESSED_BYTES } from "./limits";
 import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
-import { loadSnapshot, loadSnapshotGzip, saveSnapshot } from "./storage";
+import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotMaxAgeSeconds } from "./storage";
 import { validatePayload } from "./validate";
 
 export interface Env extends GeniusEnv {
@@ -76,19 +76,30 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
     throw new HttpError(400, "Body is not valid JSON");
   }
 
-  const id = await saveSnapshot(env.PLAYLISTS, validatePayload(parsed));
-  return json({ id, url: `${baseUrl(env, url)}/p/${id}` }, 201);
+  const saved = await saveSnapshot(env.PLAYLISTS, validatePayload(parsed));
+  return json(
+    {
+      id: saved.id,
+      url: `${baseUrl(env, url)}/p/${saved.id}`,
+      expires_at: new Date(saved.expiresAtMs).toISOString(),
+    },
+    201,
+  );
 }
 
 async function getSnapshot(id: string, env: Env): Promise<Response> {
   if (!ID_PATTERN.test(id)) return errorJson(404, "Playlist not found");
-  const data = await loadSnapshotGzip(env.PLAYLISTS, id);
-  if (data === null) return errorJson(404, "Playlist not found");
-  // Снимки неизменяемы — кэшировать можно навсегда.
-  return new Response(data, {
+  const stored = await loadSnapshotGzip(env.PLAYLISTS, id);
+  if (stored === null) return errorJson(404, "Playlist not found");
+  // Снимки неизменяемы, но ссылка живёт 180 дней: HTTP-кэш не должен
+  // переживать запись в KV, иначе удалённый снимок ещё год отдаётся из кэша.
+  const maxAge = snapshotMaxAgeSeconds(stored.createdAtMs);
+  return new Response(stored.data, {
     headers: {
       "content-type": "application/gzip",
-      "cache-control": "public, max-age=31536000, immutable",
+      "cache-control": stored.createdAtMs === null
+        ? `public, max-age=${maxAge}`
+        : `public, max-age=${maxAge}, immutable`,
     },
   });
 }

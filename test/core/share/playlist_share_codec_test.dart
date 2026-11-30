@@ -153,6 +153,16 @@ void main() {
       expect(packed, lessThan(raw ~/ 4));
     });
 
+    test('reports the uncompressed JSON size for the server limit', () {
+      final p = _p(List.generate(10, (i) => _t('id$i')));
+      final encoded = PlaylistShareCodec.encodeForUpload(p);
+      final raw = utf8
+          .encode(jsonEncode(PlaylistShareCodec.toShareJson(p)))
+          .length;
+      expect(encoded.jsonBytes, raw);
+      expect(encoded.body, PlaylistShareCodec.encode(p));
+    });
+
     test('rejects data that is not gzip', () {
       expect(
         () => PlaylistShareCodec.decode(utf8.encode('{}')),

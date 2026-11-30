@@ -25,9 +25,13 @@
   ],
   "vars": {
     // Пусто — ссылки строятся от origin запроса (удобно для локальной сети).
+    // На боевом домене: "PUBLIC_BASE_URL": "https://<домен>".
     "PUBLIC_BASE_URL": "",
     "DOWNLOAD_URL": "https://github.com/goddammit1/Player/releases/latest"
   }
+  // Свой домен (INF-02): после добавления зоны в Cloudflare раскомментируйте
+  // и замените имя. `custom_domain: true` создаёт DNS-запись и сертификат.
+  // "routes": [{ "pattern": "share.example.com", "custom_domain": true }],
   // Секрет GENIUS_TOKENS (Client Access Tokens через запятую/перевод строки)
   // задаётся отдельно: npx wrangler secret put GENIUS_TOKENS
 }

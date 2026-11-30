@@ -142,6 +142,31 @@ void main() {
       expect(service.upload(_playlist(0)), _shareError('empty'));
     });
 
+    test('refuses more than 3000 tracks without calling the server', () async {
+      expect(
+        service.upload(_playlist(PlaylistShareService.maxTracks + 1)),
+        _shareError('too many tracks'),
+      );
+    });
+
+    test('refuses JSON above the server decompression limit', () async {
+      final huge = Playlist(
+        id: 'p1',
+        name: 'Huge',
+        tracks: [
+          Track(
+            id: 't0',
+            sourceId: 'youtube',
+            title: 'Song',
+            artist: 'Artist',
+            extra: {'blob': 'x' * (PlaylistShareService.maxJsonBytes + 1)},
+          ),
+        ],
+        createdAt: DateTime(2024),
+      );
+      expect(service.upload(huge), _shareError('too large'));
+    });
+
     test('maps server errors to readable messages', () async {
       for (final (status, text) in [
         (413, 'too large'),

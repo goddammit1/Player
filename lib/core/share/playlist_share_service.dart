@@ -40,6 +40,11 @@ class PlaylistShareService {
   /// Лимит сервера на сжатое тело (`share-server/src/limits.ts`).
   static const int maxCompressedBytes = 256 * 1024;
 
+  /// Лимит сервера на JSON после распаковки.
+  static const int maxJsonBytes = 4 * 1024 * 1024;
+
+  static const int maxTracks = 3000;
+
   static final RegExp _idPattern = RegExp(r'^[0-9A-Za-z]{10}$');
   static final RegExp _idInText = RegExp(
     '(?:$appScheme://p/|/p/)([0-9A-Za-z]{10})(?![0-9A-Za-z])',
@@ -67,9 +72,18 @@ class PlaylistShareService {
         'Playlist is empty — nothing to share',
       );
     }
+    if (playlist.tracks.length > maxTracks) {
+      throw const PlaylistShareException(
+        'Playlist has too many tracks to share (max $maxTracks)',
+      );
+    }
     // JSON + gzip большого плейлиста (до 3 000 треков) — сотни мс:
     // не в UI-изоляте, иначе замирает даже спиннер.
-    final body = await _encodeOffThread(playlist);
+    final encoded = await _encodeOffThread(playlist);
+    if (encoded.jsonBytes > maxJsonBytes) {
+      throw const PlaylistShareException('Playlist is too large to share');
+    }
+    final body = encoded.body;
     if (body.length > maxCompressedBytes) {
       throw const PlaylistShareException('Playlist is too large to share');
     }
@@ -174,8 +188,8 @@ class PlaylistShareService {
 
   // Статические: замыкание в методе экземпляра может захватить `this`
   // вместе с Dio, который нельзя передать в другой изолят.
-  static Future<Uint8List> _encodeOffThread(Playlist playlist) =>
-      Isolate.run(() => PlaylistShareCodec.encode(playlist));
+  static Future<ShareEncoded> _encodeOffThread(Playlist playlist) =>
+      Isolate.run(() => PlaylistShareCodec.encodeForUpload(playlist));
 
   static Future<Playlist> _decodeOffThread(List<int> bytes) =>
       Isolate.run(() => PlaylistShareCodec.decode(bytes));

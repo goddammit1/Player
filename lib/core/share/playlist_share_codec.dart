@@ -5,6 +5,14 @@ import 'dart:typed_data';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
 
+/// Тело запроса и размер JSON до сжатия (для проверки серверных лимитов).
+class ShareEncoded {
+  const ShareEncoded({required this.body, required this.jsonBytes});
+
+  final Uint8List body;
+  final int jsonBytes;
+}
+
 /// Формат плейлиста для ссылок «Share link» (сервер `share-server/`).
 ///
 /// Отдельный от [PlaylistBackup]: бэкап хранит плейлист как есть, а здесь
@@ -28,6 +36,15 @@ class PlaylistShareCodec {
   static const String formatTag = 'player_playlist_share';
   static const int formatVersion = 1;
 
+  /// Размер JSON до сжатия: сервер ограничивает распакованное тело 4 МиБ.
+  static ShareEncoded encodeForUpload(Playlist playlist) {
+    final json = utf8.encode(jsonEncode(toShareJson(playlist)));
+    return ShareEncoded(
+      body: Uint8List.fromList(gzip.encode(json)),
+      jsonBytes: json.length,
+    );
+  }
+
   /// Ключи `Track.extra`, которые не отправляем: локальное состояние
   /// (Soulseek `cacheKey` пересчитывается из peer+filename+size) или
   /// быстро устаревающие данные о пире.
@@ -50,9 +67,7 @@ class PlaylistShareCodec {
   };
 
   /// gzip(JSON) — тело `POST /api/p`.
-  static Uint8List encode(Playlist playlist) => Uint8List.fromList(
-    gzip.encode(utf8.encode(jsonEncode(toShareJson(playlist)))),
-  );
+  static Uint8List encode(Playlist playlist) => encodeForUpload(playlist).body;
 
   /// Разбирает ответ `GET /api/p/:id` (gzip JSON) в плейлист.
   ///

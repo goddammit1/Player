@@ -1,7 +1,12 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import type { Env as WorkerEnv } from "../src/index";
 import { MAX_DECOMPRESSED_BYTES } from "../src/limits";
+import { SNAPSHOT_TTL_MS, SNAPSHOT_TTL_SECONDS } from "../src/storage";
 import { BASE, call, freshIp, gunzipText, gzipBytes, payload, track, upload } from "./helpers";
+
+const kv = (env as unknown as WorkerEnv).PLAYLISTS;
 
 describe("health", () => {
   it("responds ok", async () => {
@@ -15,26 +20,67 @@ describe("POST /api/p + GET /api/p/:id", () => {
   it("round-trips a playlist", async () => {
     const res = await upload(payload());
     expect(res.status).toBe(201);
-    const { id, url } = await res.json<{ id: string; url: string }>();
+    const { id, url, expires_at } = await res.json<{
+      id: string;
+      url: string;
+      expires_at: string;
+    }>();
     expect(id).toMatch(/^[0-9A-Za-z]{10}$/);
     expect(url).toBe(`${BASE}/p/${id}`);
+
+    const remaining = Date.parse(expires_at) - Date.now();
+    expect(remaining).toBeGreaterThan(SNAPSHOT_TTL_MS - 60_000);
+    expect(remaining).toBeLessThanOrEqual(SNAPSHOT_TTL_MS);
 
     const got = await call(`/api/p/${id}`);
     expect(got.status).toBe(200);
     expect(got.headers.get("content-type")).toBe("application/gzip");
-    expect(got.headers.get("cache-control")).toContain("immutable");
+    const cacheControl = got.headers.get("cache-control") ?? "";
+    expect(cacheControl).toContain("immutable");
+    const maxAge = Number(/max-age=(\d+)/.exec(cacheControl)?.[1]);
+    expect(maxAge).toBeGreaterThan(SNAPSHOT_TTL_SECONDS - 60);
+    expect(maxAge).toBeLessThanOrEqual(SNAPSHOT_TTL_SECONDS);
     expect(JSON.parse(await gunzipText(await got.arrayBuffer()))).toEqual(payload());
   });
 
-  it("returns the same id for the same playlist, regardless of key order", async () => {
-    const a = await (await upload(payload())).json<{ id: string }>();
+  it("returns the same id and expiry for the same playlist, regardless of key order", async () => {
+    const a = await (await upload(payload())).json<{ id: string; expires_at: string }>();
     const reordered = {
       playlist: { tracks: [track(1), track(2)], name: "Road trip" },
       version: 1,
       format: "player_playlist_share",
     };
-    const b = await (await upload(reordered)).json<{ id: string }>();
+    const b = await (await upload(reordered)).json<{ id: string; expires_at: string }>();
     expect(b.id).toBe(a.id);
+    expect(b.expires_at).toBe(a.expires_at);
+  });
+
+  it("renews the lifetime when the stored snapshot is close to expiry", async () => {
+    const first = await (await upload(payload("renew"))).json<{ id: string; expires_at: string }>();
+    const stored = await kv.getWithMetadata(`p:${first.id}`, "arrayBuffer");
+    const meta = stored.metadata as { sha: string; createdAtMs: number };
+    const almostDone = Date.now() - (SNAPSHOT_TTL_MS - 5 * 24 * 60 * 60 * 1000);
+    await kv.put(`p:${first.id}`, stored.value!, {
+      metadata: { sha: meta.sha, createdAtMs: almostDone },
+      expirationTtl: 5 * 24 * 60 * 60,
+    });
+
+    const again = await (await upload(payload("renew"))).json<{ id: string; expires_at: string }>();
+    expect(again.id).toBe(first.id);
+    expect(Date.parse(again.expires_at)).toBeGreaterThan(Date.now() + SNAPSHOT_TTL_MS - 60_000);
+    expect(again.expires_at).not.toBe(first.expires_at);
+  });
+
+  it("uses a one-hour HTTP cache for a snapshot without lifetime metadata", async () => {
+    const { id } = await (await upload(payload("legacy"))).json<{ id: string }>();
+    const stored = await kv.getWithMetadata(`p:${id}`, "arrayBuffer");
+    const meta = stored.metadata as { sha: string };
+    // Запись до введения срока жизни: только sha, без TTL и createdAtMs.
+    await kv.put(`p:${id}`, stored.value!, { metadata: { sha: meta.sha } });
+
+    const got = await call(`/api/p/${id}`);
+    expect(got.status).toBe(200);
+    expect(got.headers.get("cache-control")).toBe("public, max-age=3600");
   });
 
   it("gives different playlists different ids", async () => {
