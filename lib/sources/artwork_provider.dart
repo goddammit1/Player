@@ -985,7 +985,7 @@ class ArtworkProvider {
                 '[ArtworkProvider] Genius fallback: ${hits.length} hits',
               );
             }
-            return _processGeniusHits(
+            return await _processGeniusHits(
               hits,
               wantArtists,
               wantTitleNorm,

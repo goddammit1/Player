@@ -35,9 +35,11 @@ workflows:
       # 2. flutter pub get
       - name: Flutter pub get
         script: flutter pub get
-      # 3. dart analyze
-      - name: Dart analyze
-        script: dart analyze
+      # 3. analyze. Новый Flutter stable помечает material.dart как deprecated:
+      # это info, а не ошибка, поэтому info не валят сборку. Предупреждения
+      # остаются фатальными.
+      - name: Flutter analyze
+        script: flutter analyze --no-fatal-infos
       # 4. Сборка iOS (без code signing — .app бандл)
       - name: Build iOS
         script: flutter build ios --release --no-codesign --dart-define-from-file=env.json
