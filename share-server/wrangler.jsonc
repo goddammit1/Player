@@ -25,7 +25,7 @@
   ],
   "vars": {
     // Боевой адрес зафиксирован: ссылки не зависят от origin запроса.
-    "PUBLIC_BASE_URL": "https://player-share-server.player-share-server.workers.dev",
+    "PUBLIC_BASE_URL": "https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net",
     "DOWNLOAD_URL": "https://github.com/goddammit1/Player/releases/latest"
   }
   // Свой домен (INF-02) отложен: на публичный запуск оставляем workers.dev.

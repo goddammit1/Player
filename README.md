@@ -199,6 +199,7 @@ Genius проксируется через `GET /api/genius/search?q=...&per_pag
 | Android-эмулятор | `http://10.0.2.2:8787` |
 | Телефон в той же сети | `http://<LAN-IP компьютера>:8787` |
 | Боевой сервер (Cloudflare) | `https://player-share-server.player-share-server.workers.dev` |
+| Пилот из РФ (Yandex API Gateway) | `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` |
 
 Формат снимка — `player_playlist_share` v1 (`lib/core/share/playlist_share_codec.dart`
 и `share-server/src/validate.ts`, держать в синхроне). Снимки неизменяемы:
@@ -223,10 +224,19 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run sanitize-snapshots
 выдаче. После очистки повторная публикация того же содержимого может создать
 новый ID; старые ссылки продолжают работать.
 
-Свой домен (INF-02) отложен: на публичный запуск боевой адрес —
-`https://player-share-server.player-share-server.workers.dev`, он зафиксирован
-в `PUBLIC_BASE_URL` и `SHARE_BASE_URL`. При появлении зоны в Cloudflare
-привяжите её как `custom_domain` в `wrangler.jsonc` и обновите оба адреса.
+Пилотный публичный вход для РФ — Yandex API Gateway
+`https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` перед текущим
+Worker. Спецификация — [`share-server/gateway.yaml`](share-server/gateway.yaml);
+`PUBLIC_BASE_URL` и `SHARE_BASE_URL` указывают на шлюз. Прямой `workers.dev`
+остаётся бэкендом и совместимым адресом, но на Beeline Wi‑Fi обрывает ответы
+около 24 КБ. Свой домен и лимиты по IP клиента за шлюзом — следующий этап.
+
+Обновление шлюза после правок спецификации:
+
+```bash
+yc serverless api-gateway update player-share-gw \
+  --spec share-server/gateway.yaml --execution-timeout 30s --no-logging
+```
 
 ## Подпись Android
 
