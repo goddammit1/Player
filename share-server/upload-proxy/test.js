@@ -25,15 +25,20 @@ async function main() {
     calls++;
     return reply(
       503,
-      { "retry-after": "3600", "x-share-error": "storage-read-quota" },
-      '{"error":"storage-read-quota"}',
+      {
+        "retry-after": "60",
+        "x-share-error": "public-base-url",
+        "cache-control": "no-store",
+      },
+      '{"error":"Sharing is not configured"}',
     );
   };
   let res = await handler(event);
-  assert.equal(calls, 1, "a long Retry-After must not be retried");
+  assert.equal(calls, 1, "a positive Retry-After must not be retried");
   assert.equal(res.statusCode, 503);
-  assert.equal(res.headers["retry-after"], "3600");
-  assert.equal(res.headers["x-share-error"], "storage-read-quota");
+  assert.equal(res.headers["retry-after"], "60");
+  assert.equal(res.headers["x-share-error"], "public-base-url");
+  assert.equal(res.headers["cache-control"], "no-store");
   assert.equal(res.headers["x-share-upload-attempts"], "1");
 
   calls = 0;

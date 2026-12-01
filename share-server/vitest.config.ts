@@ -11,7 +11,9 @@ export default defineConfig({
         // Тестовый пул вместо секрета `wrangler secret put GENIUS_TOKENS`.
         bindings: {
           GENIUS_TOKENS: "test-token-a,test-token-b",
-          PUBLIC_BASE_URL: "",
+          // Публичный origin отличается от request origin (http://share.test):
+          // опубликованные ссылки и og:url обязаны использовать его.
+          PUBLIC_BASE_URL: "https://share.test",
           GATEWAY_TOKEN: "test-gateway-token",
         },
       },

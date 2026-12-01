@@ -27,7 +27,8 @@ The function:
 - retries up to 8 times, 3 s per attempt (24 s worst case), on network
   errors/timeouts and `502`/`503`/`504` without a positive `Retry-After`;
 - passes `400`/`413`/`415`/`429` and any `5xx` with a positive
-  `Retry-After` through immediately, preserving `x-share-error`;
+  `Retry-After` through immediately, preserving `x-share-error` and
+  `cache-control` (including `no-store` on configuration errors);
 - returns `503` with `Retry-After` only if every attempt fails;
 - uses Node's HTTP/1.1 fetch; the Undici pool may reuse connections between
   attempts.
@@ -88,8 +89,9 @@ node --check upload-proxy/index.js
 npm run test:upload-proxy
 ```
 
-`test.js` covers `Retry-After: 3600` and `Retry-After: 5` (one call, no
-retry), a 502 plus seven network errors (8 attempts,
+`test.js` covers `Retry-After: 60` and `Retry-After: 5` (one call, no
+retry), `Cache-Control: no-store` forwarding from a configuration `503`,
+a 502 plus seven network errors (8 attempts,
 `x-share-upload-attempts: 8`), 429 passthrough, the random `X-Upload-Id`
 reused across retries, and different ids for separate handler calls. The
 function has no dependencies; `index.js` and `package.json` are zipped as the

@@ -3,7 +3,8 @@ import type { SharePayload } from "./validate";
 
 export interface PageContext {
   id: string;
-  pageUrl: string;
+  /** Canonical public link; null when PUBLIC_BASE_URL is not configured. */
+  pageUrl: string | null;
   downloadUrl: string;
 }
 
@@ -60,7 +61,7 @@ export function renderPlaylistPage(payload: SharePayload, ctx: PageContext): str
   <meta property="og:type" content="music.playlist">
   <meta property="og:title" content="${esc(name)}">
   <meta property="og:description" content="${esc(description)}">
-  <meta property="og:url" content="${esc(ctx.pageUrl)}">
+  ${ctx.pageUrl === null ? "" : `<meta property="og:url" content="${esc(ctx.pageUrl)}">`}
   ${cover ? `<meta property="og:image" content="${esc(cover)}">` : ""}
   <meta name="twitter:card" content="summary">
   <meta name="description" content="${esc(description)}">`,

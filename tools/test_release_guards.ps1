@@ -104,6 +104,11 @@ $wranglerText = Get-Content (Join-Path $projectRoot 'share-server\wrangler.jsonc
 $publicBase = Get-PublicShareBaseUrl -WranglerText $wranglerText
 $publicHost = Get-PublicShareHost -WranglerText $wranglerText
 Check 'PUBLIC_BASE_URL is a root HTTPS origin' ($publicBase -match '^https://[^/]+$')
+Check 'PUBLIC_BASE_URL is not the workers.dev origin' ($publicBase -notmatch '(^|\.)workers\.dev$')
+$hasPublicBase = -not [string]::IsNullOrWhiteSpace($publicBase)
+$publishedLink = if ($hasPublicBase) { [System.Uri]($publicBase + '/p/0123456789') } else { $null }
+Check 'published url uses the public host' ($hasPublicBase -and ($publishedLink.Scheme -ceq 'https') -and ($publishedLink.Host -ceq $publicHost) -and ($publishedLink.AbsolutePath -ceq '/p/0123456789'))
+Check 'og:url uses the public host' ($hasPublicBase -and ($publishedLink.Host -ceq $publicHost))
 Check 'manifest has a complete App Links filter for PUBLIC_BASE_URL' (Test-AppLinkFilter -ManifestText $manifestText -HostName $publicHost)
 Check 'manifest rejects a different https host' (-not (Test-AppLinkFilter -ManifestText $manifestText -HostName 'example.com'))
 $appLinkHosts = @(Get-AppLinkHosts -ManifestText $manifestText)
@@ -223,6 +228,47 @@ Check 'disabled application is rejected' (-not (Test-AppLinkFilter -ManifestText
 $activityDisabled = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".MainActivity" android:exported="true" android:enabled="false"'
 Check 'disabled MainActivity is rejected' (-not (Test-AppLinkFilter -ManifestText $activityDisabled -HostName 'share.example'))
 
+$activityPermission = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".MainActivity" android:exported="true" android:permission="com.example.OPEN"'
+Check 'permission on MainActivity is rejected' (-not (Test-AppLinkFilter -ManifestText $activityPermission -HostName 'share.example'))
+
+$applicationPermission = New-TestManifest -Body $validBody -ApplicationAttributes 'android:permission="com.example.OPEN"'
+Check 'permission on application is rejected' (-not (Test-AppLinkFilter -ManifestText $applicationPermission -HostName 'share.example'))
+
+$duplicateMain = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>' +
+    '<activity android:name=".MainActivity" android:exported="true">' + $validBody + '</activity>' +
+    '<activity android:name=".MainActivity" android:exported="true" android:permission="com.example.OPEN"/>' +
+    '</application></manifest>'
+Check 'duplicate MainActivity with a permission is rejected' (-not (Test-AppLinkFilter -ManifestText $duplicateMain -HostName 'share.example'))
+
+# Android 15+ <uri-relative-filter-group> adds routes next to <data>. A broad
+# /p/ pathPrefix there must not be accepted by the exact HTTPS-filter check.
+$relativeGroup = $validBody.Replace(
+    '</intent-filter>',
+    '  <uri-relative-filter-group android:allow="true">' + "`n" +
+    '    <uri android:scheme="https" android:host="share.example" android:pathPrefix="/p/"/>' + "`n" +
+    '  </uri-relative-filter-group>' + "`n" +
+    '</intent-filter>'
+)
+Check 'nested uri-relative-filter-group is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $relativeGroup) -HostName 'share.example'))
+
+$nestedData = $validBody.Replace(
+    '<data android:scheme="https" android:host="share.example" android:pathPattern="/p/.........."/>',
+    '<data android:scheme="https" android:host="share.example" android:pathPattern="/p/..........">' + "`n" +
+    '  <uri-relative-filter-group android:allow="true"><uri android:pathPrefix="/p/"/></uri-relative-filter-group>' + "`n" +
+    '</data>'
+)
+Check 'nested rule inside data is rejected' (-not (Test-AppLinkFilter -ManifestText (New-TestManifest -Body $nestedData) -HostName 'share.example'))
+
+$otherRelative = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>' +
+    '<activity android:name=".MainActivity" android:exported="true">' + $validBody + '</activity>' +
+    '<activity android:name=".OtherActivity" android:exported="true">' +
+    '<intent-filter><action android:name="android.intent.action.VIEW"/>' +
+    '<category android:name="android.intent.category.DEFAULT"/>' +
+    '<category android:name="android.intent.category.BROWSABLE"/>' +
+    '<uri-relative-filter-group android:allow="true"><uri android:scheme="https" android:host="share.example" android:pathPrefix="/p/"/></uri-relative-filter-group>' +
+    '</intent-filter></activity></application></manifest>'
+Check 'nested rule on another activity is rejected' (-not (Test-AppLinkFilter -ManifestText $otherRelative -HostName 'share.example'))
+
 $wrongMainClass = New-TestManifest -Body $validBody -ActivityAttributes 'android:name=".bad.MainActivity" android:exported="true"'
 Check 'a similarly named non-MainActivity class is rejected' (-not (Test-AppLinkFilter -ManifestText $wrongMainClass -HostName 'share.example'))
 
@@ -340,6 +386,9 @@ Check 'string instead of relation array is rejected' (-not (Test-AssetLinksJson 
 Check 'string instead of fingerprint array is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('["' + $certColon + '"]', '"' + $certColon + '"')))
 Check 'space inside the relation string is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('handle_all_urls"', 'handle_all_urls "')))
 Check 'space inside the namespace string is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"android_app"', '"android_app "')))
+$nbsp = [char]0x00A0
+Check 'U+00A0 between JSON tokens is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"relation": [', ('"relation": ' + $nbsp + '['))))
+Check 'U+00A0 inside the relation string is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('handle_all_urls"', ('handle_all_urls' + $nbsp + '"'))))
 Check 'extra JSON key is rejected' (-not (Test-AssetLinksJson -Text $validAssetLinks.Replace('"relation"', '"extra": true, "relation"')))
 Check 'JSON comments are rejected' (-not (Test-AssetLinksJson -Text ("// comment`n" + $validAssetLinks)))
 

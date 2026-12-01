@@ -154,6 +154,10 @@ exports.handler = async function (event) {
       if (shareError) headers["x-share-error"] = shareError;
       const responseType = res.headers.get("content-type");
       if (responseType) headers["content-type"] = responseType;
+      // A configuration 503 is marked no-store by the Worker. The proxy must
+      // not let it become cacheable in a browser or an intermediate layer.
+      const cacheControl = res.headers.get("cache-control");
+      if (cacheControl) headers["cache-control"] = cacheControl;
       const result = {
         statusCode: res.status,
         headers,

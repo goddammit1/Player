@@ -1,0 +1,6 @@
+﻿Android 11 (API 30) emulator, release APK 4.1.0+38:
+- canonical https://<gateway>/p/MT4YnFEV26 -> io.github.goddammit1.player/com.player.player.MainActivity
+- short https://<gateway>/p/abcd -> com.android.chrome
+- playerapp://p/MT4YnFEV26 -> io.github.goddammit1.player/com.player.player.MainActivity
+- playlist page rendered with "Open in Player"; the button launched Player.
+- Player process then crashed with libmonosgen-2.0.so not found (x86_64 image has no Mono native libs).

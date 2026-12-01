@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { PAGE_TRACK_LIMIT } from "../src/limits";
-import { call, payload, track, upload } from "./helpers";
+import { renderPlaylistPage } from "../src/page";
+import { validatePayload } from "../src/validate";
+import { PUBLIC_BASE, call, payload, track, upload } from "./helpers";
 
 async function share(body: unknown): Promise<string> {
   const res = await upload(body);
@@ -21,6 +23,8 @@ describe("GET /p/:id", () => {
     expect(html).toContain('<meta property="og:title" content="Road trip">');
     expect(html).toContain('<meta property="og:description" content="2 tracks · Artist 1, Artist 2">');
     expect(html).toContain('<meta property="og:image" content="https://img.example/1.jpg">');
+    // The request origin is http://share.test; og:url must be the public host.
+    expect(html).toContain(`<meta property="og:url" content="${PUBLIC_BASE}/p/${id}">`);
     expect(html).toContain(`href="playerapp://p/${id}"`);
     expect(html).toContain("Song 2");
     expect(html).toContain("3:00");
@@ -45,6 +49,15 @@ describe("GET /p/:id", () => {
     const html = await (await call(`/p/${id}`)).text();
     expect(html.match(/<li>/g)).toHaveLength(PAGE_TRACK_LIMIT);
     expect(html).toContain("and 5 more tracks");
+  });
+
+  it("omits og:url when the public origin is not configured", () => {
+    const html = renderPlaylistPage(validatePayload(payload()), {
+      id: "AAAAAAAAAA",
+      pageUrl: null,
+      downloadUrl: "https://example.test/player",
+    });
+    expect(html).not.toContain('property="og:url"');
   });
 
   it("returns a 404 page for unknown ids", async () => {

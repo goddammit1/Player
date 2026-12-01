@@ -1,6 +1,8 @@
 import { exports } from "cloudflare:workers";
 
 export const BASE = "http://share.test";
+/** PUBLIC_BASE_URL from vitest.config.ts: links must use it, not BASE. */
+export const PUBLIC_BASE = "https://share.test";
 
 let ipCounter = 0;
 

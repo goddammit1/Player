@@ -254,6 +254,28 @@ function Test-FilterHttpsCapable {
     return $false
 }
 
+# Only direct <action>, <category> and <data> children are allowed. Android
+# 15+ <uri-relative-filter-group> can add routes next to <data>, and any other
+# nested rule would create paths the guard never inspected. A nested element
+# makes the descendant count exceed the direct-child count.
+function Test-FlatIntentFilter {
+    param(
+        [Parameter(Mandatory = $true)]$Filter,
+        [Parameter(Mandatory = $true)]$NamespaceManager
+    )
+
+    $children = @(
+        $Filter.ChildNodes |
+            Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element }
+    )
+    $allowedChildren = @('action', 'category', 'data')
+    foreach ($child in $children) {
+        if ($allowedChildren -cnotcontains $child.LocalName) { return $false }
+    }
+    $descendants = @($Filter.SelectNodes('.//*', $NamespaceManager))
+    return ($descendants.Count -eq $children.Count)
+}
+
 # One HTTPS intent-filter must contain exactly VIEW, DEFAULT + BROWSABLE,
 # autoVerify and one unqualified <data> with the expected scheme/host/path.
 # Extra data, port, mimeType, pathPrefix/path or any other attribute broadens
@@ -266,6 +288,10 @@ function Test-ExactAppLinkFilter {
     )
 
     if ($Filter.GetAttribute('autoVerify', $script:AndroidNamespace) -cne 'true') {
+        return $false
+    }
+
+    if (-not (Test-FlatIntentFilter -Filter $Filter -NamespaceManager $NamespaceManager)) {
         return $false
     }
 
@@ -320,22 +346,37 @@ function Test-AppLinkFilter {
     if ($null -eq $doc) { return $false }
     $ns = Get-AndroidNamespaceManager -Document $doc
 
-    $application = $doc.SelectSingleNode('/manifest/application', $ns)
-    if ($null -eq $application) { return $false }
+    $applications = @($doc.SelectNodes('/manifest/application', $ns))
+    if ($applications.Count -ne 1) { return $false }
+    $application = $applications[0]
     $applicationEnabled = $application.GetAttribute('enabled', $script:AndroidNamespace)
     if ($applicationEnabled -ne '' -and $applicationEnabled -ine 'true') { return $false }
-
-    $activity = $null
-    foreach ($candidate in $doc.SelectNodes('/manifest/application/activity', $ns)) {
-        $name = $candidate.GetAttribute('name', $script:AndroidNamespace)
-        if ($name -ceq $ActivityName) { $activity = $candidate; break }
+    # Android requires the caller to hold android:permission from either the
+    # <application> or the target component. Browsers and messengers do not
+    # hold an app-private permission, so such a link cannot open Player.
+    if ($application.GetAttribute('permission', $script:AndroidNamespace) -ne '') {
+        return $false
     }
-    if ($null -eq $activity) { return $false }
+
+    # Exactly one component with the expected class. A duplicate declaration
+    # could carry android:permission while the checked copy stays clean, and
+    # the platform's effective component would then require that permission.
+    $activities = @(
+        $doc.SelectNodes('/manifest/application/activity', $ns) |
+            Where-Object {
+                $_.GetAttribute('name', $script:AndroidNamespace) -ceq $ActivityName
+            }
+    )
+    if ($activities.Count -ne 1) { return $false }
+    $activity = $activities[0]
     if ($activity.GetAttribute('exported', $script:AndroidNamespace) -cne 'true') {
         return $false
     }
     $activityEnabled = $activity.GetAttribute('enabled', $script:AndroidNamespace)
     if ($activityEnabled -ne '' -and $activityEnabled -ine 'true') { return $false }
+    if ($activity.GetAttribute('permission', $script:AndroidNamespace) -ne '') {
+        return $false
+    }
 
     # Every component that can answer an HTTPS VIEW must be the expected
     # MainActivity with exactly one exact filter. A disabled activity, an
@@ -352,6 +393,12 @@ function Test-AppLinkFilter {
             $component.GetAttribute('name', $script:AndroidNamespace) -ceq $ActivityName
         )
         foreach ($filter in $component.SelectNodes('intent-filter', $ns)) {
+            # Reject nested rules on every activity/alias filter, including a
+            # filter without a direct <data> that the HTTPS-capability check
+            # would otherwise skip. Android 15+ could match its <uri> entries.
+            if (-not (Test-FlatIntentFilter -Filter $filter -NamespaceManager $ns)) {
+                return $false
+            }
             if (-not (Test-FilterHttpsCapable -Filter $filter -NamespaceManager $ns)) {
                 continue
             }
@@ -423,9 +470,11 @@ function Get-AssetLinksCertificateSha256 {
 # rejects a second element, an object instead of an array, computed package
 # values, uppercase relation/namespace, extra keys, strings instead of arrays
 # and any other structure the Worker would serialize differently.
-# Removes whitespace between JSON tokens but preserves every character inside
-# strings. A trailing space inside relation is a different relation and must
-# fail the exact comparison.
+# Removes only the four JSON whitespace characters from RFC 8259 (space, tab,
+# CR, LF) between tokens and preserves every character inside strings. Using
+# [char]::IsWhiteSpace here also stripped U+00A0 and other Unicode spaces,
+# letting a body that JSON.parse rejects pass the check. A trailing space
+# inside relation is a different relation and must fail the exact comparison.
 function ConvertTo-MinifiedJson {
     param([Parameter(Mandatory = $true)][string]$Text)
 
@@ -445,7 +494,10 @@ function ConvertTo-MinifiedJson {
             [void]$sb.Append($char)
             continue
         }
-        if ([char]::IsWhiteSpace($char)) { continue }
+        $code = [int]$char
+        if ($code -eq 0x20 -or $code -eq 0x09 -or $code -eq 0x0A -or $code -eq 0x0D) {
+            continue
+        }
         [void]$sb.Append($char)
     }
     return $sb.ToString()

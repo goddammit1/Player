@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Env as WorkerEnv } from "../src/index";
 import { MAX_DECOMPRESSED_BYTES } from "../src/limits";
 import { SNAPSHOT_TTL_MS, SNAPSHOT_TTL_SECONDS } from "../src/storage";
-import { BASE, call, freshIp, gunzipText, gzipBytes, payload, track, upload, uploadWith } from "./helpers";
+import { BASE, PUBLIC_BASE, call, freshIp, gunzipText, gzipBytes, payload, track, upload, uploadWith } from "./helpers";
 
 const kv = (env as unknown as WorkerEnv).PLAYLISTS;
 
@@ -26,7 +26,8 @@ describe("POST /api/p + GET /api/p/:id", () => {
       expires_at: string;
     }>();
     expect(id).toMatch(/^[0-9A-Za-z]{10}$/);
-    expect(url).toBe(`${BASE}/p/${id}`);
+    // The request origin (http://share.test) must never leak into the link.
+    expect(url).toBe(`${PUBLIC_BASE}/p/${id}`);
 
     const remaining = Date.parse(expires_at) - Date.now();
     expect(remaining).toBeGreaterThan(SNAPSHOT_TTL_MS - 60_000);

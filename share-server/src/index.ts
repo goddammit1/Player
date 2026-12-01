@@ -21,21 +21,24 @@ export interface Env extends GeniusEnv {
   UPLOAD_GLOBAL_LIMITER: RateLimit;
   /** Одно решение о допуске на IP + id публикации, общее для всех попыток. */
   UPLOAD_ADMISSION: DurableObjectNamespace<UploadAdmission>;
-  /** Публичный адрес сервиса без `/` в конце; пусто — origin запроса. */
+  /** Публичный адрес сервиса без `/` в конце; обязателен для публикации. */
   PUBLIC_BASE_URL: string;
   DOWNLOAD_URL: string;
 }
 
+/** Exported for tests that need to exercise a specific binding set. */
+export async function handleRequest(request: Request, env: Env): Promise<Response> {
+  try {
+    return await route(request, env);
+  } catch (e) {
+    if (e instanceof HttpError) return errorJson(e.status, e.message, e.headers);
+    console.error(e);
+    return errorJson(500, "Internal error");
+  }
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    try {
-      return await route(request, env);
-    } catch (e) {
-      if (e instanceof HttpError) return errorJson(e.status, e.message, e.headers);
-      console.error(e);
-      return errorJson(500, "Internal error");
-    }
-  },
+  fetch: handleRequest,
 } satisfies ExportedHandler<Env>;
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -55,7 +58,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (path === "/api/p") {
     if (request.method !== "POST") return methodNotAllowed("POST");
-    return createSnapshot(request, env, url);
+    return createSnapshot(request, env);
   }
 
   const api = path.match(/^\/api\/p\/([^/]+)$/);
@@ -67,15 +70,30 @@ async function route(request: Request, env: Env): Promise<Response> {
   const page = path.match(/^\/p\/([^/]+)$/);
   if (page) {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET");
-    return getPage(page[1], env, url);
+    return getPage(page[1], request, env);
   }
 
   return errorJson(404, "Not found");
 }
 
-async function createSnapshot(request: Request, env: Env, url: URL): Promise<Response> {
+async function createSnapshot(request: Request, env: Env): Promise<Response> {
+  // A created snapshot is immutable and its link is shown to the user, so the
+  // public origin must be known before any body is stored. Falling back to the
+  // request origin would publish a workers.dev link that Android opens in a
+  // browser (the APK only claims PUBLIC_BASE_URL) and that breaks large
+  // responses (INF-02). Fail closed and keep the bad link out of circulation.
   const message = "Too many uploads, try again in a minute";
   const trusted = isTrustedGateway(request, env);
+  const base = publishedBaseUrl(env, trusted);
+  if (base === null) {
+    console.error("[share] PUBLIC_BASE_URL is missing, invalid or not allowed for the gateway");
+    throw new HttpError(503, "Sharing is not configured", {
+      "cache-control": "no-store",
+      "x-share-error": "public-base-url",
+      "retry-after": "60",
+    });
+  }
+
   const ip = clientIp(request, env);
   const publicationId = trusted ? uploadId(request) : null;
   if (publicationId !== null) {
@@ -123,7 +141,7 @@ async function createSnapshot(request: Request, env: Env, url: URL): Promise<Res
   return json(
     {
       id: saved.id,
-      url: `${baseUrl(env, url)}/p/${saved.id}`,
+      url: `${base}/p/${saved.id}`,
       expires_at: new Date(saved.expiresAtMs).toISOString(),
     },
     201,
@@ -213,12 +231,15 @@ function withCacheStatus(response: Response, status: string): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
-async function getPage(id: string, env: Env, url: URL): Promise<Response> {
+async function getPage(id: string, request: Request, env: Env): Promise<Response> {
   const stored = ID_PATTERN.test(id) ? await loadSnapshot(env.PLAYLISTS, id) : null;
   if (stored === null) {
     return htmlResponse(renderNotFoundPage(env.DOWNLOAD_URL), 404, { cacheControl: "no-store" });
   }
-  const pageUrl = `${baseUrl(env, url)}/p/${id}`;
+  const base = publishedBaseUrl(env, isTrustedGateway(request, env));
+  // Without an accepted public origin, omit og:url instead of advertising
+  // the workers.dev origin the request came through.
+  const pageUrl = base === null ? null : `${base}/p/${id}`;
   return htmlResponse(
     renderPlaylistPage(stored.payload, { id, pageUrl, downloadUrl: env.DOWNLOAD_URL }),
     200,
@@ -230,8 +251,24 @@ async function getPage(id: string, env: Env, url: URL): Promise<Response> {
   );
 }
 
-function baseUrl(env: Env, url: URL): string {
-  return publicBaseUrl(env.PUBLIC_BASE_URL, url.origin);
+/**
+ * Public origin allowed to mint links for this request. workers.dev remains
+ * valid for direct requests from older or separate installations, which keep
+ * using it as a compatible backend address. The trusted gateway route is the
+ * production publication path: there the release APK only claims the public
+ * gateway host, so an explicitly configured workers.dev must fail closed
+ * instead of producing a link Android opens in a browser.
+ */
+function publishedBaseUrl(env: Env, trusted: boolean): string | null {
+  const base = publicBaseUrl(env.PUBLIC_BASE_URL);
+  if (base === null) return null;
+  if (trusted && isWorkersDevOrigin(base)) return null;
+  return base;
+}
+
+function isWorkersDevOrigin(origin: string): boolean {
+  const host = new URL(origin).hostname.replace(/\.$/, "");
+  return host === "workers.dev" || host.endsWith(".workers.dev");
 }
 
 function methodNotAllowed(allow: string): Response {
