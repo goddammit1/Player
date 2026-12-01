@@ -312,12 +312,25 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
 
+    // Страница читает креды из secure storage асинхронно. Под параллельной
+    // нагрузкой к моменту тапа поля могут быть ещё пустыми — заполняем их
+    // явно, иначе _connect() выходит без нативного вызова.
+    final fields = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+    if (fields.length >= 2 && (fields[0].controller?.text.isEmpty ?? true)) {
+      await tester.enterText(find.byType(TextField).at(0), 'user');
+      await tester.enterText(find.byType(TextField).at(1), 'pass');
+      await tester.pump();
+    }
+
     final callsBefore = connectCalls;
     await tester.tap(find.text('Connect'));
     // До нативного connect — secure storage и startService: под нагрузкой
     // (полный прогон) фиксированных 100 мс бывает мало.
-    for (var i = 0; i < 60 && connectCalls == callsBefore; i++) {
+    for (var i = 0; i < 120 && connectCalls == callsBefore; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tester.pump();
     }
     await tester.pump();
     expect(connectCalls, callsBefore + 1);
@@ -344,8 +357,16 @@ void main() {
           expect(find.text('Disconnected'), findsNothing);
 
           connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          await tester.pump();
+          // Полный прогон идёт параллельно с другими файлами: фиксированных
+          // 100 мс на обработку ответа иногда не хватает.
+          for (
+            var i = 0;
+            i < 60 && find.text('Connected').evaluate().isEmpty;
+            i++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await tester.pump();
+          }
 
           expect(find.text('Connected'), findsOneWidget);
           // После входа единственная кнопка статуса — Disconnect.

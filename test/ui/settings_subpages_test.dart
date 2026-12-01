@@ -11,7 +11,10 @@
 //     mediaItem-поток плеера, поэтому нужен фейк, чтобы оверлей схлопнулся).
 //   - PackageInfo.setMockInitialValues → AboutPage читает версию приложения.
 
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,12 +22,15 @@ import 'package:just_audio/just_audio.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rxdart/rxdart.dart';
 
+import 'package:player/core/network/network_proxy_repository.dart';
+import 'package:player/core/network/proxy_settings.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/pages/about_page.dart';
 import 'package:player/ui/pages/appearance_page.dart';
 import 'package:player/ui/pages/backup_page.dart';
+import 'package:player/ui/pages/network_page.dart';
 import 'package:player/ui/pages/settings_page.dart';
 
 import '../setup/test_harness.dart';
@@ -193,6 +199,70 @@ class _InMemoryThemeMode extends AppThemeModeNotifier {
   Future<void> setMode(AppThemeMode mode) async => state = mode;
 }
 
+/// NetworkPage в тестах не должна ходить в SQLite/keystore из FakeAsync.
+class _FakeNetworkProxyRepository extends NetworkProxyRepository {
+  ProxySettings storedSettings = const ProxySettings.direct();
+  ProxySettings appliedSettings = const ProxySettings.direct();
+  @override
+  bool needsPassword = false;
+  String? loadError;
+  ProxySettings? saved;
+  int resets = 0;
+
+  @override
+  ProxySettings get current => appliedSettings;
+
+  @override
+  ProxySettings get stored => storedSettings;
+
+  @override
+  Future<ProxyLoadResult> loadAndApply() async => ProxyLoadResult(
+    stored: storedSettings,
+    applied: appliedSettings,
+    needsPassword: needsPassword,
+    error: loadError,
+  );
+
+  @override
+  Future<void> save(ProxySettings settings) async {
+    saved = settings;
+    storedSettings = settings;
+    appliedSettings = settings;
+    needsPassword = false;
+    loadError = null;
+  }
+
+  @override
+  Future<bool> reset() async {
+    resets++;
+    saved = null;
+    storedSettings = const ProxySettings.direct();
+    appliedSettings = const ProxySettings.direct();
+    needsPassword = false;
+    loadError = null;
+    return true;
+  }
+}
+
+/// Save/Reset, которые висят до явного разрешения: нужны для проверки
+/// подписи ожидания и блокировки формы.
+class _DelayedActionRepository extends _FakeNetworkProxyRepository {
+  final Completer<void> saveGate = Completer<void>();
+  final Completer<void> resetGate = Completer<void>();
+
+  @override
+  Future<void> save(ProxySettings settings) async {
+    await saveGate.future;
+    await super.save(settings);
+  }
+
+  @override
+  Future<bool> reset() async {
+    await resetGate.future;
+    return super.reset();
+  }
+}
+
 void main() {
   TestHarness.ensureInitialized();
 
@@ -211,7 +281,12 @@ void main() {
 
   Widget wrap(Widget home) {
     return ProviderScope(
-      overrides: [playerServiceProvider.overrideWithValue(_FakePlayer())],
+      overrides: [
+        playerServiceProvider.overrideWithValue(_FakePlayer()),
+        networkProxyRepositoryProvider.overrideWithValue(
+          _FakeNetworkProxyRepository(),
+        ),
+      ],
       child: MaterialApp(home: home),
     );
   }
@@ -251,6 +326,18 @@ void main() {
       // Плитка версии на месте (точный текст зависит от mock buildNumber,
       // поэтому проверяем только саму плитку).
       expect(find.text('Version'), findsOneWidget);
+    });
+
+    testWidgets('NetworkPage renders proxy options', (tester) async {
+      await tester.pumpWidget(wrap(const NetworkPage()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NetworkPage), findsOneWidget);
+      expect(find.text('Network'), findsOneWidget);
+      expect(find.text('Direct'), findsOneWidget);
+      expect(find.text('HTTP'), findsOneWidget);
+      expect(find.text('SOCKS5'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
     });
 
     testWidgets('AppearancePage lists all four themes and selects one', (
@@ -358,6 +445,20 @@ void main() {
       expect(find.byType(SettingsPage), findsOneWidget);
     });
 
+    testWidgets('Network tile opens NetworkPage; back returns to settings', (
+      tester,
+    ) async {
+      await openTile(tester, 'Network');
+
+      expect(find.byType(NetworkPage), findsOneWidget);
+      expect(find.text('SOCKS5'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsPage), findsOneWidget);
+    });
+
     testWidgets('About tile opens AboutPage; back returns to settings', (
       tester,
     ) async {
@@ -370,6 +471,329 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SettingsPage), findsOneWidget);
+    });
+  });
+
+  group('NetworkPage proxy form', () {
+    Future<_FakeNetworkProxyRepository> pumpNetwork(
+      WidgetTester tester, {
+      ProxySettings initial = const ProxySettings.direct(),
+    }) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeNetworkProxyRepository()
+        ..storedSettings = initial
+        ..appliedSettings = initial;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            networkProxyRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: NetworkPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('HTTP form saves normalized host and credentials', (
+      tester,
+    ) async {
+      final repo = await pumpNetwork(tester);
+
+      await tester.tap(find.text('HTTP'));
+      await tester.pump();
+      expect(find.text('Host'), findsOneWidget);
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Proxy.Example.COM');
+      await tester.enterText(fields.at(1), '8080');
+      await tester.enterText(fields.at(2), 'alice');
+      await tester.enterText(fields.at(3), 's3cret');
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(repo.saved?.type, ProxyType.http);
+      expect(repo.saved?.host, 'proxy.example.com');
+      expect(repo.saved?.port, 8080);
+      expect(repo.saved?.username, 'alice');
+      expect(repo.saved?.password, 's3cret');
+    });
+
+    testWidgets('invalid host shows a validation error and is not saved', (
+      tester,
+    ) async {
+      final repo = await pumpNetwork(tester);
+
+      await tester.tap(find.text('SOCKS5'));
+      await tester.pump();
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'http://not-a-host');
+      await tester.enterText(fields.at(1), '1080');
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+
+      expect(
+        find.text('Enter a proxy host, for example 127.0.0.1'),
+        findsOneWidget,
+      );
+      expect(repo.saved, isNull);
+    });
+
+    testWidgets('Reset returns to direct and clears the form', (tester) async {
+      final repo = await pumpNetwork(
+        tester,
+        initial: const ProxySettings(
+          type: ProxyType.socks5,
+          host: '127.0.0.1',
+          port: 1080,
+        ),
+      );
+      expect(find.text('Host'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Reset to direct connection'));
+      await tester.tap(find.text('Reset to direct connection'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset proxy?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Reset'));
+      await tester.pumpAndSettle();
+
+      expect(repo.resets, 1);
+      expect(find.text('Host'), findsNothing);
+      expect(find.text('Direct connection restored'), findsOneWidget);
+    });
+
+    testWidgets('layout stays readable at 360x800 and 200% text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final repo = _FakeNetworkProxyRepository()
+        ..storedSettings = const ProxySettings(
+          type: ProxyType.socks5,
+          host: 'proxy.example.test',
+          port: 1080,
+        )
+        ..appliedSettings = const ProxySettings(
+          type: ProxyType.socks5,
+          host: 'proxy.example.test',
+          port: 1080,
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            networkProxyRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: NetworkPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('SOCKS5'), findsOneWidget);
+      expect(find.text('Host'), findsOneWidget);
+
+      final host = find.byType(TextField).at(0);
+      final port = find.byType(TextField).at(1);
+      expect(
+        tester.getTopLeft(port).dy,
+        greaterThan(tester.getTopLeft(host).dy),
+      );
+
+      // Check уходит под адрес и не сужает строку статуса.
+      expect(
+        tester.getTopLeft(find.text('Check')).dy,
+        greaterThan(tester.getTopLeft(find.text('proxy.example.test:1080')).dy),
+      );
+      // Зелёная точка означает проверенный маршрут, а не просто применённый
+      // профиль: до Check её быть не должно.
+      final dot = tester.widget<Container>(
+        find.byKey(const ValueKey<String>('network-applied-dot')),
+      );
+      expect(
+        (dot.decoration! as BoxDecoration).color,
+        isNot(const Color(0xFF66BB6A)),
+      );
+    });
+
+    testWidgets('desktop header and form share the same left edge', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      try {
+        final repo = _FakeNetworkProxyRepository();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              playerServiceProvider.overrideWithValue(_FakePlayer()),
+              networkProxyRepositoryProvider.overrideWithValue(repo),
+            ],
+            child: const MaterialApp(home: NetworkPage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final header = tester.getTopLeft(find.text('Network'));
+        final section = tester.getTopLeft(find.text('Proxy'));
+        expect((header.dx - section.dx).abs(), lessThan(10));
+        expect(header.dy, lessThan(section.dy));
+      } finally {
+        // Инварианты Flutter проверяют debug-переменные до tearDown.
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('pending Save shows an intact label and locks the form', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _DelayedActionRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            networkProxyRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: NetworkPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('HTTP'));
+      await tester.pump();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'proxy.example.test');
+      await tester.enterText(fields.at(1), '8080');
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(tester.widget<TextField>(fields.at(0)).enabled, isFalse);
+
+      repo.saveGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Saving…'), findsNothing);
+    });
+
+    testWidgets('pending Reset shows its own label', (tester) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _DelayedActionRepository()
+        ..storedSettings = const ProxySettings(
+          type: ProxyType.socks5,
+          host: 'proxy.example.test',
+          port: 1080,
+        )
+        ..appliedSettings = const ProxySettings(
+          type: ProxyType.socks5,
+          host: 'proxy.example.test',
+          port: 1080,
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            networkProxyRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: NetworkPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Reset to direct connection'));
+      await tester.tap(find.text('Reset to direct connection'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Reset'));
+      await tester.pump();
+
+      expect(find.text('Resetting…'), findsOneWidget);
+      repo.resetGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Reset to direct connection'), findsOneWidget);
+      expect(find.text('Direct connection restored'), findsOneWidget);
+    });
+
+    testWidgets('invalid field error is attached to the field', (tester) async {
+      final repo = await pumpNetwork(tester);
+
+      await tester.tap(find.text('SOCKS5'));
+      await tester.pump();
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'http://not-a-host');
+      await tester.enterText(fields.at(1), '1080');
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+
+      expect(
+        find.text('Enter a proxy host, for example 127.0.0.1'),
+        findsOneWidget,
+      );
+      expect(repo.saved, isNull);
+    });
+
+    testWidgets('restored profile without a password stays Direct', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeNetworkProxyRepository()
+        ..storedSettings = const ProxySettings(
+          type: ProxyType.socks5,
+          host: 'proxy.example.test',
+          port: 1080,
+          username: 'alice',
+        )
+        ..appliedSettings = const ProxySettings.direct()
+        ..needsPassword = true
+        ..loadError = 'Proxy password is missing; enter it again';
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            networkProxyRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: NetworkPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Applied: Direct connection'), findsOneWidget);
+      expect(
+        find.text('Proxy password is missing; enter it again'),
+        findsOneWidget,
+      );
+      expect(find.text('SOCKS5'), findsOneWidget);
     });
   });
 }

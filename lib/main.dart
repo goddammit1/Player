@@ -12,6 +12,7 @@ import 'core/database/app_database.dart';
 import 'core/app_licenses.dart';
 import 'core/artwork_helper.dart';
 import 'core/lyrics/lyrics_override_repository.dart';
+import 'core/network/network_proxy_repository.dart';
 import 'core/platform/app_paths.dart';
 import 'core/platform/haptic_helper.dart';
 import 'core/repositories/history_repository.dart';
@@ -138,6 +139,7 @@ Future<void> main() async {
       // после рестарта без открытия страницы настроек.
       await _applySoulseekSettingsOnStartup();
       await _applyMuzmoMirrorOnStartup();
+      await _applyNetworkProxyOnStartup();
       // ==========================================================
 
       // === SOULSEEK: СИНК В НАТИВ (Фаза B, разрыв №3) ===
@@ -254,6 +256,16 @@ Future<void> _applyMuzmoMirrorOnStartup() async {
     }
   } catch (e) {
     debugPrint('[Muzmo] startup mirror apply failed: $e');
+  }
+}
+
+/// Применяет сохранённый сетевой прокси (SRC-03) сразу после регистрации
+/// источников. Ошибки не блокируют старт: остаёмся на direct.
+Future<void> _applyNetworkProxyOnStartup() async {
+  try {
+    await NetworkProxyRepository.instance.loadAndApply();
+  } catch (e) {
+    debugPrint('[NetworkProxy] startup apply failed: $e');
   }
 }
 

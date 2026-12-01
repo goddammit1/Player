@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../models/track.dart';
+import '../../search/source_failure.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
 import '../desktop/desktop_layout.dart';
@@ -12,6 +13,7 @@ import 'search/search_bar_widgets.dart';
 import 'search/search_folder_tiles.dart';
 import 'search/search_track_tiles.dart';
 import 'search_history_page.dart';
+import 'network_page.dart';
 import 'settings_page.dart';
 import 'soulseek_settings_page.dart';
 
@@ -97,6 +99,12 @@ class _SearchPageState extends ConsumerState<SearchPage>
     );
   }
 
+  void _openNetworkSettings() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const NetworkPage()));
+  }
+
   void _goToSearchHistory() {
     final state = ref.read(searchProvider); // берём текущий state
     Navigator.of(context).push(
@@ -123,8 +131,41 @@ class _SearchPageState extends ConsumerState<SearchPage>
     // Soulseek без соединения: фильтр с пунктиром ведёт к Connect.
     final unavailableSources =
         soulseekNotConnected(ref.watch(soulseekConnectionProvider))
-            ? const {SoulseekSource.sourceId}
-            : const <String>{};
+        ? const {SoulseekSource.sourceId}
+        : const <String>{};
+    final searchableIds = {for (final s in sources) s.id};
+    final failures = state.sourceFailures;
+    final failedSearchable = failures.keys.toSet().intersection(searchableIds);
+    final selectedFailure = failures[currentSourceId];
+    final isAllSources = currentSourceId == kAllSourcesId;
+    final allSourcesFailed =
+        isAllSources &&
+        searchableIds.isNotEmpty &&
+        failedSearchable.length == searchableIds.length;
+    // Пустой экран выбранного источника учитывает только его отказ, а не
+    // отметки остальных источников из предыдущего поиска.
+    final activeFailure = isAllSources ? null : selectedFailure;
+    final showFailureAction = isAllSources
+        ? failedSearchable.isNotEmpty
+        : activeFailure != null;
+    final selectedName = isAllSources
+        ? null
+        : SourceRegistry.instance.get(currentSourceId)?.displayName ??
+              currentSourceId;
+    final allFailureSummary = allSourcesFailed
+        ? _failureSummary(failures, searchableIds)
+        : '';
+    final emptyMessage = state.query.trim().isEmpty
+        ? 'Start typing to search'
+        : allSourcesFailed
+        ? "Couldn't reach any source"
+              "${allFailureSummary.isEmpty ? '' : ' ($allFailureSummary)'}. "
+              'Check your network or proxy settings.'
+        : activeFailure != null
+        ? '$selectedName: ${activeFailure.emptyMessage}'
+        : failedSearchable.isNotEmpty && isAllSources
+        ? "Some sources couldn't be reached. Results may be incomplete."
+        : 'No matches found. Try another query.';
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -191,6 +232,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                               }
                             },
                             unavailableIds: unavailableSources,
+                            sourceFailures: state.sourceFailures,
                             onUnavailableTap: (_) => _openSoulseekConnection(),
                             colors: colors,
                           ),
@@ -222,7 +264,20 @@ class _SearchPageState extends ConsumerState<SearchPage>
                         !state.isolatedLoading)
                       SliverFillRemaining(
                         hasScrollBody: false,
-                        child: SearchEmptyState(colors: colors),
+                        child: SearchEmptyState(
+                          colors: colors,
+                          message: emptyMessage,
+                          actionLabel: showFailureAction ? 'Try again' : null,
+                          onAction: showFailureAction
+                              ? () => searchCtl.search(state.query)
+                              : null,
+                          secondaryLabel: showFailureAction
+                              ? 'Network settings'
+                              : null,
+                          onSecondaryAction: showFailureAction
+                              ? _openNetworkSettings
+                              : null,
+                        ),
                       )
                     else ...[
                       _buildTracksSliver(state.results, viewMode, colors),
@@ -276,8 +331,10 @@ class _SearchPageState extends ConsumerState<SearchPage>
     dynamic colors,
   ) {
     final player = ref.read(playerServiceProvider);
-    final entries =
-        groupSearchEntries(tracks, query: ref.read(searchProvider).query);
+    final entries = groupSearchEntries(
+      tracks,
+      query: ref.read(searchProvider).query,
+    );
     bool playing(SearchEntry e, String? currentId) =>
         currentId != null && e.tracks.any((t) => t.globalId == currentId);
     if (viewMode == SearchViewMode.grid) {
@@ -358,6 +415,18 @@ class _SearchPageState extends ConsumerState<SearchPage>
     ref
         .read(playerServiceProvider)
         .setQueue(List.of(tracks), startIndex: startIndex);
+  }
+
+  /// Краткая причина отказа каждого источника для пустого экрана «Все».
+  String _failureSummary(Map<String, SourceFailure> failures, Set<String> ids) {
+    final parts = <String>[];
+    for (final id in ids.toList()..sort()) {
+      final failure = failures[id];
+      if (failure == null) continue;
+      final name = SourceRegistry.instance.get(id)?.displayName ?? id;
+      parts.add('$name: ${failure.shortLabel}');
+    }
+    return parts.join(', ');
   }
 
   /// Заголовок изолированной секции — имена её источников («Soulseek»).

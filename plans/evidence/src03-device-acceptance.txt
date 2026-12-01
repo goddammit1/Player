@@ -1,0 +1,52 @@
+SRC-03, приёмка на устройстве
+Дата: 1 декабря 2026
+
+Устройство
+- OnePlus PLC110 (OP60EDL1), Android 16, arm64-v8a, экран 1080×2378.
+- ADB: 192.168.1.69:40103 (wireless debugging).
+
+APK
+- build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+- Package: io.github.goddammit1.player
+- versionName: 4.1.0, versionCode: 2038 (split arm64-v8a).
+- Сертификат подписи SHA-256:
+  42C133E78E8EAFF393118B639FAA9AD9900CFDE10C72AE312D1409C64478EE08
+- Установлен через tools/install_release.ps1 поверх предыдущей release-сборки;
+  package id и подпись проверены до установки.
+
+Прокси
+- Локальный HTTP CONNECT-прокси с Basic-auth на 127.0.0.1:8899.
+- Локальный SOCKS5-прокси с RFC 1929 на 127.0.0.1:1080.
+- Телефон обращался к ним через adb reverse tcp:8899 и tcp:1080.
+- Сырой лог: src03-device-proxies.log.
+
+Результаты
+1. HTTP + Basic-auth: Save сохранил профиль, Check сделал два CONNECT
+   (отдельная проба и запрос к api-v2.soundcloud.com), оба auth=ok.
+   Ответ цели 401 показан как «Checked: the proxy works, but SoundCloud
+   returned HTTP 401» с янтарной точкой.
+2. HTTP с неверным паролем: Save принят, Check вернул
+   «The proxy rejected the credentials (HTTP 407)» с красной точкой;
+   в логе auth=bad. Таймаута до connectTimeout нет.
+3. SOCKS5 с RFC 1929: Save и Check прошли, лог показывает auth user=alice ok
+   и CONNECT api-v2.soundcloud.com:443. Цель ответила 401, сообщение Check
+   то же, что для HTTP.
+4. Поиск через SOCKS5: запрос «lady», фильтр SoundCloud вернул треки;
+   обложки отрисованы в списке. Фоновые запросы обложек/Genius
+   (itunes.apple.com, шлюз) видны в логе через тот же SOCKS5.
+5. Сохранение секрета: после force-stop и холодного запуска профиль
+   SOCKS5 применён, поле пароля заполнено из keystore, Check снова прошёл
+   без повторного ввода пароля.
+6. Reset to direct connection: подтверждение, профиль и поля очищены,
+   Applied: Direct connection. Приложение оставлено на Direct.
+
+Скриншоты
+- src03-device-http-407-final.png — HTTP, неверный пароль, 407.
+- src03-device-socks5-check-final.png — SOCKS5, Check, ответ 401.
+- src03-device-soundcloud-filter.png — выдача SoundCloud с обложками.
+- src03-device-reset-direct.png — возврат на Direct.
+
+Осталось
+- Windows release smoke.
+- iOS: сохранение и восстановление секрета при наличии сборки.
+- После публикации: сверка тега и скачанного релизного APK.

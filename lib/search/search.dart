@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/repositories/track_metadata_repository.dart';
@@ -9,6 +10,7 @@ import '../sources/soulseek_source.dart';
 import '../sources/soundcloud_source.dart';
 import '../sources/source_registry.dart';
 import '../sources/track_source.dart';
+import 'source_failure.dart';
 
 /// Виртуальный id «искать во всех источниках сразу». Не зарегистрирован в
 /// [SourceRegistry] — обрабатывается в [SearchController] отдельно.
@@ -34,6 +36,14 @@ class SearchState {
   /// Изолированные источники ещё ищут — UI держит под секцию плейсхолдер.
   final bool isolatedLoading;
 
+  /// Источники, которые в текущем поиске отвалились, и причина: таймаут,
+  /// сеть, HTTP-код или сбой инициализации. UI рисует на их чипе
+  /// ненавязчивую точку-предупреждение (SRC-03) и показывает причину в
+  /// подсказке, не скрывая сам чип: повторный тап запускает новый поиск.
+  final Map<String, SourceFailure> sourceFailures;
+
+  Set<String> get failedSourceIds => sourceFailures.keys.toSet();
+
   const SearchState({
     this.query = '',
     this.results = const [],
@@ -42,6 +52,7 @@ class SearchState {
     this.sourceId = kAllSourcesId,
     this.isolatedResults = const [],
     this.isolatedLoading = false,
+    this.sourceFailures = const {},
   });
 
   /// Основная выдача + изолированная секция в порядке показа на экране
@@ -57,6 +68,7 @@ class SearchState {
     String? sourceId,
     List<Track>? isolatedResults,
     bool? isolatedLoading,
+    Map<String, SourceFailure>? sourceFailures,
   }) => SearchState(
     query: query ?? this.query,
     results: results ?? this.results,
@@ -65,6 +77,7 @@ class SearchState {
     sourceId: sourceId ?? this.sourceId,
     isolatedResults: isolatedResults ?? this.isolatedResults,
     isolatedLoading: isolatedLoading ?? this.isolatedLoading,
+    sourceFailures: sourceFailures ?? this.sourceFailures,
   );
 }
 
@@ -239,8 +252,23 @@ class SearchController extends StateNotifier<SearchState> {
       }
     } catch (e) {
       if (isStale()) return;
+      if (useSource != kAllSourcesId) {
+        _markSourceFailure(useSource, SourceFailure.fromError(e));
+      }
       state = state.copyWith(loading: false, error: e.toString());
     }
+  }
+
+  /// Отмечает источник и причину отказа (SRC-03); `null` снимает отметку.
+  /// Отметка живёт до успешного ответа источника.
+  void _markSourceFailure(String sourceId, SourceFailure? failure) {
+    final next = {...state.sourceFailures};
+    final changed = failure == null
+        ? next.remove(sourceId) != null
+        : next[sourceId] != failure;
+    if (!changed) return;
+    if (failure != null) next[sourceId] = failure;
+    state = state.copyWith(sourceFailures: next);
   }
 
   /// Поиск в одном конкретном источнике.
@@ -255,18 +283,39 @@ class SearchController extends StateNotifier<SearchState> {
 
     if (source is ProgressiveSearchSource) {
       // Снимки показываются по мере прихода; по таймауту остаётся последний.
-      await _collect(source as ProgressiveSearchSource, query, timeout, (
-        snapshot,
-      ) {
-        if (isStale()) return;
-        // Снимок Soulseek строится заново без artworkUrl — переносим
-        // уже найденные обложки, иначе они мигают и пропадают при скролле.
-        state = state.copyWith(
-          results: _withKnownArtwork(_applyMetadata(snapshot)),
-          loading: false,
-        );
-        _enrichArtworksFromState(source, query, generation);
-      });
+      var hadSnapshot = false;
+      await _collect(
+        source as ProgressiveSearchSource,
+        query,
+        timeout,
+        (snapshot) {
+          if (isStale()) return;
+          hadSnapshot = true;
+          _markSourceFailure(sourceId, null);
+          // Снимок Soulseek строится заново без artworkUrl — переносим
+          // уже найденные обложки, иначе они мигают и пропадают при скролле.
+          state = state.copyWith(
+            results: _withKnownArtwork(_applyMetadata(snapshot)),
+            loading: false,
+            error: null,
+          );
+          _enrichArtworksFromState(source, query, generation);
+        },
+        onError: (error) {
+          if (isStale()) return;
+          final failure = SourceFailure.fromError(error);
+          if (failure != null) {
+            _markSourceFailure(sourceId, failure);
+          } else {
+            debugPrint('[Search] $sourceId stream error: $error');
+          }
+        },
+        onTimeout: () {
+          if (!isStale() && !hadSnapshot) {
+            _markSourceFailure(sourceId, const SourceFailure.timeout());
+          }
+        },
+      );
       if (isStale()) return;
       if (state.loading) {
         state = state.copyWith(results: const [], loading: false);
@@ -274,11 +323,30 @@ class SearchController extends StateNotifier<SearchState> {
       return;
     }
 
+    final future = source.search(query);
     final List<Track> results;
     try {
-      results = await source.search(query).timeout(timeout);
+      results = await future.timeout(timeout);
     } on TimeoutException {
       if (isStale()) return;
+      _markSourceFailure(sourceId, const SourceFailure.timeout());
+      // Запоздалый успех добавляем в выдачу и снимаем и отметку, и текст
+      // ошибки: иначе пользователь видит «нет ответа» при уже найденных
+      // треках, а точка на чипе исчезает без результата.
+      unawaited(
+        future
+            .then<void>((late) {
+              if (isStale()) return;
+              _markSourceFailure(sourceId, null);
+              state = state.copyWith(
+                results: _withKnownArtwork(_applyMetadata(late)),
+                loading: false,
+                error: null,
+              );
+              _enrichArtworksFromState(source, query, generation);
+            })
+            .catchError((Object _) {}),
+      );
       state = state.copyWith(
         results: const [],
         loading: false,
@@ -287,6 +355,7 @@ class SearchController extends StateNotifier<SearchState> {
       return;
     }
     if (isStale()) return;
+    _markSourceFailure(sourceId, null);
     state = state.copyWith(
       results: _withKnownArtwork(_applyMetadata(results)),
       loading: false,
@@ -297,10 +366,10 @@ class SearchController extends StateNotifier<SearchState> {
     _enrichArtworksFromState(source, query, generation);
   }
 
-  /// Таймаут на один источник в режиме «all».
-  /// Оптимальный баланс: достаточно быстро для хорошего UX,
-  /// но и достаточно, чтобы медленный, но рабочий источник успел ответить.
-  static const _sourceTimeout = Duration(seconds: 5);
+  /// Таймаут на один источник в режиме «all». Не меньше connectTimeout
+  /// Dio (10 с), иначе рабочий, но медленный прокси получает ложную
+  /// отметку недоступности.
+  static const _sourceTimeout = Duration(seconds: 10);
 
   /// Таймаут, когда источник выбран фильтром: пользователь ждёт именно его,
   /// поэтому щедрее, чем в «all», но зависнуть навсегда поиск не может.
@@ -317,12 +386,16 @@ class SearchController extends StateNotifier<SearchState> {
 
   /// Возвращает пер-источниковый таймаут (NEW-2: расширенный для Soulseek).
   /// [single] — источник выбран фильтром (см. [_singleSourceTimeout]).
-  Duration _timeoutFor(TrackSource source, {bool single = false}) =>
-      source is SoulseekSource
-      ? source.maxSearchDuration + _soulseekTimeoutMargin
-      : single
-      ? _singleSourceTimeout
-      : _sourceTimeout;
+  @visibleForTesting
+  Duration? sourceTimeoutOverride;
+
+  Duration _timeoutFor(TrackSource source, {bool single = false}) {
+    if (source is SoulseekSource) {
+      return source.maxSearchDuration + _soulseekTimeoutMargin;
+    }
+    final fallback = single ? _singleSourceTimeout : _sourceTimeout;
+    return sourceTimeoutOverride ?? fallback;
+  }
 
   /// Подписывается на потоковый [source] и отдаёт снимки в [onSnapshot].
   /// Завершается, когда поиск закончился, истёк [timeout] (последний снимок
@@ -331,8 +404,10 @@ class SearchController extends StateNotifier<SearchState> {
     ProgressiveSearchSource source,
     String query,
     Duration timeout,
-    void Function(List<Track> snapshot) onSnapshot,
-  ) {
+    void Function(List<Track> snapshot) onSnapshot, {
+    void Function(Object error)? onError,
+    void Function()? onTimeout,
+  }) {
     final done = Completer<void>();
     late final StreamSubscription<List<Track>> sub;
     late final Timer timer;
@@ -349,8 +424,15 @@ class SearchController extends StateNotifier<SearchState> {
     };
     sub = source
         .searchProgressive(query)
-        .listen(onSnapshot, onError: (Object _) {}, onDone: finish);
-    timer = Timer(timeout, cancel);
+        .listen(
+          onSnapshot,
+          onError: (Object error) => onError?.call(error),
+          onDone: finish,
+        );
+    timer = Timer(timeout, () {
+      onTimeout?.call();
+      cancel();
+    });
     _activeCancels.add(cancel);
     return done.future;
   }
@@ -462,11 +544,32 @@ class SearchController extends StateNotifier<SearchState> {
       final s = sources[index];
       final timeout = _timeoutFor(s);
       if (s is ProgressiveSearchSource) {
+        var hadSnapshot = false;
         await _collect(
           s as ProgressiveSearchSource,
           query,
           timeout,
-          (snapshot) => apply(index, snapshot),
+          (snapshot) {
+            if (!isStale()) {
+              hadSnapshot = true;
+              _markSourceFailure(s.id, null);
+            }
+            apply(index, snapshot);
+          },
+          onError: (error) {
+            if (isStale()) return;
+            final failure = SourceFailure.fromError(error);
+            if (failure != null) {
+              _markSourceFailure(s.id, failure);
+            } else {
+              debugPrint('[Search] ${s.id} stream error: $error');
+            }
+          },
+          onTimeout: () {
+            if (!isStale() && !hadSnapshot) {
+              _markSourceFailure(s.id, const SourceFailure.timeout());
+            }
+          },
         );
         completed[index] = true;
         if (isolated && !isStale()) {
@@ -475,12 +578,37 @@ class SearchController extends StateNotifier<SearchState> {
         return;
       }
       // Обычный источник обёрнут в таймаут — если не ответил вовремя,
-      // возвращается пустой список (тихо, без ошибки в UI).
+      // возвращается пустой список; на чипе источника появляется
+      // предупреждение (SRC-03), но выдача остальных не ломается.
+      final future = s.search(query);
       List<Track> list;
       try {
-        list = await s.search(query).timeout(timeout);
-      } catch (_) {
+        list = await future.timeout(timeout);
+        if (!isStale()) _markSourceFailure(s.id, null);
+      } on TimeoutException {
         list = const [];
+        if (!isStale()) {
+          _markSourceFailure(s.id, const SourceFailure.timeout());
+          unawaited(
+            future
+                .then<void>((late) {
+                  if (isStale()) return;
+                  _markSourceFailure(s.id, null);
+                  apply(index, late);
+                })
+                .catchError((Object _) {}),
+          );
+        }
+      } catch (error) {
+        list = const [];
+        if (!isStale()) {
+          final failure = SourceFailure.fromError(error);
+          if (failure != null) {
+            _markSourceFailure(s.id, failure);
+          } else {
+            debugPrint('[Search] ${s.id} failed: $error');
+          }
+        }
       }
       completed[index] = true;
       apply(index, list);

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../search/source_failure.dart';
+
 /// Вложенный виджет «поиск через реф-колбэки». UI отделён от состояния:
 /// содержит только разметку и делегирует действия колбэкам, которые
 /// передаёт [SearchPage].
@@ -53,11 +55,7 @@ class SearchBarDelegate extends SliverPersistentHeaderDelegate {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: SearchPill(
-              colors: colors,
-              query: query,
-              onTap: onTapSearch,
-            ),
+            child: SearchPill(colors: colors, query: query, onTap: onTapSearch),
           ),
           const SizedBox(width: 10),
           _SearchCircleButton(
@@ -162,23 +160,59 @@ class SearchEmptyState extends StatelessWidget {
   const SearchEmptyState({
     super.key,
     required this.colors,
+    this.message,
+    this.actionLabel,
+    this.onAction,
+    this.secondaryLabel,
+    this.onSecondaryAction,
   });
 
   final dynamic colors;
+  final String? message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondaryAction;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.search_rounded, color: colors.textTertiary, size: 48),
-          const SizedBox(height: 12),
-          Text(
-            'Start typing to search',
-            style: TextStyle(color: colors.textSecondary, fontSize: 14),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.search_rounded, color: colors.textTertiary, size: 48),
+            const SizedBox(height: 12),
+            Text(
+              message ?? 'Start typing to search',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: onAction,
+                child: Text(
+                  actionLabel!,
+                  style: TextStyle(color: colors.textPrimary),
+                ),
+              ),
+            ],
+            if (secondaryLabel != null && onSecondaryAction != null)
+              TextButton(
+                onPressed: onSecondaryAction,
+                child: Text(
+                  secondaryLabel!,
+                  style: TextStyle(color: colors.textSecondary),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -269,6 +303,7 @@ class SearchFilterChips extends StatelessWidget {
     required this.onSelected,
     required this.colors,
     this.unavailableIds = const {},
+    this.sourceFailures = const {},
     this.onUnavailableTap,
   });
 
@@ -280,6 +315,11 @@ class SearchFilterChips extends StatelessWidget {
   /// Источники, которые сейчас не могут искать (Soulseek без соединения):
   /// пунктирная обводка, тап — [onUnavailableTap] вместо выбора.
   final Set<String> unavailableIds;
+
+  /// Источники, отвалившиеся в текущем поиске (SRC-03): маленькая
+  /// точка-предупреждение и причина в подсказке. Выбор и повторный поиск
+  /// работают.
+  final Map<String, SourceFailure> sourceFailures;
   final ValueChanged<String>? onUnavailableTap;
 
   @override
@@ -300,11 +340,17 @@ class SearchFilterChips extends StatelessWidget {
   Widget _buildChip(String id) {
     final selected = id == currentSourceId;
     final unavailable = unavailableIds.contains(id);
+    final failure = sourceFailures[id];
+    final warning = failure != null;
     return _SearchFilterIconButton(
       key: ValueKey<String>('search-filter-$id'),
       icon: _iconFor(id),
       selected: selected,
       dashed: unavailable,
+      warning: warning,
+      warningKey: ValueKey<String>('search-filter-warning-$id'),
+      semanticLabel: _labelFor(id, failure: failure, unavailable: unavailable),
+      tooltip: failure?.tooltip,
       // Выбранный чип снимается тапом и без соединения — иначе к «все
       // источники» не вернуться.
       onTap: unavailable && !selected && onUnavailableTap != null
@@ -312,6 +358,26 @@ class SearchFilterChips extends StatelessWidget {
           : () => onSelected(id),
       colors: colors,
     );
+  }
+
+  String _labelFor(
+    String id, {
+    required SourceFailure? failure,
+    required bool unavailable,
+  }) {
+    String name = id;
+    for (final source in sources) {
+      if (source.id == id) {
+        name = source.displayName as String;
+        break;
+      }
+    }
+    if (unavailable) return '$name, unavailable';
+    if (failure != null) {
+      return '$name, last search failed (${failure.shortLabel}). '
+          'Select to retry.';
+    }
+    return name;
   }
 
   static IconData _iconFor(String id) {
@@ -333,16 +399,26 @@ class _SearchFilterIconButton extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.colors,
+    required this.semanticLabel,
+    this.tooltip,
     this.dashed = false,
+    this.warning = false,
+    this.warningKey,
   });
 
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
   final dynamic colors;
+  final String semanticLabel;
+  final String? tooltip;
 
   /// Пунктирная обводка: источник сейчас недоступен.
   final bool dashed;
+
+  /// Точка в углу: источник отвалился по сети в текущем поиске.
+  final bool warning;
+  final Key? warningKey;
 
   @override
   Widget build(BuildContext context) {
@@ -351,29 +427,66 @@ class _SearchFilterIconButton extends StatelessWidget {
         ? colors.background
         : (dashed ? colors.textSecondary : colors.textPrimary);
     final Color borderColor = colors.textPrimary;
+    final dotColor = selected
+        ? const Color(0xFFC62828)
+        : const Color(0xFFFF8A80);
 
-    return Material(
-      color: bgColor,
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: CustomPaint(
-          painter: dashed ? DashedCirclePainter(color: borderColor) : null,
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: dashed
-                ? null
-                : BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: borderColor, width: 1),
-                  ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: iconColor),
+    final button = Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      child: Material(
+        color: bgColor,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: CustomPaint(
+            painter: dashed ? DashedCirclePainter(color: borderColor) : null,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: dashed
+                  ? null
+                  : BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: borderColor, width: 1),
+                    ),
+              alignment: Alignment.center,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(child: Icon(icon, size: 20, color: iconColor)),
+                  if (warning)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        key: warningKey,
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected ? bgColor : colors.background,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
+    );
+
+    if (!warning) return button;
+    return Tooltip(
+      message: tooltip ?? 'Last search failed. Select the source to retry.',
+      child: button,
     );
   }
 }
@@ -405,8 +518,13 @@ class DashedCirclePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     const step = 2 * math.pi / _dashCount;
     for (var i = 0; i < _dashCount; i++) {
-      canvas.drawArc(rect, -math.pi / 2 + i * step, step * _dashFraction,
-          false, paint);
+      canvas.drawArc(
+        rect,
+        -math.pi / 2 + i * step,
+        step * _dashFraction,
+        false,
+        paint,
+      );
     }
   }
 

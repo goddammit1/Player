@@ -13,6 +13,7 @@ import '../../ui/desktop/desktop_layout.dart' show isDesktop;
 import '../database/app_database.dart';
 import '../artwork_helper.dart';
 import '../lyrics/lyrics_override_repository.dart';
+import '../network/network_proxy_repository.dart';
 import '../repositories/history_repository.dart';
 import '../repositories/playlist_repository.dart';
 import '../repositories/track_metadata_repository.dart';
@@ -264,5 +265,13 @@ class FullBackup {
     // Настройки Soulseek тоже в таблице settings: перечитываем флаг поиска,
     // фильтры/таймаут источника и синхронизируем натив (порт, кэш и т.д.).
     await SourceRegistry.reloadSoulseekSettings();
+
+    // Сетевой прокси (SRC-03) тоже лежит в settings. Пароль в бэкап не
+    // входит, поэтому после импорта берём сохранённый на устройстве.
+    try {
+      await NetworkProxyRepository.instance.loadAndApply();
+    } catch (e) {
+      debugPrint('[Backup] network proxy reload failed: $e');
+    }
   }
 }

@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/models/track.dart';
+import 'package:player/search/source_failure.dart';
+import 'package:player/sources/source_exceptions.dart';
 import 'package:player/sources/track_source.dart';
 import 'package:player/sources/source_registry.dart';
 
@@ -23,16 +27,25 @@ class _FakeSource extends TrackSource {
   /// Результат, который вернёт search().
   List<Track> searchResult = const [];
 
+  /// Если задано — search() бросает это исключение (сетевой сбой).
+  Object? searchError;
+
+  /// Если задано — search() ждёт этот Completer вместо немедленного ответа.
+  Completer<List<Track>>? pendingResult;
+
   @override
   Future<List<Track>> search(String query, {int limit = 20}) async {
     if (searchDelayMs > 0) {
       await Future<void>.delayed(Duration(milliseconds: searchDelayMs));
     }
+    if (pendingResult != null) return pendingResult!.future;
+    if (searchError != null) throw searchError!;
     return searchResult;
   }
 
   @override
-  Future<String> resolveStreamUrl(Track track) async => 'https://example.com/stream.mp3';
+  Future<String> resolveStreamUrl(Track track) async =>
+      'https://example.com/stream.mp3';
 
   @override
   Future<void> dispose() async {}
@@ -58,21 +71,13 @@ class _FakeProgressiveSource extends _FakeSource
   }
 }
 
-Track _t(String id, String sourceId) => Track(
-      id: id,
-      sourceId: sourceId,
-      title: 'T$id',
-      artist: 'A',
-    );
+Track _t(String id, String sourceId) =>
+    Track(id: id, sourceId: sourceId, title: 'T$id', artist: 'A');
 
 void main() {
   group('SearchController.interleave (static)', () {
-    Track t(String id, String sourceId) => Track(
-          id: id,
-          sourceId: sourceId,
-          title: 'T$id',
-          artist: 'A',
-        );
+    Track t(String id, String sourceId) =>
+        Track(id: id, sourceId: sourceId, title: 'T$id', artist: 'A');
 
     test('empty lists → empty result', () {
       expect(SearchController.interleave([]), isEmpty);
@@ -114,8 +119,10 @@ void main() {
     });
 
     test('one empty, one non-empty', () {
-      final result = SearchController.interleave(
-          [<Track>[], [t('x', 'muzmo')]]);
+      final result = SearchController.interleave([
+        <Track>[],
+        [t('x', 'muzmo')],
+      ]);
       expect(result.map((t) => t.id), ['x']);
     });
   });
@@ -213,7 +220,9 @@ void main() {
 
       // Ждём ~10 мс и меняем запрос — это инвалидирует поколение
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      controller.setSourceId('fake_b'); // смена sourceId инкрементирует generation
+      controller.setSourceId(
+        'fake_b',
+      ); // смена sourceId инкрементирует generation
 
       await searchFuture;
       // Старый результат не должен примениться (sourceId уже другой)
@@ -272,10 +281,7 @@ void main() {
       expect(controller.state.results.map((t) => t.id), ['a1', 'a2']);
       expect(controller.state.isolatedResults.map((t) => t.id), ['b1']);
       expect(controller.state.isolatedLoading, false);
-      expect(
-        controller.state.allResults.map((t) => t.id),
-        ['a1', 'a2', 'b1'],
-      );
+      expect(controller.state.allResults.map((t) => t.id), ['a1', 'a2', 'b1']);
     });
 
     test('isolated source is not separated in single-source mode', () async {
@@ -303,6 +309,127 @@ void main() {
       await future;
     });
 
+    group('source availability mark (SRC-03)', () {
+      test('network failure marks only the failed source', () async {
+        sourceA.searchError = SocketException('offline');
+        sourceB.searchResult = [_t('b1', 'fake_b')];
+
+        await controller.search('test');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.failedSourceIds, {'fake_a'});
+        expect(controller.state.results.map((t) => t.id), ['b1']);
+      });
+
+      test('successful retry clears the mark', () async {
+        sourceA.searchError = SocketException('offline');
+        sourceB.searchResult = [_t('b1', 'fake_b')];
+        await controller.search('test');
+        expect(controller.state.failedSourceIds, {'fake_a'});
+
+        sourceA.searchError = null;
+        sourceA.searchResult = [_t('a1', 'fake_a')];
+        await controller.search('test again');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.failedSourceIds, isEmpty);
+        expect(controller.state.results.map((t) => t.id), contains('a1'));
+      });
+
+      test('single-source network error also marks the source', () async {
+        sourceA.searchError = SocketException('offline');
+        controller.setSourceId('fake_a');
+
+        await controller.search('test');
+
+        expect(controller.state.failedSourceIds, {'fake_a'});
+        expect(controller.state.error, contains('offline'));
+      });
+
+      test('parse errors do not masquerade as network failure', () async {
+        sourceA.searchError = const FormatException('bad html');
+        sourceB.searchResult = [_t('b1', 'fake_b')];
+
+        await controller.search('test');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.failedSourceIds, isEmpty);
+      });
+
+      test('typed source outage marks the source', () async {
+        sourceA.searchError = const SourceUnavailableException('down');
+        sourceB.searchResult = [_t('b1', 'fake_b')];
+
+        await controller.search('test');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.failedSourceIds, {'fake_a'});
+      });
+
+      test('late success after timeout clears the mark', () async {
+        controller.sourceTimeoutOverride = const Duration(milliseconds: 100);
+        final completer = Completer<List<Track>>();
+        sourceA.pendingResult = completer;
+        sourceB.searchResult = [_t('b1', 'fake_b')];
+
+        await controller.search('test');
+        expect(controller.state.failedSourceIds, {'fake_a'});
+        expect(
+          controller.state.sourceFailures['fake_a'],
+          const SourceFailure.timeout(),
+        );
+
+        completer.complete([_t('a1', 'fake_a')]);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.failedSourceIds, isEmpty);
+        expect(
+          controller.state.results.map((t) => t.id),
+          containsAll(['a1', 'b1']),
+        );
+      });
+
+      test('failure reason distinguishes HTTP and initialization', () async {
+        sourceA.searchError = const SourceHttpException(403, 'Fake A');
+        sourceB.searchError = const SourceInitException('no client id');
+
+        await controller.search('test');
+
+        expect(
+          controller.state.sourceFailures['fake_a'],
+          const SourceFailure.http(403),
+        );
+        expect(
+          controller.state.sourceFailures['fake_b'],
+          const SourceFailure.init(),
+        );
+      });
+
+      test('single-source late success replaces the timeout state', () async {
+        controller.sourceTimeoutOverride = const Duration(milliseconds: 50);
+        final completer = Completer<List<Track>>();
+        sourceA.pendingResult = completer;
+        controller.setSourceId('fake_a');
+
+        await controller.search('test');
+        expect(controller.state.results, isEmpty);
+        expect(controller.state.error, contains('no response'));
+        expect(
+          controller.state.sourceFailures['fake_a'],
+          const SourceFailure.timeout(),
+        );
+
+        completer.complete([_t('a1', 'fake_a')]);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.results.map((t) => t.id), ['a1']);
+        expect(controller.state.error, isNull);
+        expect(controller.state.failedSourceIds, isEmpty);
+      });
+    });
+
     group('progressive source', () {
       late _FakeProgressiveSource progressive;
 
@@ -312,24 +439,29 @@ void main() {
         controller = SearchController(isolatedSourceIds: {'fake_p'});
       });
 
-      test('snapshots fill the isolated section while it keeps loading',
-          () async {
-        sourceA.searchResult = [_t('a1', 'fake_a')];
-        final future = controller.search('test');
-        await Future<void>.delayed(Duration.zero);
+      test(
+        'snapshots fill the isolated section while it keeps loading',
+        () async {
+          sourceA.searchResult = [_t('a1', 'fake_a')];
+          final future = controller.search('test');
+          await Future<void>.delayed(Duration.zero);
 
-        progressive.controller!.add([_t('p1', 'fake_p')]);
-        await Future<void>.delayed(Duration.zero);
-        expect(controller.state.isolatedResults.map((t) => t.id), ['p1']);
-        expect(controller.state.isolatedLoading, true);
+          progressive.controller!.add([_t('p1', 'fake_p')]);
+          await Future<void>.delayed(Duration.zero);
+          expect(controller.state.isolatedResults.map((t) => t.id), ['p1']);
+          expect(controller.state.isolatedLoading, true);
 
-        progressive.controller!.add([_t('p1', 'fake_p'), _t('p2', 'fake_p')]);
-        await progressive.controller!.close();
-        await future;
-        expect(controller.state.isolatedResults.map((t) => t.id), ['p1', 'p2']);
-        expect(controller.state.isolatedLoading, false);
-        expect(controller.state.results.map((t) => t.id), ['a1']);
-      });
+          progressive.controller!.add([_t('p1', 'fake_p'), _t('p2', 'fake_p')]);
+          await progressive.controller!.close();
+          await future;
+          expect(controller.state.isolatedResults.map((t) => t.id), [
+            'p1',
+            'p2',
+          ]);
+          expect(controller.state.isolatedLoading, false);
+          expect(controller.state.results.map((t) => t.id), ['a1']);
+        },
+      );
 
       test('new search cancels the running progressive search', () async {
         unawaited(controller.search('first'));
@@ -378,28 +510,60 @@ void main() {
         await future;
       });
 
-      test('switching to Soulseek keeps artwork from isolated section',
-          () async {
+      test(
+        'switching to Soulseek keeps artwork from isolated section',
+        () async {
+          final future = controller.search('test');
+          await Future<void>.delayed(Duration.zero);
+
+          progressive.controller!.add([
+            _t('p1', 'fake_p').copyWith(artworkUrl: 'https://img/1.jpg'),
+          ]);
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            controller.state.isolatedResults.single.artworkUrl,
+            'https://img/1.jpg',
+          );
+
+          // «Все» → «Soulseek»: isolatedResults очищаются, но обложка
+          // должна пережить первый сырой снимок нового поиска.
+          controller.setSourceId('fake_p');
+          await Future<void>.delayed(Duration.zero);
+
+          progressive.controller!.add([_t('p1', 'fake_p')]);
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            controller.state.results.single.artworkUrl,
+            'https://img/1.jpg',
+          );
+
+          await progressive.controller!.close();
+          await future;
+        },
+      );
+
+      test('timeout without snapshots marks the source', () async {
+        controller.sourceTimeoutOverride = const Duration(milliseconds: 100);
+
+        await controller.search('test');
+
+        expect(controller.state.failedSourceIds, {'fake_p'});
+        expect(controller.state.isolatedLoading, isFalse);
+      });
+
+      test('stream error marks, next snapshot clears', () async {
         final future = controller.search('test');
         await Future<void>.delayed(Duration.zero);
 
-        progressive.controller!.add([
-          _t('p1', 'fake_p').copyWith(artworkUrl: 'https://img/1.jpg'),
-        ]);
-        await Future<void>.delayed(Duration.zero);
-        expect(
-          controller.state.isolatedResults.single.artworkUrl,
-          'https://img/1.jpg',
+        progressive.controller!.addError(
+          const SourceUnavailableException('down'),
         );
-
-        // «Все» → «Soulseek»: isolatedResults очищаются, но обложка
-        // должна пережить первый сырой снимок нового поиска.
-        controller.setSourceId('fake_p');
         await Future<void>.delayed(Duration.zero);
+        expect(controller.state.failedSourceIds, {'fake_p'});
 
         progressive.controller!.add([_t('p1', 'fake_p')]);
         await Future<void>.delayed(Duration.zero);
-        expect(controller.state.results.single.artworkUrl, 'https://img/1.jpg');
+        expect(controller.state.failedSourceIds, isEmpty);
 
         await progressive.controller!.close();
         await future;
@@ -414,6 +578,29 @@ void main() {
       // Сразу после вызова search должен быть loading=true
       controller.search('test');
       expect(controller.state.loading, true);
+    });
+  });
+
+  group('SourceFailure.fromError', () {
+    test('unwrapped Dio failures keep status and timeout', () {
+      final options = RequestOptions(path: '/search/tracks');
+      final http = DioException(
+        requestOptions: options,
+        response: Response<dynamic>(requestOptions: options, statusCode: 503),
+      );
+      expect(SourceFailure.fromError(http), const SourceFailure.http(503));
+
+      final timeout = DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionTimeout,
+      );
+      expect(SourceFailure.fromError(timeout), const SourceFailure.timeout());
+
+      final network = DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+      );
+      expect(SourceFailure.fromError(network), const SourceFailure.network());
     });
   });
 }

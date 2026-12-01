@@ -1,0 +1,75 @@
+12-01 18:02:27.423 I/flutter (32696): [SoundCloud] ╨Я╨░╤А╤Б╨╕╨╝ ╨│╨╗╨░╨▓╨╜╤Г╤О ╤Б╤В╤А╨░╨╜╨╕╤Ж╤Г ╨┤╨╗╤П ╨┐╨╛╨╕╤Б╨║╨░ client_id...
+12-01 18:02:31.967 I/SQLiteConnection(32696): operation elapsed time: 10566 ms, Long db operation: /data/user/0/com.player.player.debug/app_flutter/player_data.db
+12-01 18:02:32.721 I/flutter (32696): [ArtworkProvider] Genius: try q="blacklite district We Are the Danger" тЖТ 4 hits
+12-01 18:02:32.724 I/flutter (32696): [ArtworkProvider] "Blacklite District - We Are the Danger" -> GENIUS (early) (https://images.genius.com/589bffbef17b755bcab0edb0c42d0579.640x640x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:32.950 I/flutter (32696): [ArtworkProvider] Genius: try q="slipknot The Devil in I" тЖТ 10 hits
+12-01 18:02:32.952 I/flutter (32696): [ArtworkProvider] "Slipknot - The Devil in I" -> GENIUS (early) (https://images.genius.com/70b90ee3d4e270c5850e26131079d611.1000x1000x1.png?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:32.985 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:32.987 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain []" -> GENIUS (early) (https://images.genius.com/73d67d1fa8684006e883f449f9790e34.700x700x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:33.145 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:33.145 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain" -> GENIUS (early) (https://images.genius.com/73d67d1fa8684006e883f449f9790e34.700x700x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:33.148 I/flutter (32696): [ArtworkProvider] Genius: try q="linkin park Faint" тЖТ 10 hits
+12-01 18:02:33.149 I/flutter (32696): [ArtworkProvider] "Linkin Park - Faint" -> GENIUS (early) (https://images.genius.com/5b8b5549f8647bb8bf622a0968bd1732.1000x1000x1.png?w=600&h=600&fit=crop&crop=faces,edges)
+12-01 18:02:33.160 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain Feels Remix" тЖТ 0 hits
+12-01 18:02:33.572 I/flutter (32696): [ArtworkProvider] Genius: try q="0103 Hades in the Dead of Winter" тЖТ 4 hits
+12-01 18:02:33.577 I/flutter (32696): [ArtworkProvider] "0103 - Hades in the Dead of Winter" -> NONE
+12-01 18:02:33.618 I/flutter (32696): [ArtworkProvider] Genius: try q="1753 - lorn Acid Rain X Combo Vine" тЖТ 0 hits
+12-01 18:02:33.618 I/flutter (32696): [ArtworkProvider] "1753 - Lorn - Acid Rain X Combo Vine" -> NONE
+12-01 18:02:33.665 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn acid rain ╨С╨╡╨╖ ╨╜╨░╨╖╨▓╨░╨╜╨╕╤П" тЖТ 0 hits
+12-01 18:02:33.822 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn aka marcos ortega (normal mclean county illinois usa milwaukee Acid Rain ( I The Maze To Nowhere Part 2, 2014, Wednesday Sound, USA" тЖТ 0 hits
+12-01 18:02:34.050 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:34.053 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain (Feels Remix)" -> ITUNES (https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/98/c5/b6/98c5b611-c271-6eaf-e5a5-c452ff0cb801/191079372614_cover.jpg/300x300bb.jpg)
+12-01 18:02:34.054 I/flutter (32696): [ArtworkProvider] Genius: try q="blacklite district Instant Gratification 02 - Goodbye" тЖТ 0 hits
+12-01 18:02:34.308 I/flutter (32696): [ArtworkProvider] Genius: try q="blacklite district Back Into Darkness" тЖТ 10 hits
+12-01 18:02:34.309 I/flutter (32696): [ArtworkProvider] "Blacklite District - Back Into Darkness" -> GENIUS (early) (https://images.genius.com/76d4fb25daa93983a0ebce82563b0b9e.1000x1000x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:34.347 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn acid rain ALIN RAY Remix" тЖТ 0 hits
+12-01 18:02:34.560 I/flutter (32696): [ArtworkProvider] Genius: try q="blacklite district Instant Gratification" тЖТ 0 hits
+12-01 18:02:34.561 I/flutter (32696): [ArtworkProvider] "Blacklite District - Instant Gratification - 02 - Goodbye" -> ITUNES (https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b3/b0/24/b3b02424-ad9c-dec6-1fb7-8ca410fb89b9/7612.jpg/300x300bb.jpg)
+12-01 18:02:34.566 I/flutter (32696): [ArtworkProvider] "Lorn Acid Rain - ╨С╨╡╨╖ ╨╜╨░╨╖╨▓╨░╨╜╨╕╤П" -> GENIUS (early) (https://images.genius.com/73d67d1fa8684006e883f449f9790e34.700x700x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:34.575 I/flutter (32696): [ArtworkProvider] Genius: try q="badass Lorn Acid Rain" тЖТ 2 hits
+12-01 18:02:34.870 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn acid rain" тЖТ 9 hits
+12-01 18:02:34.873 I/flutter (32696): [ArtworkProvider] "Lorn - acid rain (ALIN RAY Remix)" -> NONE
+12-01 18:02:34.912 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn aka marcos ortega (normal mclean county illinois usa milwaukee Acid Rain ( I" тЖТ 0 hits
+12-01 18:02:35.373 I/flutter (32696): [ArtworkProvider] Genius: try q="badass Lorn" тЖТ 10 hits
+12-01 18:02:35.373 I/flutter (32696): [ArtworkProvider] "BADass - Lorn - Acid Rain" -> NONE
+12-01 18:02:35.559 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn aka marcos ortega (normal mclean county illinois usa milwaukee Acid Rain (The Maze To Nowhere Part 2, 2014, Wednesday Sound, USA) ( I" тЖТ 0 hits
+12-01 18:02:35.561 I/flutter (32696): [ArtworkProvider] "Lorn aka Marcos Ortega (Normal, McLean County, Illinois, USA Milwaukee - Acid Rain [The Maze To Nowhere Part 2, 2014, Wednesday Sound, USA] ( I" -> NONE
+12-01 18:02:37.447 I/flutter (32696): [SoundCloud] ╨Ш╤Б╨║╨╗╤О╤З╨╡╨╜╨╕╨╡ ╨┐╤А╨╕ ╨┐╨╛╨╗╤Г╤З╨╡╨╜╨╕╨╕ client_id: DioException [connection timeout]: The request connection took longer than 0:00:10.000000 and it was aborted. To get rid of this exception, try raising the RequestOptions.connectTimeout above the duration of 0:00:10.000000 or improve the response time of the server.
+12-01 18:02:37.750 I/flutter (32696): [SoundCloud] ╨Я╨░╤А╤Б╨╕╨╝ ╨│╨╗╨░╨▓╨╜╤Г╤О ╤Б╤В╤А╨░╨╜╨╕╤Ж╤Г ╨┤╨╗╤П ╨┐╨╛╨╕╤Б╨║╨░ client_id...
+12-01 18:02:40.213 I/SQLiteConnection(32696): operation elapsed time: 6803 ms, Long db operation: /data/user/0/com.player.player.debug/app_flutter/player_data.db
+12-01 18:02:40.633 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:40.636 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain [EQ]" -> GENIUS (early) (https://images.genius.com/73d67d1fa8684006e883f449f9790e34.700x700x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:40.944 I/flutter (32696): [ArtworkProvider] iTunes HTTP 429 ├Ч3 ╨┐╨╛╨┤╤А╤П╨┤ тАФ ╨╛╤В╨║╨╗╤О╤З╤С╨╜ ╨╜╨░ 10 ╨╝╨╕╨╜.
+12-01 18:02:40.946 I/flutter (32696): [ArtworkProvider] Genius: try q="tk from ling tosite sigure first death" тЖТ 10 hits
+12-01 18:02:40.953 I/flutter (32696): [ArtworkProvider] "TK from Ling tosite sigure - first death" -> NONE
+12-01 18:02:40.965 I/flutter (32696): [ArtworkProvider] Genius: try q="цн╗уВУуБахГХуБох╜╝хе│ Hades in the Dead of Winter" тЖТ 2 hits
+12-01 18:02:40.966 I/flutter (32696): [ArtworkProvider] "цн╗уВУуБахГХуБох╜╝хе│ - Hades in the Dead of Winter" -> GENIUS (early) (https://images.genius.com/78ecd1d3e435b7923558f13b27a14c97.1000x1000x1.jpg?w=600&h=600&fit=crop&crop=faces,edges)
+12-01 18:02:41.241 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:41.245 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain ( I M E 9 4 flip )" -> GENIUS (early) (https://images.genius.com/73d67d1fa8684006e883f449f9790e34.700x700x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:41.248 I/flutter (32696): [ArtworkProvider] Genius: try q="cupsize ╨╝╨╛╨╣ ╨▓╤А╨░╤З ╨┤╤Г╨╝╨░╨╡╤В, ╤З╤В╨╛ ╤Г ╨╝╨╡╨╜╤П ╤И╨╕╨╖╨╛╤Д╤А╨╡╨╜╨╕╤П" тЖТ 3 hits
+12-01 18:02:41.257 I/flutter (32696): [ArtworkProvider] "CUPSIZE - ╨╝╨╛╨╣ ╨▓╤А╨░╤З ╨┤╤Г╨╝╨░╨╡╤В, ╤З╤В╨╛ ╤Г ╨╝╨╡╨╜╤П ╤И╨╕╨╖╨╛╤Д╤А╨╡╨╜╨╕╤П" -> GENIUS (early) (https://images.genius.com/e87d4748a09b51625745759ca1766b96.1000x1000x1.png?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:41.367 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain Slowed by NIKKI LAMP" тЖТ 0 hits
+12-01 18:02:41.549 I/flutter (32696): [ArtworkProvider] Genius: try q="tk from ling tosite sigure 01 first death" тЖТ 0 hits
+12-01 18:02:41.550 I/flutter (32696): [ArtworkProvider] "TK from Ling tosite sigure - 01 first death" -> NONE
+12-01 18:02:41.598 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain Slowed" тЖТ 10 hits
+12-01 18:02:41.604 I/flutter (32696): [ArtworkProvider] Genius: try q="1990 Gotta Get Outta Here" тЖТ 10 hits
+12-01 18:02:41.607 I/flutter (32696): [ArtworkProvider] "1990 - Gotta Get Outta Here" -> NONE
+12-01 18:02:41.859 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain death stranding ost" тЖТ 10 hits
+12-01 18:02:41.861 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:41.863 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain (Slowed)" -> NONE
+12-01 18:02:41.895 I/flutter (32696): [ArtworkProvider] Genius: try q="acid rain (slowed & throwed) Lorn" тЖТ 10 hits
+12-01 18:02:41.902 I/flutter (32696): [ArtworkProvider] "Acid Rain (Slowed & Throwed) - Lorn" -> NONE
+12-01 18:02:41.959 I/flutter (32696): [ArtworkProvider] Genius: try q="2003 Numb" тЖТ 10 hits
+12-01 18:02:41.961 I/flutter (32696): [ArtworkProvider] "2003 - Numb" -> NONE
+12-01 18:02:41.977 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:41.981 I/flutter (32696): [ArtworkProvider] "Lorn - Acid Rain (Slowed by NIKKI LAMP)" -> NONE
+12-01 18:02:42.162 I/flutter (32696): [ArtworkProvider] Genius: try q="blacklite district [3739f] Gotta Get Outta Here" тЖТ 0 hits
+12-01 18:02:42.163 I/flutter (32696): [ArtworkProvider] "Blacklite District [3739f] - Gotta Get Outta Here" -> NONE
+12-01 18:02:42.165 I/flutter (32696): [ArtworkProvider] Genius: try q="deftones Change" тЖТ 10 hits
+12-01 18:02:42.165 I/flutter (32696): [ArtworkProvider] "Deftones - Change (In the House of Flies)" -> GENIUS (early) (https://images.genius.com/10af08a3d8196cf5bafe8fe16c58d890.600x600x1.jpg?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:42.787 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn ri teen Acid Rain" тЖТ 2 hits
+12-01 18:02:42.790 I/flutter (32696): [ArtworkProvider] Genius: try q="linkin park The Emptiness Machine" тЖТ 10 hits
+12-01 18:02:42.790 I/flutter (32696): [ArtworkProvider] "Linkin Park - The Emptiness Machine" -> GENIUS (early) (https://images.genius.com/13e088551d87cce3a0bb5d0263f2a62c.1000x1000x1.png?w=300&h=300&fit=crop&crop=faces,edges)
+12-01 18:02:42.997 I/flutter (32696): [ArtworkProvider] Genius: try q="lorn Acid Rain" тЖТ 9 hits
+12-01 18:02:43.029 I/flutter (32696): [ArtworkProvider] Genius: try q="2003 Figure.09" тЖТ 9 hits
+12-01 18:02:43.034 I/flutter (32696): [ArtworkProvider] "2003 - Figure.09" -> NONE

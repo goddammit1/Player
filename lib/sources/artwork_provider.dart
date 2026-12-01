@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/database/app_database.dart';
+import '../core/network/proxy_http_client.dart';
+import '../core/network/proxy_settings.dart';
 import 'artwork_title_utils.dart';
 
 class ArtworkProvider {
@@ -51,6 +53,22 @@ class ArtworkProvider {
       validateStatus: (_) => true,
     ),
   );
+
+  /// Текущий профиль и версия локального SOCKS5-транспорта, для которой
+  /// построен адаптер.
+  ProxySettings _proxy = const ProxySettings.direct();
+  int _proxyGeneration = 0;
+
+  /// Применяет настройки прокси к общему клиенту обложек.
+  void setProxy(ProxySettings settings) {
+    final generation = settings.type == ProxyType.socks5
+        ? proxyTransportGeneration
+        : 0;
+    if (settings == _proxy && generation == _proxyGeneration) return;
+    _proxy = settings;
+    _proxyGeneration = generation;
+    applyProxyToDio(_defaultDio, settings);
+  }
 
   /// Подмена HTTP-клиента в тестах (маршрут Worker).
   @visibleForTesting
@@ -267,7 +285,9 @@ class ArtworkProvider {
     _tokenStatusLogged = true;
     final base = _shareBaseUrl;
     if (base.isNotEmpty) {
-      debugPrint('[ArtworkProvider] Genius через Worker: $base/api/genius/search');
+      debugPrint(
+        '[ArtworkProvider] Genius через Worker: $base/api/genius/search',
+      );
       return;
     }
     if (_geniusToken.isEmpty) {

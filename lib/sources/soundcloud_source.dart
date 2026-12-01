@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/network/proxy_http_client.dart';
+import '../core/network/proxy_settings.dart';
 import '../core/youtube_cache.dart';
 import '../models/track.dart';
 import 'artwork_provider.dart';
 import 'offline_audio_source.dart' as offline;
 import 'playback_source.dart';
 import 'soundcloud_parser.dart';
+import 'source_exceptions.dart';
 import 'track_source.dart';
 
 class SoundCloudSource implements TrackSource {
@@ -20,7 +24,13 @@ class SoundCloudSource implements TrackSource {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
-  final Dio _dio = Dio(
+  final Dio _dio;
+
+  SoundCloudSource({YoutubeCache? cache, Dio? dio})
+    : cache = cache ?? YoutubeCache.instance,
+      _dio = dio ?? _createDio();
+
+  static Dio _createDio() => Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
@@ -39,6 +49,49 @@ class SoundCloudSource implements TrackSource {
   Future<String?>? _clientIdFuture;
   int _clientIdFailedAttempts = 0;
   static const int _maxClientIdAttempts = 3;
+
+  @visibleForTesting
+  void setClientIdForTesting(String? clientId) {
+    _clientId = clientId;
+    _clientIdFuture = clientId == null ? null : Future.value(clientId);
+    _clientIdRetryAt = null;
+    _clientIdFailedAttempts = 0;
+  }
+
+  /// После серии неудач не долбим SoundCloud на каждый поиск, но и не
+  /// кэшируем отказ навсегда: через [clientIdRetryCooldown] попытка
+  /// повторяется (например, после включения прокси).
+  DateTime? _clientIdRetryAt;
+  @visibleForTesting
+  Duration clientIdRetryCooldown = const Duration(seconds: 30);
+
+  /// Текущий прокси (SRC-03). Direct означает платформенное поведение.
+  ProxySettings _proxy = const ProxySettings.direct();
+  int _proxyGeneration = 0;
+
+  /// Применяет настройки прокси к HTTP-клиенту источника без перезапуска.
+  ///
+  /// Адаптер пересоздаётся только при смене профиля или перезапуске
+  /// локального SOCKS5 (после отката Save). Повторное открытие Network с
+  /// тем же профилем сохраняет активные запросы.
+  void setProxy(ProxySettings settings) {
+    final generation = settings.type == ProxyType.socks5
+        ? proxyTransportGeneration
+        : 0;
+    if (settings == _proxy && generation == _proxyGeneration) return;
+    final changed = settings != _proxy;
+    _proxy = settings;
+    _proxyGeneration = generation;
+    applyProxyToDio(_dio, settings);
+    if (!changed) return;
+    // Прежняя неудачная попытка получить client_id могла исчерпать лимит
+    // попыток. С новым прокси поиск должен попробовать снова, не дожидаясь
+    // перезапуска приложения.
+    _clientId = null;
+    _clientIdFuture = null;
+    _clientIdRetryAt = null;
+    _clientIdFailedAttempts = 0;
+  }
 
   /// Защитный потолок числа JS-бандлов главной страницы SoundCloud,
   /// сканируемых в поисках client_id. Жёсткий лимит из 3 ломает источник:
@@ -59,9 +112,6 @@ class SoundCloudSource implements TrackSource {
   /// статический [YoutubeCache.instance]).
   final YoutubeCache cache;
 
-  SoundCloudSource({YoutubeCache? cache})
-    : cache = cache ?? YoutubeCache.instance;
-
   @override
   String get id => 'soundcloud';
 
@@ -72,18 +122,27 @@ class SoundCloudSource implements TrackSource {
   //  CLIENT_ID
   // ═══════════════════════════════════════════════════════════════════
 
-  Future<String?> _ensureClientId() {
-    if (_clientId != null) return Future.value(_clientId);
+  Future<String?> _ensureClientId() async {
+    if (_clientId != null) return _clientId;
 
-    if (_clientIdFuture == null ||
-        (_clientIdFailedAttempts > 0 &&
-            _clientIdFailedAttempts < _maxClientIdAttempts)) {
-      _clientIdFuture = _fetchClientIdWithRetry();
+    final retryAt = _clientIdRetryAt;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      return null;
     }
-    return _clientIdFuture!;
+
+    final future = _clientIdFuture ??= _fetchClientIdWithRetry();
+    final result = await future;
+    if (result == null) {
+      _clientIdFuture = null;
+      _clientIdRetryAt = DateTime.now().add(clientIdRetryCooldown);
+    } else {
+      _clientIdRetryAt = null;
+    }
+    return result;
   }
 
   Future<String?> _fetchClientIdWithRetry() async {
+    _clientIdFailedAttempts = 0;
     while (_clientIdFailedAttempts < _maxClientIdAttempts) {
       final result = await _fetchClientId();
       if (result != null && result.isNotEmpty) {
@@ -174,6 +233,8 @@ class SoundCloudSource implements TrackSource {
     if (kDebugMode) debugPrint('[SoundCloud] Инвалидация client_id');
     _clientId = null;
     _clientIdFuture = null;
+    _clientIdRetryAt = null;
+    _clientIdFailedAttempts = 0;
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -187,29 +248,58 @@ class SoundCloudSource implements TrackSource {
 
     if (kDebugMode) debugPrint('[SoundCloud] Поиск: "$q" (limit: $limit)');
 
-    final clientId = await _ensureClientId();
-    if (clientId == null) return const [];
-
-    final resp = await _dio.get<dynamic>(
-      '$_apiBase/search/tracks',
-      queryParameters: {'q': q, 'client_id': clientId, 'limit': limit},
-    );
-
-    if (resp.statusCode == 401) {
-      _invalidateClientId();
-      final fresh = await _ensureClientId();
-      if (fresh == null) return const [];
-      return _searchWith(fresh, q, limit);
-    }
-
-    if (resp.statusCode != 200) {
-      if (kDebugMode) {
-        debugPrint('[SoundCloud] Поиск вернул HTTP ${resp.statusCode}');
+    try {
+      final clientId = await _ensureClientId();
+      if (clientId == null) {
+        throw const SourceInitException('SoundCloud: client_id unavailable');
       }
-      return const [];
-    }
 
-    return parseTracks(resp.data, limit);
+      final resp = await _dio.get<dynamic>(
+        '$_apiBase/search/tracks',
+        queryParameters: {'q': q, 'client_id': clientId, 'limit': limit},
+      );
+
+      if (resp.statusCode == 401) {
+        _invalidateClientId();
+        final fresh = await _ensureClientId();
+        if (fresh == null) {
+          throw const SourceInitException(
+            'SoundCloud: client_id unavailable after 401',
+          );
+        }
+        // await обязателен: без него ошибка повторного запроса (например,
+        // 503) вылетает из try/catch как голый DioException и теряет
+        // HTTP-код в отметке источника.
+        return await _searchWith(fresh, q, limit);
+      }
+
+      if (resp.statusCode != 200) {
+        if (kDebugMode) {
+          debugPrint('[SoundCloud] Поиск вернул HTTP ${resp.statusCode}');
+        }
+        throw SourceHttpException(resp.statusCode ?? 0, 'SoundCloud');
+      }
+
+      return parseTracks(resp.data, limit);
+    } on SourceUnavailableException {
+      rethrow;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status != null) {
+        throw SourceHttpException(status, 'SoundCloud');
+      }
+      throw SourceUnavailableException(
+        'SoundCloud: network error (${e.type.name})',
+        cause: e,
+      );
+    } on SocketException catch (e) {
+      throw SourceUnavailableException('SoundCloud: network error', cause: e);
+    } on TimeoutException catch (e) {
+      throw SourceUnavailableException(
+        'SoundCloud: request timed out',
+        cause: e,
+      );
+    }
   }
 
   Future<List<Track>> _searchWith(String clientId, String q, int limit) async {
@@ -217,7 +307,9 @@ class SoundCloudSource implements TrackSource {
       '$_apiBase/search/tracks',
       queryParameters: {'q': q, 'client_id': clientId, 'limit': limit},
     );
-    if (resp.statusCode != 200) return const [];
+    if (resp.statusCode != 200) {
+      throw SourceHttpException(resp.statusCode ?? 0, 'SoundCloud');
+    }
     return parseTracks(resp.data, limit);
   }
 

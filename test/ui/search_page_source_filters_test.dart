@@ -11,6 +11,8 @@
 // результатов 0» и проверяет:
 //   1) иконки фильтров по-прежнему видны;
 //   2) тап по активному чипу возвращает источник на kAllSourcesId.
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -208,6 +210,16 @@ class _EmptySource extends TrackSource {
   Future<void> dispose() async {}
 }
 
+/// Fake-источник, который падает по сети (SRC-03 warning dot).
+class _FailingSource extends _EmptySource {
+  _FailingSource({required super.id, super.displayName});
+
+  @override
+  Future<List<Track>> search(String query, {int limit = 20}) async {
+    throw SocketException('offline');
+  }
+}
+
 void main() {
   TestHarness.ensureInitialized();
 
@@ -281,6 +293,133 @@ void main() {
       expect(
         find.byKey(const ValueKey<String>('search-filter-fake_b')),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('a source that failed by network gets a warning dot (SRC-03)', (
+    tester,
+  ) async {
+    SourceRegistry.instance.register(
+      _EmptySource(id: 'fake_ok', displayName: 'Fake OK'),
+    );
+    SourceRegistry.instance.register(
+      _FailingSource(id: 'fake_down', displayName: 'Fake Down'),
+    );
+    addTearDown(() async => await SourceRegistry.instance.disposeAll());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [playerServiceProvider.overrideWithValue(_FakePlayer())],
+        child: const MaterialApp(
+          home: SearchPage(
+            showNowPlayingOverlay: false,
+            showInPageSearchBar: true,
+          ),
+        ),
+      ),
+    );
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SearchPage)),
+    );
+    await container.read(searchProvider.notifier).search('anything');
+    await tester.pump();
+    await tester.pump();
+
+    expect(container.read(searchProvider).failedSourceIds, {'fake_down'});
+    expect(
+      find.byKey(const ValueKey<String>('search-filter-warning-fake_down')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('search-filter-warning-fake_ok')),
+      findsNothing,
+    );
+    expect(
+      find.byTooltip(
+        'Last search failed: network error. Select the source to retry.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'when every source fails the empty state explains it and links to Network',
+    (tester) async {
+      SourceRegistry.instance.register(_FailingSource(id: 'fake_a'));
+      SourceRegistry.instance.register(_FailingSource(id: 'fake_b'));
+      addTearDown(() async => await SourceRegistry.instance.disposeAll());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [playerServiceProvider.overrideWithValue(_FakePlayer())],
+          child: const MaterialApp(
+            home: SearchPage(
+              showNowPlayingOverlay: false,
+              showInPageSearchBar: true,
+            ),
+          ),
+        ),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchPage)),
+      );
+      await container.read(searchProvider.notifier).search('anything');
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining("Couldn't reach any source"), findsOneWidget);
+      expect(find.text('Network settings'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a selected source with no matches ignores failures of other sources',
+    (tester) async {
+      SourceRegistry.instance.register(
+        _FailingSource(id: 'fake_down', displayName: 'Fake Down'),
+      );
+      SourceRegistry.instance.register(
+        _EmptySource(id: 'fake_ok', displayName: 'Fake OK'),
+      );
+      addTearDown(() async => await SourceRegistry.instance.disposeAll());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [playerServiceProvider.overrideWithValue(_FakePlayer())],
+          child: const MaterialApp(
+            home: SearchPage(
+              showNowPlayingOverlay: false,
+              showInPageSearchBar: true,
+            ),
+          ),
+        ),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchPage)),
+      );
+      final controller = container.read(searchProvider.notifier);
+
+      // «Все»: Fake Down падает, Fake OK отвечает пусто.
+      await controller.search('anything');
+      await tester.pump();
+      await tester.pump();
+      expect(container.read(searchProvider).failedSourceIds, {'fake_down'});
+
+      // Выбираем исправный источник с пустой выдачей.
+      controller.setSourceId('fake_ok');
+      await controller.search('anything');
+      await tester.pump();
+      await tester.pump();
+
+      expect(container.read(searchProvider).failedSourceIds, {'fake_down'});
+      expect(find.text('No matches found. Try another query.'), findsOneWidget);
+      expect(
+        find.textContaining("Some sources couldn't be reached"),
+        findsNothing,
       );
     },
   );

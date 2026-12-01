@@ -23,6 +23,7 @@ import 'about_page.dart';
 import 'appearance_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
+import 'network_page.dart';
 import 'soulseek_settings_page.dart';
 import 'sources_page.dart';
 
@@ -95,6 +96,17 @@ class SettingsPage extends ConsumerWidget {
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const SourcesPage(),
+                          ),
+                        ),
+                      ),
+                      _SectionTile(
+                        colors: colors,
+                        icon: Icons.wifi_tethering_rounded,
+                        title: 'Network',
+                        subtitle: 'HTTP or SOCKS5 proxy for sources',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const NetworkPage(),
                           ),
                         ),
                       ),

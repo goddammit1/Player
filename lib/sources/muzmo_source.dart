@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cookie_jar/cookie_jar.dart';
@@ -8,11 +9,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:html/parser.dart' as html_parser;
 
+import '../core/network/proxy_http_client.dart';
+import '../core/network/proxy_settings.dart';
 import '../core/youtube_cache.dart';
 import '../models/track.dart';
 import 'artwork_provider.dart';
 import 'offline_audio_source.dart' as offline;
 import 'playback_source.dart';
+import 'source_exceptions.dart';
 import 'track_source.dart';
 
 class MuzmoSource implements TrackSource {
@@ -48,6 +52,23 @@ class MuzmoSource implements TrackSource {
   bool _initialized = false;
   Future<void>? _initFuture;
 
+  /// Текущий профиль и версия локального SOCKS5-транспорта, для которой
+  /// построен адаптер. Если и профиль, и транспорт не менялись, адаптер не
+  /// трогаем: иначе открытие Network закрывало бы активные запросы.
+  ProxySettings _proxy = const ProxySettings.direct();
+  int _proxyGeneration = 0;
+
+  /// Применяет настройки прокси к HTTP-клиенту источника без перезапуска.
+  void setProxy(ProxySettings settings) {
+    final generation = settings.type == ProxyType.socks5
+        ? proxyTransportGeneration
+        : 0;
+    if (settings == _proxy && generation == _proxyGeneration) return;
+    _proxy = settings;
+    _proxyGeneration = generation;
+    applyProxyToDio(_dio, settings);
+  }
+
   /// Кэш get_new URL → реальный mp3. Живёт до перезапуска приложения.
   final Map<String, String> _type2Cache = {};
 
@@ -68,7 +89,7 @@ class MuzmoSource implements TrackSource {
   String get displayName => 'Muzmo';
 
   MuzmoSource({YoutubeCache? cache, String? baseUrl})
-      : cache = cache ?? YoutubeCache.instance {
+    : cache = cache ?? YoutubeCache.instance {
     _dio.interceptors.add(CookieManager(CookieJar()));
     if (baseUrl != null) setBaseUrl(baseUrl);
   }
@@ -83,7 +104,8 @@ class MuzmoSource implements TrackSource {
     if (trimmed.isEmpty) return null;
     final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
     final uri = Uri.tryParse(withScheme);
-    final hostValid = uri != null &&
+    final hostValid =
+        uri != null &&
         (RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(uri.host) ||
             RegExp(r'^\[[0-9a-fA-F:]+\]$').hasMatch(uri.host));
     if (uri == null ||
@@ -138,27 +160,48 @@ class MuzmoSource implements TrackSource {
     final q = query.trim();
     if (q.isEmpty) return const [];
 
-    await _ensureSession();
+    try {
+      await _ensureSession();
 
-    final resp = await _dio.get<String>('/search', queryParameters: {'q': q});
-    if (resp.statusCode != 200 || resp.data == null) return const [];
-
-    final tracks = parseTracks(resp.data!).take(limit).toList();
-
-    // Предзагружаем реальные mp3 для Type 2 в фоне — пока юзер скроллит,
-    // ссылки уже будут готовы. Не ждём завершения.
-    unawaited(_prefetchType2Urls(tracks));
-
-    if (kDebugMode) {
-      debugPrint('[Muzmo] parsed: query="$q" tracks=${tracks.length}');
-      for (final t in tracks) {
-        final url = t.extra['streamUrl'] as String? ?? '';
-        debugPrint('  -> "${t.artist}" — "${t.title}" '
-            'url=${url.length > 60 ? '${url.substring(0, 60)}...' : url}');
+      final resp = await _dio.get<String>('/search', queryParameters: {'q': q});
+      if (resp.statusCode != 200 || resp.data == null) {
+        throw SourceHttpException(resp.statusCode ?? 0, 'Muzmo');
       }
-    }
 
-    return tracks;
+      final tracks = parseTracks(resp.data!).take(limit).toList();
+
+      // Предзагружаем реальные mp3 для Type 2 в фоне — пока юзер скроллит,
+      // ссылки уже будут готовы. Не ждём завершения.
+      unawaited(_prefetchType2Urls(tracks));
+
+      if (kDebugMode) {
+        debugPrint('[Muzmo] parsed: query="$q" tracks=${tracks.length}');
+        for (final t in tracks) {
+          final url = t.extra['streamUrl'] as String? ?? '';
+          debugPrint(
+            '  -> "${t.artist}" — "${t.title}" '
+            'url=${url.length > 60 ? '${url.substring(0, 60)}...' : url}',
+          );
+        }
+      }
+
+      return tracks;
+    } on SourceUnavailableException {
+      rethrow;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status != null) {
+        throw SourceHttpException(status, 'Muzmo');
+      }
+      throw SourceUnavailableException(
+        'Muzmo: network error (${e.type.name})',
+        cause: e,
+      );
+    } on SocketException catch (e) {
+      throw SourceUnavailableException('Muzmo: network error', cause: e);
+    } on TimeoutException catch (e) {
+      throw SourceUnavailableException('Muzmo: request timed out', cause: e);
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -187,7 +230,7 @@ class MuzmoSource implements TrackSource {
         trackId = playTd.attributes['id'];
 
         final dataTitle = playTd.attributes['data-title'] ?? '';
-        
+
         // Исправление 1: Корректная длина сепаратора
         int sepLength = 3;
         int idx = -1;
@@ -221,8 +264,9 @@ class MuzmoSource implements TrackSource {
       // Исправление 2: Парсинг Artist и Title без потери <b> совпадений
       final artistTitleTd = item.querySelector('td.artist-title');
       if (artistTitleTd != null) {
-        final container = artistTitleTd.querySelector('a.block') ?? artistTitleTd;
-        
+        final container =
+            artistTitleTd.querySelector('a.block') ?? artistTitleTd;
+
         final boldArtist = container.querySelector('b');
         if (boldArtist != null && boldArtist.text.trim().isNotEmpty) {
           artist = boldArtist.text.trim();
@@ -248,15 +292,17 @@ class MuzmoSource implements TrackSource {
         duration = parseDuration(timeCell.text.trim());
       }
 
-      result.add(Track(
-        id: trackId,
-        sourceId: id,
-        title: title,
-        artist: artist,
-        duration: duration,
-        artworkUrl: null,
-        extra: {'streamUrl': streamUrl},
-      ));
+      result.add(
+        Track(
+          id: trackId,
+          sourceId: id,
+          title: title,
+          artist: artist,
+          duration: duration,
+          artworkUrl: null,
+          extra: {'streamUrl': streamUrl},
+        ),
+      );
     }
 
     return result;
@@ -268,12 +314,14 @@ class MuzmoSource implements TrackSource {
     return '$_baseUrl${url.startsWith('/') ? '' : '/'}$url';
   }
 
-
   Duration? parseDuration(String s) {
     final parts = s.split(':');
     try {
       if (parts.length == 2) {
-        return Duration(minutes: int.parse(parts[0]), seconds: int.parse(parts[1]));
+        return Duration(
+          minutes: int.parse(parts[0]),
+          seconds: int.parse(parts[1]),
+        );
       }
       if (parts.length == 3) {
         return Duration(
@@ -347,8 +395,10 @@ class MuzmoSource implements TrackSource {
     final reResolved = await _reResolveStreamUrl(track);
     if (reResolved != null && reResolved.isNotEmpty) return reResolved;
 
-    throw StateError('Muzmo: не удалось переразрешить stream URL для '
-        '"${track.artist} - ${track.title}"');
+    throw StateError(
+      'Muzmo: не удалось переразрешить stream URL для '
+      '"${track.artist} - ${track.title}"',
+    );
   }
 
   /// Type 2: get_new → 302 → info page → div.play[data-file]
@@ -407,7 +457,10 @@ class MuzmoSource implements TrackSource {
 
     try {
       await _ensureSession();
-      final resp = await _dio.get<String>('/search', queryParameters: {'q': query});
+      final resp = await _dio.get<String>(
+        '/search',
+        queryParameters: {'q': query},
+      );
       if (resp.statusCode != 200 || resp.data == null) return null;
 
       final found = parseTracks(resp.data!);
@@ -461,7 +514,9 @@ class MuzmoSource implements TrackSource {
 
       final location = resp.headers.value('location');
       if (location != null && location.isNotEmpty) {
-        resolved = location.startsWith('http') ? location : '$_baseUrl$location';
+        resolved = location.startsWith('http')
+            ? location
+            : '$_baseUrl$location';
       }
     } catch (_) {
       return muzmoUrl;
@@ -481,17 +536,11 @@ class MuzmoSource implements TrackSource {
     final url = await resolveStreamUrl(track);
     final directUrl = await _resolveCdnUrl(url);
 
-    final cacheFile = await cache.fileForTrack(
-      track,
-      extension: 'mp3',
-    );
+    final cacheFile = await cache.fileForTrack(track, extension: 'mp3');
 
     return RemoteStream(
       Uri.parse(directUrl),
-      headers: {
-        'User-Agent': _userAgent,
-        'Referer': '$_baseUrl/',
-      },
+      headers: {'User-Agent': _userAgent, 'Referer': '$_baseUrl/'},
       cachePath: cacheFile.path,
     );
   }
@@ -552,8 +601,7 @@ class MuzmoSource implements TrackSource {
       }
 
       if (bytes != null && bytes > 0) {
-        unawaited(
-            resp.data?.stream.listen(null, cancelOnError: true).cancel());
+        unawaited(resp.data?.stream.listen(null, cancelOnError: true).cancel());
         final kbps = (bytes * 8) / dur.inSeconds / 1000;
         return kbps.round();
       }
@@ -603,7 +651,8 @@ class MuzmoSource implements TrackSource {
     var i = 0;
 
     if (b.length >= 10 && b[0] == 0x49 && b[1] == 0x44 && b[2] == 0x33) {
-      final tagSize = ((b[6] & 0x7F) << 21) |
+      final tagSize =
+          ((b[6] & 0x7F) << 21) |
           ((b[7] & 0x7F) << 14) |
           ((b[8] & 0x7F) << 7) |
           (b[9] & 0x7F);
@@ -612,11 +661,23 @@ class MuzmoSource implements TrackSource {
     }
 
     const v1l3 = [
-      0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+      0,
+      32,
+      40,
+      48,
+      56,
+      64,
+      80,
+      96,
+      112,
+      128,
+      160,
+      192,
+      224,
+      256,
+      320,
     ];
-    const v2l3 = [
-      0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160,
-    ];
+    const v2l3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 
     for (; i + 2 < b.length; i++) {
       if (b[i] != 0xFF || (b[i + 1] & 0xE0) != 0xE0) continue;

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/playlist.dart';
 import 'cached_tracks_service.dart';
 import 'database/app_database.dart';
+import 'network/network_proxy_repository.dart';
 import 'repositories/history_repository.dart';
 import 'player_service_interface.dart';
 import 'repositories/playlist_repository.dart';
@@ -24,6 +25,12 @@ export 'providers/soulseek_connection_provider.dart';
 final playerServiceProvider = Provider<PlayerServiceInterface>((ref) {
   throw UnimplementedError('Override in ProviderScope');
 });
+
+/// Хранилище настроек сетевого прокси (SRC-03). Вынесено в провайдер,
+/// чтобы страница Network не зависела от синглтона в тестах.
+final networkProxyRepositoryProvider = Provider<NetworkProxyRepository>(
+  (ref) => NetworkProxyRepository.instance,
+);
 
 /// Фоновый поиск обложки после ручного переименования. Не autoDispose:
 /// таймер должен пережить закрытие шторки.
