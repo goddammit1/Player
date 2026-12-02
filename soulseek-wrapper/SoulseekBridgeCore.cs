@@ -170,8 +170,7 @@ namespace Soulseek.Wrapper
             // Освобождаем предыдущий клиент если был. Сначала отцепляем его от
             // _client: события Disconnecting/Disconnected старого клиента
             // отфильтровываются в обработчиках и не выглядят как обрыв нового.
-            var previous = _client;
-            _client = null;
+            var previous = Interlocked.Exchange(ref _client, null);
             previous?.Dispose();
 
             var client = new SoulseekClient(_host.ClientMinorVersion, CreateClientOptions(opts, listenPort));
@@ -195,10 +194,9 @@ namespace Soulseek.Wrapper
             }
             catch
             {
-                if (ReferenceEquals(_client, client))
-                {
-                    _client = null;
-                }
+                // A failed older login may finish after another client has
+                // been published. The ownership check and detach must be atomic.
+                Interlocked.CompareExchange(ref _client, null, client);
 
                 client.Dispose();
                 throw;
@@ -923,8 +921,7 @@ namespace Soulseek.Wrapper
                     try { pair.Value.Cancel(); } catch { }
                 }
 
-                var client = _client;
-                _client = null;
+                var client = Interlocked.Exchange(ref _client, null);
                 client?.Dispose();
             }
             catch

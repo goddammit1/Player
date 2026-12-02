@@ -40,12 +40,12 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
     SoulseekCredentialsLoader? credentials,
     Duration Function(int attempt)? reconnectDelay,
     Duration Function(int attempt)? retryDelay,
-  })  : _bridge = bridge ?? SoulseekNativeBridge(),
-        _storeOverride = store,
-        _cacheDirectory = cacheDirectory ?? defaultCacheDirectory,
-        _credentials = credentials ?? SoulseekCredentials.load,
-        _reconnectDelay = reconnectDelay ?? defaultReconnectDelay,
-        _retryDelay = retryDelay;
+  }) : _bridge = bridge ?? SoulseekNativeBridge(),
+       _storeOverride = store,
+       _cacheDirectory = cacheDirectory ?? defaultCacheDirectory,
+       _credentials = credentials ?? SoulseekCredentials.load,
+       _reconnectDelay = reconnectDelay ?? defaultReconnectDelay,
+       _retryDelay = retryDelay;
 
   static final DesktopSoulseekChannel instance = DesktopSoulseekChannel();
 
@@ -76,6 +76,24 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
   bool _intentional = false;
 
   Future<SoulseekConnectionInfo>? _connecting;
+  _Session? _connectingSession;
+  Future<SoulseekConnectionInfo>? _latestConnection;
+  bool _closed = false;
+
+  /// Поколение попыток подключения. Растёт при каждом новом `connect`,
+  /// поэтому поздний ответ более ранней попытки не меняет состояние,
+  /// сессию и не выдаётся за успех другой пары.
+  int _connectionEpoch = 0;
+  Completer<void> _connectionChanged = Completer<void>();
+
+  int _advanceConnectionEpoch() {
+    final changed = _connectionChanged;
+    _connectionChanged = Completer<void>();
+    _connectionEpoch++;
+    changed.complete();
+    return _connectionEpoch;
+  }
+
   Timer? _reconnectTimer;
   int _reconnectAttempt = 0;
 
@@ -141,19 +159,21 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
   /// трансферов — как onListen у EventChannel на Android.
   @override
   Stream<SoulseekEvent> get events => Stream<SoulseekEvent>.multi((c) {
-        c.add(SoulseekConnectionEvent(state: _state, message: _message));
-        final ready = _ready;
-        if (ready != null) {
-          unawaited(ready.then((m) {
-            final all = m.getAllTransfers();
-            if (all.isNotEmpty && !c.isClosed) {
-              c.add(SoulseekTransferSnapshot(transfers: all));
-            }
-          }));
-        }
-        final sub = _controller.stream.listen(c.add, onError: c.addError);
-        c.onCancel = sub.cancel;
-      }, isBroadcast: true);
+    c.add(SoulseekConnectionEvent(state: _state, message: _message));
+    final ready = _ready;
+    if (ready != null) {
+      unawaited(
+        ready.then((m) {
+          final all = m.getAllTransfers();
+          if (all.isNotEmpty && !c.isClosed) {
+            c.add(SoulseekTransferSnapshot(transfers: all));
+          }
+        }),
+      );
+    }
+    final sub = _controller.stream.listen(c.add, onError: c.addError);
+    c.onCancel = sub.cancel;
+  }, isBroadcast: true);
 
   @override
   Stream<SoulseekTransferEvent> get transferEvents =>
@@ -172,8 +192,10 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
   }
 
   void _onBridgeEvent(SoulseekTransferManager manager, Map<String, dynamic> e) {
+    if (_closed) return;
     switch (e['eventType']) {
       case 'clientStateChanged':
+        if (_intentional) return;
         final state = SoulseekConnectionState.tryParse(e['state'] as String?);
         // Во время ожидания переподключения клиент отключён, но для UI
         // это «reconnecting», а не «disconnected».
@@ -228,24 +250,36 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
   }
 
   void _scheduleReconnect() {
-    if (_reconnectTimer != null) return;
+    if (_closed || _intentional || _reconnectTimer != null) return;
     final delay = _reconnectDelay(_reconnectAttempt++);
     if (kDebugMode) {
       debugPrint('[Soulseek] reconnecting in ${delay.inMilliseconds} ms');
     }
     _setState(SoulseekConnectionState.reconnecting);
-    _reconnectTimer = Timer(delay, () async {
+    late final Timer timer;
+    timer = Timer(delay, () async {
       final session = _session;
-      if (session == null || _intentional) {
+      if (!identical(_reconnectTimer, timer)) return;
+      if (session == null || _intentional || _closed) {
         _reconnectTimer = null;
         return;
       }
+      final attempt = _connectOnce(session);
+      final epoch = _connectionEpoch;
+      bool ownsReconnect() =>
+          !_closed &&
+          !_intentional &&
+          epoch == _connectionEpoch &&
+          identical(_reconnectTimer, timer);
       try {
-        await _connectOnce(session);
+        await attempt;
+        if (!ownsReconnect()) return;
         _reconnectTimer = null;
         _reconnectAttempt = 0;
       } catch (e) {
+        if (!ownsReconnect()) return;
         _reconnectTimer = null;
+        if (e is SoulseekException && e.code == 'ConnectSuperseded') return;
         if (e is SoulseekException && e.code == 'LoginRejectedException') {
           _session = null;
           _setState(SoulseekConnectionState.failed, e.message);
@@ -254,61 +288,156 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
         }
       }
     });
+    _reconnectTimer = timer;
   }
 
   Future<SoulseekConnectionInfo> _connectOnce(_Session session) {
+    if (_closed) {
+      return Future.error(
+        const SoulseekException('ChannelClosed', 'Channel closed'),
+      );
+    }
     final pending = _connecting;
-    if (pending != null) return pending;
+    if (pending != null && _connectingSession?.sameAs(session) == true) {
+      return pending;
+    }
+    final epoch = _advanceConnectionEpoch();
+    _connectingSession = session;
     final attempt = () async {
       await _manager();
+      if (epoch != _connectionEpoch) {
+        throw const SoulseekException(
+          'ConnectSuperseded',
+          'Connection superseded by a newer attempt',
+        );
+      }
       _setState(SoulseekConnectionState.connecting);
       try {
-        final data = await _bridge.call('connect', jsonEncode(session.toJson()));
+        final data = await _bridge.call(
+          'connect',
+          jsonEncode(session.toJson()),
+        );
         final info = SoulseekConnectionInfo.fromMap(
-            (jsonDecode(data ?? '{}') as Map).cast<String, dynamic>());
-        _session = session;
-        _setState(info.state);
+          (jsonDecode(data ?? '{}') as Map).cast<String, dynamic>(),
+        );
+        // Поздний ответ попытки, которую уже вытеснил другой вход, не
+        // должен записать её сессию или состояние поверх актуальной.
+        if (epoch == _connectionEpoch) {
+          _session = session;
+          _setState(info.state);
+        }
         return info;
       } on SoulseekException {
-        _setState(SoulseekConnectionState.failed);
+        if (epoch == _connectionEpoch) {
+          _setState(SoulseekConnectionState.failed);
+        }
         rethrow;
       }
     }();
-    _connecting = attempt;
-    return attempt.whenComplete(() => _connecting = null);
+    final result = attempt.whenComplete(() {
+      if (epoch == _connectionEpoch) {
+        _connecting = null;
+        _connectingSession = null;
+      }
+    });
+    _connecting = result;
+    _latestConnection = result;
+    return result;
+  }
+
+  /// Подключение сохранёнными учётными данными, если соединения нет.
+  /// Без сохранённых данных — ничего: мост ответит «not connected».
+  // Follow the current intent even when the previous native call completes
+  // after its replacement. Keep the latest result after completion so a waiter
+  // also inherits a replacement's failure if that replacement finished first.
+  Future<void> _awaitLatestConnection(
+    Future<SoulseekConnectionInfo> pending,
+  ) async {
+    while (true) {
+      if (_closed) {
+        throw const SoulseekException('ChannelClosed', 'Channel closed');
+      }
+      if (_intentional) return;
+      pending = _latestConnection ?? pending;
+      final epoch = _connectionEpoch;
+      final changed = _connectionChanged.future;
+      try {
+        await Future.any<Object?>([pending, changed]);
+        if (epoch == _connectionEpoch) return;
+      } catch (_) {
+        if (epoch == _connectionEpoch) rethrow;
+      }
+      if (_closed) {
+        throw const SoulseekException('ChannelClosed', 'Channel closed');
+      }
+      if (_intentional) return;
+      final latest = _latestConnection;
+      if (latest == null) return;
+      pending = latest;
+    }
   }
 
   /// Подключение сохранёнными учётными данными, если соединения нет.
   /// Без сохранённых данных — ничего: мост ответит «not connected».
   Future<void> _ensureConnected() async {
-    if (_state == SoulseekConnectionState.connected) return;
-    final pending = _connecting;
-    if (pending != null) {
-      await pending;
-      return;
+    if (_closed) {
+      throw const SoulseekException('ChannelClosed', 'Channel closed');
     }
-    if (_intentional) return;
+    final pending = _connecting;
+    if (pending != null) return _awaitLatestConnection(pending);
+    if (_state == SoulseekConnectionState.connected || _intentional) return;
+    final epoch = _connectionEpoch;
     var session = _session;
     if (session == null) {
-      final saved = await _credentials();
-      if (saved == null) return;
+      final accountIntent = SoulseekCredentials.accountIntent;
+      SoulseekCredentialPair? saved;
+      final changed = _connectionChanged.future;
+      try {
+        // Secure storage may outlive a manual login. Attach the error handler
+        // immediately, but stop waiting as soon as the connection intent changes.
+        saved = await Future.any<SoulseekCredentialPair?>([
+          Future<SoulseekCredentialPair?>.sync(_credentials),
+          changed.then((_) => null),
+        ]);
+      } catch (_) {
+        if (epoch == _connectionEpoch &&
+            accountIntent == SoulseekCredentials.accountIntent) {
+          rethrow;
+        }
+      }
+      if (_closed) {
+        throw const SoulseekException('ChannelClosed', 'Channel closed');
+      }
+      if (_intentional) return;
+      if (epoch != _connectionEpoch) {
+        final latest = _latestConnection;
+        if (latest != null) await _awaitLatestConnection(latest);
+        return;
+      }
+      if (saved == null || accountIntent != SoulseekCredentials.accountIntent) {
+        return;
+      }
       session = _Session(
         username: saved.username,
         password: saved.password,
         listenPort: _listenPort,
       );
     }
-    // Ждущий backoff заменяем немедленной попыткой; если она не удалась,
-    // watchdog должен продолжить, а не замолчать до следующего дисконнекта.
     final watchdogWasActive = _reconnectTimer != null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    final attempt = _connectOnce(session);
+    final attemptEpoch = _connectionEpoch;
     try {
-      await _connectOnce(session);
+      await _awaitLatestConnection(attempt);
     } catch (e) {
       final loginRejected =
           e is SoulseekException && e.code == 'LoginRejectedException';
-      if (watchdogWasActive && !_intentional && !loginRejected) {
+      if (watchdogWasActive &&
+          attemptEpoch == _connectionEpoch &&
+          !_intentional &&
+          !_closed &&
+          !loginRejected) {
         _scheduleReconnect();
       }
       rethrow;
@@ -372,17 +501,23 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
     _reconnectTimer = null;
     _reconnectAttempt = 0;
     _listenPort = listenPort;
-    return _connectOnce(_Session(
-      username: username,
-      password: password,
-      listenPort: listenPort,
-      enableListener: enableListener,
-      messageTimeoutMs: messageTimeoutMs,
-    ));
+    return _connectOnce(
+      _Session(
+        username: username,
+        password: password,
+        listenPort: listenPort,
+        enableListener: enableListener,
+        messageTimeoutMs: messageTimeoutMs,
+      ),
+    );
   }
 
   @override
   Future<bool> disconnect() async {
+    final epoch = _advanceConnectionEpoch();
+    _connecting = null;
+    _connectingSession = null;
+    _latestConnection = null;
     _intentional = true;
     _session = null;
     _reconnectTimer?.cancel();
@@ -391,10 +526,15 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
     if (ready != null) {
       // Загрузки встают на паузу (resume после подключения), а не
       // отменяются вместе с клиентом.
-      await (await ready).pauseAll();
+      final manager = await ready;
+      if (epoch != _connectionEpoch || _closed) return true;
+      await manager.pauseAll();
+      if (epoch != _connectionEpoch || _closed) return true;
       await _bridge.call('disconnect', '');
     }
-    _setState(SoulseekConnectionState.disconnected);
+    if (epoch == _connectionEpoch && !_closed) {
+      _setState(SoulseekConnectionState.disconnected);
+    }
     return true;
   }
 
@@ -403,6 +543,7 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
 
   /// Выход из приложения: загрузки → PAUSED, клиент освобождается.
   Future<void> shutdown() async {
+    _closeConnection();
     final ready = _ready;
     if (ready == null) return;
     _intentional = true;
@@ -430,15 +571,18 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
     if (q.isEmpty) return const [];
     await _manager();
     await _ensureConnected();
-    final data = await _bridge.call('search', jsonEncode({
-      'requestId': requestId,
-      'query': q,
-      'timeoutMs': timeoutMs,
-      'idleTimeoutMs': idleTimeoutMs,
-      'responseLimit': responseLimit,
-      'fileLimit': fileLimit,
-      'filters': filters.toMap(),
-    }));
+    final data = await _bridge.call(
+      'search',
+      jsonEncode({
+        'requestId': requestId,
+        'query': q,
+        'timeoutMs': timeoutMs,
+        'idleTimeoutMs': idleTimeoutMs,
+        'responseLimit': responseLimit,
+        'fileLimit': fileLimit,
+        'filters': filters.toMap(),
+      }),
+    );
     return _results(data);
   }
 
@@ -460,19 +604,24 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
   }) async {
     await _manager();
     await _ensureConnected();
-    final data = await _bridge.call('getDirectoryContents', jsonEncode({
-      'username': username,
-      'directory': directory,
-      'timeoutMs': timeoutMs,
-    }));
+    final data = await _bridge.call(
+      'getDirectoryContents',
+      jsonEncode({
+        'username': username,
+        'directory': directory,
+        'timeoutMs': timeoutMs,
+      }),
+    );
     return _results(data);
   }
 
   static List<SoulseekSearchResult> _results(String? data) {
     if (data == null || data.isEmpty) return const [];
     return (jsonDecode(data) as List)
-        .map((m) =>
-            SoulseekSearchResult.fromMap((m as Map).cast<String, dynamic>()))
+        .map(
+          (m) =>
+              SoulseekSearchResult.fromMap((m as Map).cast<String, dynamic>()),
+        )
         .toList(growable: false);
   }
 
@@ -593,24 +742,38 @@ class DesktopSoulseekChannel extends SoulseekPlatformChannel {
     int? maximumUploadSpeed,
     int? maximumDownloadSpeed,
   }) async {
-    await _bridge.call('configureSharing', jsonEncode({
-      'enableListener': ?enableListener,
-      'listenPort': ?listenPort,
-      'maximumUploadSpeed': ?maximumUploadSpeed,
-      'maximumDownloadSpeed': ?maximumDownloadSpeed,
-    }));
+    await _bridge.call(
+      'configureSharing',
+      jsonEncode({
+        'enableListener': ?enableListener,
+        'listenPort': ?listenPort,
+        'maximumUploadSpeed': ?maximumUploadSpeed,
+        'maximumDownloadSpeed': ?maximumDownloadSpeed,
+      }),
+    );
     return true;
   }
 
   @visibleForTesting
   Future<void> dispose() async {
-    _reconnectTimer?.cancel();
+    _closeConnection();
     await _bridgeSub?.cancel();
     await _controller.close();
   }
 
-  static String? _nonEmpty(Object? v) =>
-      v is String && v.isNotEmpty ? v : null;
+  void _closeConnection() {
+    _closed = true;
+    _advanceConnectionEpoch();
+    _intentional = true;
+    _session = null;
+    _connecting = null;
+    _connectingSession = null;
+    _latestConnection = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  static String? _nonEmpty(Object? v) => v is String && v.isNotEmpty ? v : null;
 }
 
 class _Session {
@@ -628,11 +791,21 @@ class _Session {
   final bool enableListener;
   final int messageTimeoutMs;
 
+  /// Одна и та же пара не должна создавать вторую нативную попытку, пока
+  /// первая ещё выполняется. Разные пары, наоборот, обязаны получить
+  /// собственный вызов: иначе ручной вход вернёт успех автовхода.
+  bool sameAs(_Session other) =>
+      username == other.username &&
+      password == other.password &&
+      listenPort == other.listenPort &&
+      enableListener == other.enableListener &&
+      messageTimeoutMs == other.messageTimeoutMs;
+
   Map<String, Object> toJson() => {
-        'username': username,
-        'password': password,
-        'listenPort': listenPort,
-        'enableListener': enableListener,
-        'messageTimeoutMs': messageTimeoutMs,
-      };
+    'username': username,
+    'password': password,
+    'listenPort': listenPort,
+    'enableListener': enableListener,
+    'messageTimeoutMs': messageTimeoutMs,
+  };
 }

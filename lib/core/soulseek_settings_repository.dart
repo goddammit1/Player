@@ -24,6 +24,7 @@ import '../sources/soulseek_models.dart';
 import '../sources/soulseek_platform_channel.dart';
 import '../sources/soulseek_source.dart';
 import 'database/app_database.dart';
+import 'soulseek_credentials.dart';
 
 /// Типизированный снапшот настроек Soulseek.
 ///
@@ -72,7 +73,8 @@ class SoulseekSettingsRepository {
   static const String keyEnabled = 'soulseek_enabled';
   static const String keyListenPort = 'soulseek_listen_port';
   static const String keyCacheLimitMB = 'soulseek_cache_limit_mb';
-  static const String keyMaxParallelDownloads = 'soulseek_max_parallel_downloads';
+  static const String keyMaxParallelDownloads =
+      'soulseek_max_parallel_downloads';
   static const String keyPreferLossless = 'soulseek_prefer_lossless';
   static const String keyAllowedFormats = 'soulseek_allowed_formats';
   static const String keyMaxFileSizeMB = 'soulseek_max_file_size_mb';
@@ -128,24 +130,29 @@ class SoulseekSettingsRepository {
 
   /// Загружает все настройки из БД (с дефолтами при отсутствии значений).
   Future<SoulseekSettings> loadAll() async {
-    final formatsRaw =
-        await _readString(keyAllowedFormats, defaultAllowedFormats);
+    final formatsRaw = await _readString(
+      keyAllowedFormats,
+      defaultAllowedFormats,
+    );
     return SoulseekSettings(
       listenPort: await _readInt(keyListenPort, defaultListenPort),
       cacheLimitMB: await _readInt(keyCacheLimitMB, defaultCacheLimitMB),
-      maxParallelDownloads:
-          await _readInt(keyMaxParallelDownloads, defaultMaxParallelDownloads),
+      maxParallelDownloads: await _readInt(
+        keyMaxParallelDownloads,
+        defaultMaxParallelDownloads,
+      ),
       preferLossless: await _readBool(keyPreferLossless, defaultPreferLossless),
-      allowedFormats: formatsRaw
-          .split(',')
-          .where((s) => s.isNotEmpty)
-          .toSet(),
+      allowedFormats: formatsRaw.split(',').where((s) => s.isNotEmpty).toSet(),
       maxFileSizeMB: await _readInt(keyMaxFileSizeMB, defaultMaxFileSizeMB),
-      searchTimeoutSec:
-          await _readInt(keySearchTimeoutSec, defaultSearchTimeoutSec),
+      searchTimeoutSec: await _readInt(
+        keySearchTimeoutSec,
+        defaultSearchTimeoutSec,
+      ),
       sharingDirectory: await _readString(keySharingDirectory, ''),
-      streamingEnabled:
-          await _readBool(keyStreamingEnabled, defaultStreamingEnabled),
+      streamingEnabled: await _readBool(
+        keyStreamingEnabled,
+        defaultStreamingEnabled,
+      ),
     );
   }
 
@@ -166,8 +173,10 @@ class SoulseekSettingsRepository {
   }
 
   Future<void> setMaxParallelDownloads(int value) async {
-    await AppDatabase.instance
-        .setSetting(keyMaxParallelDownloads, value.toString());
+    await AppDatabase.instance.setSetting(
+      keyMaxParallelDownloads,
+      value.toString(),
+    );
     await syncToNative();
   }
 
@@ -224,9 +233,8 @@ class SoulseekSettingsRepository {
 
   // ── Синк в нативную soulseek.db (Фаза B, разрыв №3) ──
 
-  /// Ключ username в Dart-БД (пишется SoulseekCredentials.save; константа
-  /// продублирована, чтобы не тянуть flutter_secure_storage в этот файл).
-  static const String dbKeyUsername = 'soulseek_username';
+  /// Ключ username в Dart-БД (пишется SoulseekCredentials.save).
+  static const String dbKeyUsername = SoulseekCredentials.dbKeyUsername;
 
   /// Проталкивает натив-релевантные настройки (listen port, лимит кэша,
   /// параллелизм, username) из Dart-БД в нативную soulseek.db, чтобы
@@ -243,21 +251,26 @@ class SoulseekSettingsRepository {
   /// глотаются (значения уже сохранены в Dart-БД вызывающим кодом).
   ///
   /// [username] переопределяет значение из БД (например, сразу после
-  /// сохранения кредов); null/empty — username не отправляется.
+  /// сохранения кредов), пока намерение аккаунта актуально. Маркер
+  /// незавершённой записи или ошибка его чтения исключает username из
+  /// синхронизации, но не мешает отправке независимых настроек.
   Future<void> syncToNative({String? username}) async {
+    final accountIntent = SoulseekCredentials.accountIntent;
     try {
       final channel = SoulseekPlatformChannel.instance;
       if (!channel.isAvailable) return;
       final s = await loadAll();
-      final storedUsername =
-          username ?? await AppDatabase.instance.getSetting(dbKeyUsername);
-      await channel.updateNativeSettings(
-        listenPort: s.listenPort,
-        cacheLimitMb: s.cacheLimitMB,
-        maxParallelDownloads: s.maxParallelDownloads,
-        username: (storedUsername != null && storedUsername.isNotEmpty)
-            ? storedUsername
-            : null,
+      await SoulseekCredentials.syncNativeUsername(
+        (committedUsername) async {
+          await channel.updateNativeSettings(
+            listenPort: s.listenPort,
+            cacheLimitMb: s.cacheLimitMB,
+            maxParallelDownloads: s.maxParallelDownloads,
+            username: committedUsername,
+          );
+        },
+        username: username,
+        accountIntent: accountIntent,
       );
     } catch (e) {
       debugPrint('[SoulseekSettings] native sync skipped: $e');
@@ -272,8 +285,9 @@ class SoulseekSettingsRepository {
   /// БД, ничего не делает. Индекс кэша (soulseek_cache_index) не трогает.
   static Future<void> purgeLegacySoulseekPrefs() async {
     try {
-      final flag = await AppDatabase.instance
-          .getSetting(AppDatabase.migrationV3SoulseekFlag);
+      final flag = await AppDatabase.instance.getSetting(
+        AppDatabase.migrationV3SoulseekFlag,
+      );
       if (flag != '1') return;
       final prefs = await SharedPreferences.getInstance();
       for (final key in legacyPrefKeys) {

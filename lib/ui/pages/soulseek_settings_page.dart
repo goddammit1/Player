@@ -12,6 +12,9 @@ import '../../core/providers.dart';
 import '../../core/secure_storage_diagnostics.dart';
 import '../../core/soulseek_credentials.dart';
 import '../../core/soulseek_settings_repository.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../sources/soulseek_source.dart';
@@ -47,6 +50,12 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   String _savedUsername = '';
   String _savedPassword = '';
   bool _accountDirty = false;
+  bool _accountTouched = false;
+  bool _applyingAccountFields = false;
+  String _observedUsername = '';
+  String _observedPassword = '';
+  int _accountEditRevision = 0;
+  late final Future<SoulseekSettings> _initialSettings;
   String _accountName = '';
 
   // ── Параметры ──
@@ -71,7 +80,24 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   int _connectionGeneration = 0;
   bool _connectInFlight = false;
   int _connectCommand = 0;
-  int _cancelledInFlight = 0;
+
+  /// Команда, чей результат сейчас должен применяться. `null` — активной
+  /// команды нет (после Cancel); отличает отмену от нового Connect.
+  int? _desiredCommand;
+  final Set<int> _cancelledCommands = <int>{};
+  int? _eventSuppressionIntent;
+  Future<void> _credentialSaveTail = Future<void>.value();
+
+  /// Логин уже вернул успех, но команда ещё дописывает учётные данные.
+  /// Разрыв в этом окне относится к текущему соединению и должен обновить
+  /// карточку; защита от поздних событий действует только до успеха.
+  bool _connectSucceeded = false;
+
+  /// Номер неудачной попытки, после которой ждём следующую. Хранится
+  /// отдельно от [_connectionMessage]: текст повтора — это состояние
+  /// прогресса, а не причина ошибки, и его нельзя локализовать повторно.
+  int? _retryAttempt;
+  int _retryMaxAttempts = 3;
 
   final Map<String, int> _activeSpeeds = {};
   StreamSubscription<SoulseekTransferEvent>? _transferSub;
@@ -79,7 +105,12 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   bool _advancedOpen = false;
 
   static const List<String> _allFormats = [
-    'flac', 'wav', 'alac', 'mp3', 'aac', 'ogg',
+    'flac',
+    'wav',
+    'alac',
+    'mp3',
+    'aac',
+    'ogg',
   ];
 
   bool get _isAvailable => SoulseekPlatformChannel.instance.isAvailable;
@@ -92,11 +123,14 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     super.initState();
     _usernameController.addListener(_onAccountEdited);
     _passwordController.addListener(_onAccountEdited);
+    _initialSettings = _repo.loadAll();
     _loadSettings();
     _subscribeConnection();
     _subscribeTransfers();
     if (widget.initialSection == SoulseekSettingsSection.connection) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToConnection());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToConnection(),
+      );
     }
   }
 
@@ -110,8 +144,9 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       _scrollController.jumpTo(
         (pos.pixels + pos.viewportDimension).clamp(0.0, pos.maxScrollExtent),
       );
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _scrollToConnection(attempt + 1));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToConnection(attempt + 1),
+      );
       return;
     }
     Scrollable.ensureVisible(
@@ -137,10 +172,33 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       s.isActive || s == SoulseekTransferState.prebuffered;
 
   void _onAccountEdited() {
-    final dirty = _usernameController.text.trim() != _savedUsername ||
+    final textChanged =
+        _observedUsername != _usernameController.text ||
+        _observedPassword != _passwordController.text;
+    _observedUsername = _usernameController.text;
+    _observedPassword = _passwordController.text;
+    if (!_applyingAccountFields && textChanged) {
+      _accountTouched = true;
+      _accountEditRevision++;
+    }
+    final dirty =
+        _usernameController.text.trim() != _savedUsername ||
         _passwordController.text != _savedPassword;
     if (dirty == _accountDirty || !mounted) return;
     setState(() => _accountDirty = dirty);
+  }
+
+  /// Заполняет поля аккаунта программно, не отмечая это как правку
+  /// пользователя. Нужно для начальной загрузки и очистки: поздний ответ
+  /// чтения не должен вернуть данные в уже очищенные пользователем поля.
+  void _setAccountFields(String username, String password) {
+    _applyingAccountFields = true;
+    try {
+      _usernameController.text = username;
+      _passwordController.text = password;
+    } finally {
+      _applyingAccountFields = false;
+    }
   }
 
   Future<void> _subscribeTransfers() async {
@@ -177,19 +235,12 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   }
 
   Future<void> _loadSettings() async {
-    final creds = await SoulseekCredentials.load();
-    final usernameQuick = await SoulseekCredentials.loadUsernameQuick();
-    final settings = await _repo.loadAll();
-
+    // Независимые настройки (включая порт) читаем первыми: медленное
+    // открытие Keystore не должно заставлять ручной Connect использовать
+    // порт по умолчанию.
+    final settings = await _initialSettings;
     if (mounted) {
       setState(() {
-        _usernameController.text = creds?.username ?? usernameQuick ?? '';
-        _passwordController.text = creds?.password ?? '';
-        _savedUsername = _usernameController.text.trim();
-        _savedPassword = _passwordController.text;
-        _accountName = _savedUsername;
-        _accountDirty = false;
-
         _listenPort = settings.listenPort;
         _maxParallelDownloads = settings.maxParallelDownloads;
         _preferLossless = settings.preferLossless;
@@ -202,13 +253,41 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     }
 
     _applyFiltersToSource(settings: settings);
+
+    final creds = await SoulseekCredentials.load();
+    final usernameQuick = await SoulseekCredentials.loadUsernameQuick();
+
+    if (mounted) {
+      setState(() {
+        // Пока шла загрузка, пользователь мог начать вводить другой аккаунт
+        // или очистить уже введённые поля. Не затираем черновик; настройки
+        // уже применены выше.
+        final canApplyAccount =
+            !_accountTouched &&
+            !_accountDirty &&
+            _usernameController.text.trim().isEmpty &&
+            _passwordController.text.isEmpty;
+        if (canApplyAccount) {
+          _setAccountFields(
+            creds?.username ?? usernameQuick ?? '',
+            creds?.password ?? '',
+          );
+          _savedUsername = _usernameController.text.trim();
+          _savedPassword = _passwordController.text;
+          _accountName = _savedUsername;
+          _accountDirty = false;
+          _accountTouched = false;
+        }
+      });
+    }
   }
 
   Future<void> _applyFiltersToSource({SoulseekSettings? settings}) async {
     final source = SourceRegistry.instance.get('soulseek');
     if (source is! SoulseekSource) return;
 
-    final s = settings ??
+    final s =
+        settings ??
         SoulseekSettings(
           allowedFormats: _allowedFormats,
           maxFileSizeMB: _maxFileSizeMB,
@@ -232,8 +311,10 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   void _onConnectionUpdate(AsyncValue<SoulseekConnectionEvent?> next) {
     if (!mounted) return;
     if (next.hasError) {
+      if (_connectInFlight && _retryAttempt != null) return;
       _connectionGeneration++;
       setState(() {
+        _retryAttempt = null;
         _connectionState = SoulseekConnectionState.failed;
         _connectionMessage = next.error.toString();
         _connecting = false;
@@ -243,13 +324,34 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     }
     final event = next.valueOrNull;
     if (event == null) return;
-    if (!_connectInFlight && _cancelledInFlight > 0) return;
-    if (_connectInFlight &&
-        event.state == SoulseekConnectionState.disconnected) {
+    if (!_connectInFlight &&
+        _desiredCommand == null &&
+        _cancelledCommands.isNotEmpty &&
+        _eventSuppressionIntent == SoulseekCredentials.accountIntent) {
       return;
+    }
+    if (_connectInFlight &&
+        !_connectSucceeded &&
+        (event.state == SoulseekConnectionState.disconnected ||
+            event.state == SoulseekConnectionState.failed)) {
+      // Пока команда ещё не подтвердила вход или идёт retry, поздний
+      // DISCONNECTED/FAILED от предыдущей попытки не должен сбрасывать
+      // «Retrying…» и Cancel. После успешного входа разрыв уже относится
+      // к текущему соединению и должен обновить карточку.
+      return;
+    }
+    // Событие CONNECTED может прийти раньше ответа метода connect.
+    // После него разрыв уже относится к текущему соединению и не должен
+    // теряться в защите от поздних событий первой попытки.
+    if (_connectInFlight && event.state == SoulseekConnectionState.connected) {
+      _connectSucceeded = true;
     }
     _connectionGeneration++;
     setState(() {
+      if (event.state == SoulseekConnectionState.connected ||
+          event.state == SoulseekConnectionState.failed) {
+        _retryAttempt = null;
+      }
       _connectionState = event.state;
       _connectionMessage = event.message;
       if (event.state != SoulseekConnectionState.disconnected) {
@@ -269,27 +371,52 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
 
   // ── Действия ──
 
-  Future<void> _connect() async {
+  /// Известные причины подключения переводим; неизвестный английский текст
+  /// заменяем понятным «Не удалось подключиться», а не показываем как есть.
+  String _localizedSoulseekMessage(AppLocalizations l10n, String message) {
+    final localized = localizeKnownErrorOrNull(l10n, message);
+    if (localized != null) return localized;
+    return message.isNotEmpty ? l10n.soulseekConnectFailedDefault : message;
+  }
+
+  Future<void> _connect({
+    String? username,
+    String? password,
+    int? accountIntent,
+  }) async {
     if (!_isAvailable) return;
+    final l10n = context.l10n;
 
-    final username = _usernameController.text.trim();
-    final password = _passwordController.text;
+    final effectiveUsername = username ?? _usernameController.text.trim();
+    final effectivePassword = password ?? _passwordController.text;
 
-    if (username.isEmpty || password.isEmpty) {
+    if (effectiveUsername.isEmpty || effectivePassword.isEmpty) {
       HapticHelper.error(ref: ref);
-      if (mounted) showSnack(context, 'Enter username and password');
+      if (mounted) showSnack(context, l10n.soulseekEnterCredentials);
       return;
     }
 
+    // Намерение могло быть выдано до ожидания (Save and reconnect). Если за
+    // это время уже начали новый вход или очистку, старая команда не должна
+    // перехватывать управление и отправлять свой аккаунт последним.
+    if (accountIntent != null &&
+        accountIntent != SoulseekCredentials.accountIntent) {
+      return;
+    }
+    final intent = accountIntent ?? SoulseekCredentials.beginAccountIntent();
+
     final generation = ++_connectionGeneration;
     final command = ++_connectCommand;
+    _desiredCommand = command;
     bool cancelled() => command != _connectCommand;
 
     _connectInFlight = true;
+    _connectSucceeded = false;
     setState(() {
       _showConnectionStatus = true;
-      _accountName = username;
+      _accountName = effectiveUsername;
       _connecting = true;
+      _retryAttempt = null;
       _connectionState = SoulseekConnectionState.connecting;
       _connectionMessage = null;
     });
@@ -299,112 +426,255 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
 
     SoulseekConnectionInfo? info;
     SoulseekException? lastError;
+    var successGeneration = 0;
 
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      if (cancelled()) break;
+      if (cancelled() || intent != SoulseekCredentials.accountIntent) break;
       try {
-        info = await _connectOnce(username, password);
+        final result = await _connectOnce(
+          effectiveUsername,
+          effectivePassword,
+          cancelled: cancelled,
+          accountIntent: intent,
+        );
+        if (result == null) break;
+        info = result;
+        successGeneration = _connectionGeneration;
         break;
       } on SoulseekException catch (e) {
         lastError = e;
         final effectiveRetryable = e.retryable || e.isServiceBindRace;
         final canRetry = effectiveRetryable && attempt < maxAttempts;
-        if (!canRetry || cancelled()) break;
+        if (!canRetry ||
+            cancelled() ||
+            intent != SoulseekCredentials.accountIntent) {
+          break;
+        }
         if (mounted) {
-          setState(() => _connectionMessage = 'Retrying ($attempt/$maxAttempts)…');
+          setState(() {
+            _retryAttempt = attempt;
+            _retryMaxAttempts = maxAttempts;
+            _connectionState = SoulseekConnectionState.connecting;
+            _connectionMessage = null;
+            _connecting = true;
+            _showConnectionStatus = true;
+          });
         }
         await Future<void>.delayed(retryDelay);
       } catch (e) {
-        lastError = SoulseekException('CONNECT_FAILED', e.toString());
+        lastError = SoulseekException(
+          'CONNECT_FAILED',
+          l10n.soulseekConnectFailedDefault,
+        );
         break;
       }
     }
 
     if (cancelled()) {
-      if (info != null && !_connectInFlight) await _disconnectQuietly();
-      _cancelledInFlight--;
+      if (_desiredCommand == null &&
+          intent == SoulseekCredentials.accountIntent) {
+        if (info != null) {
+          await _disconnectQuietly();
+          // Пока шёл нативный disconnect, пользователь мог начать новый
+          // Connect и получить CONNECTED. Старая команда не должна сбросить
+          // защиту нового соединения уже после ожидания. Новый вход на
+          // другой странице — такая же причина не трогать общий мост.
+          if (_desiredCommand != null ||
+              intent != SoulseekCredentials.accountIntent) {
+            _cancelledCommands.remove(command);
+            return;
+          }
+        }
+        _connectSucceeded = false;
+      }
+      _cancelledCommands.remove(command);
       return;
     }
 
-    final saved = info == null || await _trySaveCredentials(username, password);
+    // Успех зафиксирован до записи в secure storage: если соединение
+    // оборвётся, пока идёт запись, событие разрыва должно победить.
+    // Общий флаг поднимает только актуальная команда; отменённая не должна
+    // снимать защиту нового Connect.
+    if (command != _connectCommand ||
+        intent != SoulseekCredentials.accountIntent) {
+      _releaseStaleCommand(command);
+      return;
+    }
+    if (info != null) _connectSucceeded = true;
+    final saved =
+        info == null ||
+        await _trySaveCredentials(
+          effectiveUsername,
+          effectivePassword,
+          command: command,
+          accountIntent: intent,
+        );
+
+    // Пока шла запись, пользователь мог отменить команду или начать новый
+    // Connect. Старая команда не должна завершать чужую загрузку и менять
+    // состояние карточки.
+    if (command != _connectCommand ||
+        intent != SoulseekCredentials.accountIntent) {
+      _releaseStaleCommand(command);
+      return;
+    }
 
     _connectInFlight = false;
+    _connectSucceeded = false;
+    _desiredCommand = null;
     if (!mounted) return;
 
     final stale = generation != _connectionGeneration;
+    final eventsAfterSuccess = successGeneration != _connectionGeneration;
 
     if (info != null) {
       HapticHelper.success(ref: ref);
       final connected = info;
       setState(() {
+        // Старый успешный ответ не должен перебивать более свежее
+        // автопереподключение (RECONNECTING/CONNECTING после ответа).
         if (!stale ||
-            _connectionState == SoulseekConnectionState.connecting) {
+            (!eventsAfterSuccess &&
+                _connectionState == SoulseekConnectionState.connecting)) {
           _connectionState = connected.state;
           _connectionMessage = null;
         }
+        _retryAttempt = null;
         _connecting = false;
       });
       if (!saved) {
-        showErrorSnack(
-          context,
-          "Connected, but credentials couldn't be saved on this device. "
-          'See Advanced → Storage diagnostics.',
-        );
+        showErrorSnack(context, l10n.soulseekConnectedCredsNotSaved);
       }
     } else {
       HapticHelper.error(ref: ref);
-      final e = lastError ?? const SoulseekException('CONNECT_FAILED', 'Connect failed');
+      final e =
+          lastError ??
+          SoulseekException(
+            'CONNECT_FAILED',
+            l10n.soulseekConnectFailedDefault,
+          );
+      final localized = _localizedSoulseekMessage(l10n, e.message);
       setState(() {
         if (_connectionState != SoulseekConnectionState.connected) {
           _connectionState = SoulseekConnectionState.failed;
           _connectionMessage = e.message;
         }
+        _retryAttempt = null;
         _connecting = false;
       });
-      showSnack(context, 'Connection failed: ${e.message}');
+      showSnack(context, l10n.soulseekConnectionFailed(localized));
     }
   }
 
-  Future<bool> _trySaveCredentials(String username, String password) async {
-    try {
-      await SoulseekCredentials.save(username: username, password: password);
-      unawaited(_repo.syncToNative(username: username));
-      _savedUsername = username;
-      _savedPassword = password;
-      _onAccountEdited();
-      return true;
-    } catch (e) {
-      if (kDebugMode) debugPrint('[Soulseek] credentials not saved: $e');
-      return false;
-    }
+  /// Освобождает локальные флаги команды, которая устарела из-за смены
+  /// общего поколения аккаунта (очистка или вход на другой странице).
+  void _releaseStaleCommand(int command) {
+    _cancelledCommands.remove(command);
+    if (command != _connectCommand || _desiredCommand != command) return;
+    _connectInFlight = false;
+    _connectSucceeded = false;
+    _desiredCommand = null;
+    _connecting = false;
+    _connectionGeneration++;
+    if (!mounted) return;
+    setState(() {
+      // A newer account may already have published its live state while this
+      // page's obsolete command was awaiting storage or a native reply.
+      if (_connectionState == SoulseekConnectionState.connecting) {
+        _connectionState = SoulseekConnectionState.disconnected;
+        _connectionMessage = null;
+        _showConnectionStatus = false;
+      }
+      _retryAttempt = null;
+    });
+  }
+
+  Future<bool> _trySaveCredentials(
+    String username,
+    String password, {
+    int? command,
+    int? accountIntent,
+  }) {
+    // Ручной Save или Generate account тоже начинает новое намерение
+    // аккаунта: поздний ответ старого Connect не должен перезаписать его.
+    // Для Connect номер уже выдан в начале команды.
+    final intent = accountIntent ?? SoulseekCredentials.beginAccountIntent();
+    // Записи идут строго по очереди: поздняя команда не должна проиграть
+    // гонку более ранней и оставить в хранилище старый аккаунт.
+    final operation = _credentialSaveTail.then((_) async {
+      if (command != null && command != _connectCommand) return false;
+      // Новый Connect/Save (в том числе на другой странице) или очистка уже
+      // сделали этот вход устаревшим. Проверяем непосредственно перед
+      // вызовом save, без await между проверкой и постановкой в очередь.
+      if (intent != SoulseekCredentials.accountIntent) return false;
+      try {
+        final written = await SoulseekCredentials.save(
+          username: username,
+          password: password,
+        );
+        if (!written) return false;
+        if (command != null && command != _connectCommand) return false;
+        if (intent != SoulseekCredentials.accountIntent) return false;
+        try {
+          await _repo.syncToNative();
+        } catch (_) {
+          // Синхронизация с нативным слоем — best-effort.
+        }
+        if (command != null && command != _connectCommand) return false;
+        if (intent != SoulseekCredentials.accountIntent) return false;
+        _savedUsername = username;
+        _savedPassword = password;
+        _onAccountEdited();
+        return true;
+      } catch (e) {
+        if (kDebugMode) debugPrint('[Soulseek] credentials not saved: $e');
+        return false;
+      }
+    });
+    _credentialSaveTail = operation.then<void>((_) {}, onError: (_) {});
+    return operation;
   }
 
   Future<void> _saveAccount() async {
+    final l10n = context.l10n;
     final username = _usernameController.text.trim();
     final password = _passwordController.text;
     if (username.isEmpty || password.isEmpty) {
       HapticHelper.error(ref: ref);
-      showSnack(context, 'Enter username and password');
+      showSnack(context, l10n.soulseekEnterCredentials);
       return;
     }
     FocusScope.of(context).unfocus();
     if (_connectionState == SoulseekConnectionState.connected) {
+      // Save подтверждает новое намерение аккаунта до переподключения:
+      // поздний ответ старого Connect уже не должен его перезаписать.
+      // Номер сохраняем и передаём в _connect: если за время разрыва
+      // пользователь подтвердил другую пару, этот вход станет устаревшим
+      // и не получит новый номер в обход более позднего.
+      final intent = SoulseekCredentials.beginAccountIntent();
       await _disconnectQuietly();
-      if (mounted) await _connect();
+      if (!mounted) return;
+      if (intent != SoulseekCredentials.accountIntent) return;
+      await _connect(
+        username: username,
+        password: password,
+        accountIntent: intent,
+      );
       return;
     }
-    final saved = await _trySaveCredentials(username, password);
-    if (!mounted) return;
+    final intent = SoulseekCredentials.beginAccountIntent();
+    final saved = await _trySaveCredentials(
+      username,
+      password,
+      accountIntent: intent,
+    );
+    if (!mounted || intent != SoulseekCredentials.accountIntent) return;
     if (saved) {
       HapticHelper.success(ref: ref);
-      showSnack(context, 'Saved');
+      showSnack(context, l10n.soulseekSaved);
     } else {
       HapticHelper.error(ref: ref);
-      showErrorSnack(
-        context,
-        "Credentials couldn't be saved on this device. "
-        'See Advanced → Storage diagnostics.',
-      );
+      showErrorSnack(context, l10n.soulseekCredsNotSaved);
     }
   }
 
@@ -412,17 +682,17 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   /// сразу подключается. В Soulseek нет регистрации на сайте: любой
   /// свободный логин и пароль регистрируются при первом подключении.
   Future<void> _generateAccount() async {
+    final l10n = context.l10n;
     final typedUsername = _usernameController.text.trim();
-    final hasRealCredential = _passwordController.text.isNotEmpty ||
+    final hasRealCredential =
+        _passwordController.text.isNotEmpty ||
         (typedUsername.isNotEmpty && typedUsername != _savedUsername);
     if (hasRealCredential) {
       final confirmed = await showAppConfirmDialog(
         context: context,
-        title: 'Generate new account?',
-        subtitle:
-            'The current username and password will be replaced by a new '
-            'random Soulseek account and the app will reconnect.',
-        confirmLabel: 'Generate',
+        title: l10n.soulseekGenerateTitle,
+        subtitle: l10n.soulseekGenerateBody,
+        confirmLabel: l10n.soulseekGenerate,
       );
       if (confirmed != true || !mounted) return;
     }
@@ -436,19 +706,24 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     _passwordController.text = password;
     setState(() => _obscurePassword = true);
 
-    final saved = await _trySaveCredentials(username, password);
-    if (!mounted) return;
+    final intent = SoulseekCredentials.beginAccountIntent();
+    final saved = await _trySaveCredentials(
+      username,
+      password,
+      accountIntent: intent,
+    );
+    if (!mounted || intent != SoulseekCredentials.accountIntent) return;
     if (!saved) {
       HapticHelper.error(ref: ref);
-      showErrorSnack(
-        context,
-        "Account generated, but credentials couldn't be saved on this "
-        'device. See Advanced → Storage diagnostics.',
-      );
+      showErrorSnack(context, l10n.soulseekAccountGeneratedNotSaved);
       return;
     }
-    showSnack(context, 'Account $username created. Connecting…');
-    await _connect();
+    showSnack(context, l10n.soulseekAccountCreated(username));
+    await _connect(
+      username: username,
+      password: password,
+      accountIntent: intent,
+    );
   }
 
   Future<void> _cancelConnect() async {
@@ -458,12 +733,16 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       return;
     }
     _connectCommand++;
-    _cancelledInFlight++;
+    _cancelledCommands.add(_connectCommand - 1);
+    _eventSuppressionIntent = SoulseekCredentials.accountIntent;
+    _desiredCommand = null;
     _connectInFlight = false;
+    _connectSucceeded = false;
     _connectionGeneration++;
     setState(() {
       _connectionState = SoulseekConnectionState.disconnected;
       _connectionMessage = null;
+      _retryAttempt = null;
       _connecting = false;
       _showConnectionStatus = false;
     });
@@ -476,11 +755,29 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     } catch (_) {}
   }
 
-  Future<SoulseekConnectionInfo> _connectOnce(
+  Future<SoulseekConnectionInfo?> _connectOnce(
     String username,
-    String password,
-  ) async {
+    String password, {
+    bool Function()? cancelled,
+    int? accountIntent,
+  }) async {
+    bool obsolete() =>
+        (cancelled?.call() ?? false) ||
+        (accountIntent != null &&
+            accountIntent != SoulseekCredentials.accountIntent);
+    if (obsolete()) return null;
+    // Only wait for SQLite settings; secure storage may still be locked.
+    await _initialSettings;
+    if (obsolete()) return null;
     await SoulseekPlatformChannel.instance.startService();
+    // startService может завершиться уже после Cancel или нового Connect
+    // (в том числе на другой странице). В этом случае старую команду нельзя
+    // отправлять в натив: иначе она войдёт старым логином поверх нового.
+    if (cancelled?.call() ?? false) return null;
+    if (accountIntent != null &&
+        accountIntent != SoulseekCredentials.accountIntent) {
+      return null;
+    }
     return SoulseekPlatformChannel.instance.connect(
       username: username,
       password: password,
@@ -490,6 +787,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
 
   Future<void> _disconnect() async {
     if (!_isAvailable) return;
+    final l10n = context.l10n;
     HapticHelper.weak(ref: ref);
     final generation = ++_connectionGeneration;
     try {
@@ -502,23 +800,21 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             _showConnectionStatus = false;
           });
         }
-        showSnack(context, 'Disconnected');
+        showSnack(context, l10n.soulseekDisconnected);
       }
     } catch (e) {
-      if (mounted) showSnack(context, 'Disconnect failed');
+      if (mounted) showSnack(context, l10n.soulseekDisconnectFailed);
     }
   }
 
   Future<void> _clearCredentials() async {
+    final l10n = context.l10n;
     HapticHelper.medium(ref: ref);
     final confirmed = await showAppConfirmDialog(
       context: context,
-      title: 'Clear credentials?',
-      subtitle:
-          'Your Soulseek username and password will be permanently '
-          'removed from this device. You will need to enter them again '
-          'to reconnect.',
-      confirmLabel: 'Clear',
+      title: l10n.soulseekClearTitle,
+      subtitle: l10n.soulseekClearBody,
+      confirmLabel: l10n.clear,
       isDestructive: true,
     );
     if (confirmed != true) {
@@ -526,34 +822,65 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       return;
     }
 
+    if (!mounted) return;
+    // Forgetting saved credentials must leave an established connection live.
+    // Invalidate pending work immediately, before storage can block or fail.
+    final wasConnecting =
+        _connectInFlight &&
+        _connectionState != SoulseekConnectionState.connected;
+    if (_connectInFlight) {
+      if (wasConnecting) _cancelledCommands.add(_connectCommand);
+      _connectCommand++;
+    }
+    _desiredCommand = null;
+    _connectInFlight = false;
+    _connectSucceeded = false;
+    if (wasConnecting) {
+      _connectionGeneration++;
+      setState(() {
+        _connectionState = SoulseekConnectionState.disconnected;
+        _connectionMessage = null;
+        _retryAttempt = null;
+        _connecting = false;
+        _showConnectionStatus = false;
+      });
+      unawaited(_disconnectQuietly());
+    }
+
+    final revision = _accountEditRevision;
+    _accountTouched = true;
+    final clearing = SoulseekCredentials.clear();
+    final intent = SoulseekCredentials.accountIntent;
+    if (wasConnecting) _eventSuppressionIntent = intent;
     try {
-      await SoulseekCredentials.clear();
-      if (mounted) {
-        HapticHelper.confirmDelete(ref: ref);
+      await clearing;
+      if (!mounted || intent != SoulseekCredentials.accountIntent) return;
+      HapticHelper.confirmDelete(ref: ref);
+      setState(() {
         _savedUsername = '';
         _savedPassword = '';
-        setState(() {
-          _usernameController.clear();
-          _passwordController.clear();
-        });
-        showSnack(context, 'Credentials cleared');
-      }
+        if (_accountEditRevision == revision) _setAccountFields('', '');
+        _accountDirty =
+            _usernameController.text.trim().isNotEmpty ||
+            _passwordController.text.isNotEmpty;
+      });
+      showSnack(context, l10n.soulseekCredsCleared);
     } catch (_) {
-      if (mounted) {
-        HapticHelper.error(ref: ref);
-        showSnack(context, 'Failed to clear credentials');
-      }
+      if (!mounted || intent != SoulseekCredentials.accountIntent) return;
+      HapticHelper.error(ref: ref);
+      showSnack(context, l10n.soulseekClearFailed);
     }
   }
 
   // ── Персист (SQLite) ──
 
   Future<void> _editListenPort() async {
+    final l10n = context.l10n;
     HapticHelper.light(ref: ref);
     final text = await showAppInputDialog(
       context: context,
-      title: 'Listener port',
-      subtitle: 'Port for incoming peer connections (1–65535)',
+      title: l10n.listenerPort,
+      subtitle: l10n.listenerPortSubtitle,
       initialValue: '$_listenPort',
       hintText: '${SoulseekSettingsRepository.defaultListenPort}',
       keyboardType: TextInputType.number,
@@ -563,7 +890,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     final port = int.tryParse(text);
     if (port == null || port < 1 || port > 65535) {
       HapticHelper.error(ref: ref);
-      showErrorSnack(context, 'Port must be between 1 and 65535');
+      showErrorSnack(context, l10n.validationPort);
       return;
     }
     if (port == _listenPort) return;
@@ -702,8 +1029,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             const SizedBox(height: 16),
             Text(
               defaultTargetPlatform == TargetPlatform.windows
-                  ? 'Soulseek components are missing'
-                  : 'Soulseek is only available on Android',
+                  ? context.l10n.soulseekUnavailableWindowsTitle
+                  : context.l10n.soulseekUnavailableAndroidTitle,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
@@ -714,15 +1041,10 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             const SizedBox(height: 8),
             Text(
               defaultTargetPlatform == TargetPlatform.windows
-                  ? 'The soulseek folder was not found next to the app. '
-                      'Build the app with tools/build_windows.ps1.'
-                  : 'This feature requires the native Soulseek plugin '
-                      'which runs only on Android and Windows.',
+                  ? context.l10n.soulseekUnavailableWindowsBody
+                  : context.l10n.soulseekUnavailableAndroidBody,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textTertiary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: colors.textTertiary, fontSize: 13),
             ),
           ],
         ),
@@ -735,7 +1057,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       controller: _scrollController,
       padding: EdgeInsets.only(
         top: 12,
-        bottom: 24 +
+        bottom:
+            24 +
             NowPlayingOverlay.miniHeight +
             MediaQuery.of(context).padding.bottom,
       ),
@@ -746,28 +1069,20 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         ),
         _buildInfoCard(colors),
 
-        _SectionLabel(title: 'Account', colors: colors),
+        _SectionLabel(title: context.l10n.accountSection, colors: colors),
         _buildAccountGroup(colors),
         if (_usernameController.text.trim().isEmpty ||
             _passwordController.text.isEmpty)
-          _Caption(
-            text: 'No sign-up needed: Soulseek registers any free username '
-                'and password on first connect. Generate a ready account '
-                'below or pick your own.',
-            colors: colors,
-          ),
+          _Caption(text: context.l10n.soulseekNoSignup, colors: colors),
 
-        _SectionLabel(title: 'Search', colors: colors),
+        _SectionLabel(title: context.l10n.appearanceSearch, colors: colors),
         _buildSearchGroup(colors),
-        _Caption(
-          text: 'Larger files are hidden from search results',
-          colors: colors,
-        ),
+        _Caption(text: context.l10n.soulseekLargerHidden, colors: colors),
 
-        _SectionLabel(title: 'Downloads', colors: colors),
+        _SectionLabel(title: context.l10n.downloadsTitle, colors: colors),
         _buildDownloadsGroup(colors),
 
-        _SectionLabel(title: 'Advanced', colors: colors),
+        _SectionLabel(title: context.l10n.advancedSection, colors: colors),
         _buildAdvanced(colors),
       ],
     );
@@ -777,7 +1092,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
 
   Widget _buildStatusCard(AppColors colors) {
     final connected = _connectionState == SoulseekConnectionState.connected;
-    final busy = !connected &&
+    final busy =
+        !connected &&
         (_connecting ||
             _connectionState == SoulseekConnectionState.connecting ||
             _connectionState == SoulseekConnectionState.reconnecting);
@@ -785,24 +1101,37 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     final String subtitle;
     if (connected) {
       final speed = _activeSpeeds.values.fold<int>(0, (a, b) => a + b);
-      final who = _accountName.isEmpty ? 'Online' : 'as $_accountName';
-      subtitle = speed > 0 ? '$who · ${formatSpeed(speed)}' : who;
+      final who = _accountName.isEmpty
+          ? context.l10n.soulseekOnline
+          : context.l10n.soulseekAsAccount(_accountName);
+      subtitle = speed > 0 ? '$who · ${context.formatSpeed(speed)}' : who;
+    } else if (_retryAttempt != null) {
+      subtitle = context.l10n.soulseekRetrying(
+        _retryAttempt!,
+        _retryMaxAttempts,
+      );
     } else if (_connectionMessage != null && _connectionMessage!.isNotEmpty) {
-      subtitle = _connectionMessage!;
+      subtitle = _localizedSoulseekMessage(context.l10n, _connectionMessage!);
     } else {
-      subtitle = busy ? 'Signing in…' : 'Offline';
+      subtitle = busy
+          ? context.l10n.soulseekSigningIn
+          : context.l10n.soulseekOffline;
     }
 
     final (label, onTap) = connected
-        ? ('Disconnect', _disconnect)
+        ? (context.l10n.soulseekDisconnect, _disconnect)
         : busy
-            ? ('Cancel', _cancelConnect)
-            : ('Connect', () {
-                HapticHelper.medium(ref: ref);
-                _connect();
-              });
+        ? (context.l10n.cancel, _cancelConnect)
+        : (
+            context.l10n.soulseekConnect,
+            () {
+              HapticHelper.medium(ref: ref);
+              _connect();
+            },
+          );
 
-    final showStatus = _showConnectionStatus &&
+    final showStatus =
+        _showConnectionStatus &&
         (busy ||
             connected ||
             _connectionState == SoulseekConnectionState.failed ||
@@ -859,7 +1188,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                                     color: colors.textTertiary,
                                     fontSize: 12,
                                     fontFeatures: const [
-                                      FontFeature.tabularFigures()
+                                      FontFeature.tabularFigures(),
                                     ],
                                   ),
                                 ),
@@ -880,15 +1209,15 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   String get _connectionStateLabel {
     switch (_connectionState) {
       case SoulseekConnectionState.disconnected:
-        return 'Disconnected';
+        return context.l10n.soulseekStateDisconnected;
       case SoulseekConnectionState.connecting:
-        return 'Connecting…';
+        return context.l10n.soulseekStateConnecting;
       case SoulseekConnectionState.connected:
-        return 'Connected';
+        return context.l10n.soulseekStateConnected;
       case SoulseekConnectionState.reconnecting:
-        return 'Reconnecting…';
+        return context.l10n.soulseekStateReconnecting;
       case SoulseekConnectionState.failed:
-        return 'Connection failed';
+        return context.l10n.soulseekStateFailed;
     }
   }
 
@@ -920,19 +1249,9 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Soulseek is a peer-to-peer network: you download directly '
-                    'from other users, and your shared folder is visible to '
-                    'them.',
-                    style: textStyle,
-                  ),
+                  Text(context.l10n.soulseekP2PBody, style: textStyle),
                   const SizedBox(height: 8),
-                  Text(
-                    'Soulseek support includes a modified version of '
-                    'Soulseek.NET. It is not maintained by, endorsed by, or '
-                    'affiliated with the Soulseek.NET project or its authors.',
-                    style: textStyle,
-                  ),
+                  Text(context.l10n.soulseekNoticeBody, style: textStyle),
                 ],
               ),
             ),
@@ -946,7 +1265,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
 
   Widget _buildAccountGroup(AppColors colors) {
     final connected = _connectionState == SoulseekConnectionState.connected;
-    final busy = _connecting ||
+    final busy =
+        _connecting ||
         _connectionState == SoulseekConnectionState.connecting ||
         _connectionState == SoulseekConnectionState.reconnecting;
 
@@ -960,15 +1280,17 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
           _InlineTextField(
             controller: _usernameController,
             colors: colors,
-            hint: 'Username',
+            hint: context.l10n.username,
           ),
           _InlineTextField(
             controller: _passwordController,
             colors: colors,
-            hint: 'Password',
+            hint: context.l10n.password,
             obscure: _obscurePassword,
             trailing: IconButton(
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+              tooltip: _obscurePassword
+                  ? context.l10n.showPassword
+                  : context.l10n.hidePassword,
               icon: Icon(
                 _obscurePassword
                     ? Icons.visibility_off_outlined
@@ -999,7 +1321,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Generate account',
+                        context.l10n.generateAccount,
                         style: TextStyle(
                           color: busy
                               ? colors.textTertiary
@@ -1027,7 +1349,9 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                   height: 56,
                   child: Center(
                     child: Text(
-                      connected ? 'Save and reconnect' : 'Save',
+                      connected
+                          ? context.l10n.saveAndReconnect
+                          : context.l10n.save,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 16,
@@ -1052,8 +1376,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       children: [
         _SwitchRow(
           colors: colors,
-          title: 'Lossless only',
-          subtitle: 'FLAC, WAV, ALAC, APE, WV',
+          title: context.l10n.losslessOnly,
+          subtitle: context.l10n.losslessFormats,
           value: _preferLossless,
           onChanged: _togglePreferLossless,
         ),
@@ -1065,7 +1389,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             child: Row(
               children: [
                 Text(
-                  'Formats',
+                  context.l10n.formats,
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 15,
@@ -1102,13 +1426,13 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         ),
         _Row(
           colors: colors,
-          title: 'Search timeout',
+          title: context.l10n.searchTimeout,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _WheelPicker(
                 key: const Key('soulseek_search_timeout_wheel'),
-                semanticLabel: 'Search timeout, seconds',
+                semanticLabel: context.l10n.searchTimeoutSemantics,
                 min: _minSearchTimeoutSec,
                 max: _maxSearchTimeoutSec,
                 value: _searchTimeoutSec,
@@ -1117,7 +1441,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               ),
               const SizedBox(width: 2),
               Text(
-                's',
+                context.l10n.secondsShort,
                 style: TextStyle(color: colors.textPrimary, fontSize: 16),
               ),
             ],
@@ -1132,7 +1456,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               Row(
                 children: [
                   Text(
-                    'Max file size',
+                    context.l10n.maxFileSize,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 15,
@@ -1140,7 +1464,10 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  _Badge(label: _fileSizeLabel(_maxFileSizeMB), colors: colors),
+                  _Badge(
+                    label: _fileSizeLabel(context.l10n, _maxFileSizeMB),
+                    colors: colors,
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1148,22 +1475,22 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    _fileSizeLabel(_fileSizeSteps.first),
+                    _fileSizeLabel(context.l10n, _fileSizeSteps.first),
                     style: TextStyle(color: colors.textTertiary, fontSize: 11),
                   ),
                   Text(
-                    _fileSizeLabel(_fileSizeSteps.last),
+                    _fileSizeLabel(context.l10n, _fileSizeSteps.last),
                     style: TextStyle(color: colors.textTertiary, fontSize: 11),
                   ),
                 ],
               ),
               _StepSlider(
                 key: const Key('soulseek_max_file_size_slider'),
-                semanticLabel: 'Max file size',
+                semanticLabel: context.l10n.maxFileSize,
                 colors: colors,
                 count: _fileSizeSteps.length,
                 index: sizeIndex,
-                labelOf: (i) => _fileSizeLabel(_fileSizeSteps[i]),
+                labelOf: (i) => _fileSizeLabel(context.l10n, _fileSizeSteps[i]),
                 onChanged: (i) => _updateMaxFileSize(_fileSizeSteps[i]),
               ),
             ],
@@ -1173,7 +1500,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     );
   }
 
-  static String _fileSizeLabel(int mb) => mb <= 0 ? 'Unlimited' : '$mb MB';
+  static String _fileSizeLabel(AppLocalizations l10n, int mb) =>
+      mb <= 0 ? l10n.unlimited : '$mb MB';
 
   static int _nearestFileSizeIndex(int mb) {
     if (mb <= 0) return _fileSizeSteps.length - 1;
@@ -1196,8 +1524,8 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       children: [
         _SwitchRow(
           colors: colors,
-          title: 'Play while downloading',
-          subtitle: 'Start before the download finishes',
+          title: context.l10n.playWhileDownloading,
+          subtitle: context.l10n.playWhileDownloadingSubtitle,
           value: _streamingEnabled,
           onChanged: _toggleStreaming,
         ),
@@ -1208,7 +1536,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Parallel downloads',
+                context.l10n.parallelDownloads,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 15,
@@ -1223,14 +1551,14 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               ),
               _StepSlider(
                 key: const Key('soulseek_parallel_slider'),
-                semanticLabel: 'Parallel downloads',
+                semanticLabel: context.l10n.parallelDownloads,
                 colors: colors,
                 count: _parallelSteps.length,
                 index: parallelIndex >= 0
                     ? parallelIndex
                     : (_maxParallelDownloads < _parallelSteps.first
-                        ? 0
-                        : _parallelSteps.length - 1),
+                          ? 0
+                          : _parallelSteps.length - 1),
                 showTicks: true,
                 labelOf: (i) => '${_parallelSteps[i]}',
                 onChanged: (i) => _updateMaxParallel(_parallelSteps[i]),
@@ -1240,16 +1568,16 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         ),
         _Row(
           colors: colors,
-          title: 'Downloads',
+          title: context.l10n.downloadsTitle,
           trailing: _NavTrailing(
             colors: colors,
-            value: active > 0 ? '$active active' : null,
+            value: active > 0 ? context.l10n.activeCount(active) : null,
           ),
           onTap: () {
             HapticHelper.light(ref: ref);
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const DownloadsPage()),
-            );
+            Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const DownloadsPage()));
           },
         ),
       ],
@@ -1261,7 +1589,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   Widget _buildAdvanced(AppColors colors) {
     final sharedPath = _sharingDirectory.isNotEmpty
         ? _sharingDirectory
-        : 'Internal storage (default)';
+        : context.l10n.internalStorageDefault;
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 250),
@@ -1272,7 +1600,9 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         children: [
           _Row(
             colors: colors,
-            title: _advancedOpen ? 'Show less' : 'Show more',
+            title: _advancedOpen
+                ? context.l10n.showLess
+                : context.l10n.showMore,
             trailing: AnimatedRotation(
               turns: _advancedOpen ? 0.5 : 0,
               duration: const Duration(milliseconds: 200),
@@ -1289,14 +1619,14 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
           if (_advancedOpen) ...[
             _Row(
               colors: colors,
-              title: 'Listener port',
+              title: context.l10n.listenerPort,
               subtitle: '$_listenPort',
               trailing: _NavTrailing(colors: colors),
               onTap: _editListenPort,
             ),
             _Row(
               colors: colors,
-              title: 'Shared folder',
+              title: context.l10n.sharedFolder,
               subtitle: sharedPath,
               trailing: Icon(
                 Icons.info_outline_rounded,
@@ -1307,36 +1637,30 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                 HapticHelper.light(ref: ref);
                 showAppInfoDialog(
                   context: context,
-                  title: 'Shared folder',
-                  subtitle: 'Soulseek shares files from the internal '
-                      'storage directory of the app. On Android, '
-                      "this is the app's private storage area. "
-                      'Downloaded files are cached here and '
-                      'available for sharing with other Soulseek '
-                      'users.',
+                  title: context.l10n.sharedFolder,
+                  subtitle: context.l10n.sharedFolderBody,
                 );
               },
             ),
             _Row(
               colors: colors,
-              title: 'Storage diagnostics',
-              subtitle: 'Report for the developer if credentials '
-                  'fail to save. Contains no passwords.',
+              title: context.l10n.storageDiagnostics,
+              subtitle: context.l10n.storageDiagnosticsSubtitle,
               trailing: _NavTrailing(colors: colors),
               onTap: () {
                 HapticHelper.light(ref: ref);
                 showAppReportDialog(
                   context: context,
-                  title: 'Diagnostics',
-                  subtitle: 'Send this report to the developer',
+                  title: context.l10n.diagnosticsTitle,
+                  subtitle: context.l10n.diagnosticsSubtitle,
                   report: SecureStorageDiagnostics.buildReport(),
-                  shareSubject: 'Player: secure storage diagnostics',
+                  shareSubject: context.l10n.diagnosticsShareSubject,
                 );
               },
             ),
             _Row(
               colors: colors,
-              title: 'Clear account data',
+              title: context.l10n.clearAccountData,
               titleColor: Colors.redAccent,
               onTap: _clearCredentials,
             ),
@@ -1347,7 +1671,19 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   }
 }
 
-const List<int> _fileSizeSteps = [10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 0];
+const List<int> _fileSizeSteps = [
+  10,
+  20,
+  30,
+  50,
+  75,
+  100,
+  150,
+  200,
+  300,
+  500,
+  0,
+];
 const List<int> _parallelSteps = [1, 2, 3, 4, 5];
 const int _minSearchTimeoutSec = 3;
 const int _maxSearchTimeoutSec = 120;
@@ -1455,10 +1791,7 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 12),
-                trailing!,
-              ],
+              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
             ],
           ),
         ),
@@ -1540,7 +1873,10 @@ class _InlineTextField extends StatelessWidget {
                 cursorColor: colors.textPrimary,
                 decoration: InputDecoration(
                   hintText: hint,
-                  hintStyle: TextStyle(color: colors.textTertiary, fontSize: 15),
+                  hintStyle: TextStyle(
+                    color: colors.textTertiary,
+                    fontSize: 15,
+                  ),
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
@@ -1708,11 +2044,13 @@ class _StepSlider extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, c) {
             final w = c.maxWidth;
-            double xOf(int i) => h / 2 + (w - h) * (count < 2 ? 0 : i / (count - 1));
+            double xOf(int i) =>
+                h / 2 + (w - h) * (count < 2 ? 0 : i / (count - 1));
             void select(double dx) {
-              final i = ((dx - h / 2) / (w - h) * (count - 1))
-                  .round()
-                  .clamp(0, count - 1);
+              final i = ((dx - h / 2) / (w - h) * (count - 1)).round().clamp(
+                0,
+                count - 1,
+              );
               if (i != index) {
                 HapticHelper.microTick();
                 onChanged(i);
@@ -1890,7 +2228,9 @@ class _StepLabels extends StatelessWidget {
                         ? colors.textPrimary
                         : colors.textTertiary,
                     fontSize: i == selected ? 17 : 12,
-                    fontWeight: i == selected ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: i == selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   child: Text(label, textAlign: TextAlign.center),
@@ -2041,9 +2381,12 @@ class _WheelPickerState extends State<_WheelPicker> {
                                   ? colors.textPrimary
                                   : colors.textTertiary,
                               fontSize: selected ? 17 : 12,
-                              fontWeight:
-                                  selected ? FontWeight.w600 : FontWeight.w500,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -2135,10 +2478,7 @@ class _FormatChip extends StatelessWidget {
 }
 
 class _ConnectionStatusDot extends StatelessWidget {
-  const _ConnectionStatusDot({
-    required this.state,
-    required this.colors,
-  });
+  const _ConnectionStatusDot({required this.state, required this.colors});
 
   final SoulseekConnectionState state;
   final AppColors colors;
@@ -2159,10 +2499,7 @@ class _ConnectionStatusDot extends StatelessWidget {
     return Container(
       width: 8,
       height: 8,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
@@ -2240,10 +2577,14 @@ class _AppearingPageAnimatorState extends State<_AppearingPageAnimator>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _slide = Tween<double>(begin: 10, end: 0)
-        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(begin: 0.7, end: 1)
-        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
+    _slide = Tween<double>(
+      begin: 10,
+      end: 0,
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+    _fade = Tween<double>(
+      begin: 0.7,
+      end: 1,
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _anim.forward();
     });

@@ -19,6 +19,7 @@ namespace Soulseek.Wrapper
     using System.Runtime.InteropServices;
     using System.Text;
     using System.Text.Json;
+    using System.Threading;
     using System.Threading.Tasks;
 
     public static class NativeExports
@@ -30,6 +31,12 @@ namespace Soulseek.Wrapper
         public const int ClientMinorVersion = 9100330;
 
         private static readonly object Gate = new();
+        private static readonly object LifecycleQueueGate = new();
+
+        // Chain only the synchronous starts, never the login replies. Task.Run
+        // alone can start later ABI calls first (a worker's local queue is LIFO).
+        private static Task _lifecycleStartTail = Task.CompletedTask;
+        private static long _lifecycleEpoch;
 
         private static unsafe delegate* unmanaged<long, byte*, void> _callback;
 
@@ -97,7 +104,45 @@ namespace Soulseek.Wrapper
                 return;
             }
 
-            _ = Task.Run(() => RunCallAsync(requestId, m, payload));
+            if (m == "connect" || m == "disconnect")
+            {
+                lock (LifecycleQueueGate)
+                {
+                    var epoch = Volatile.Read(ref _lifecycleEpoch);
+                    _lifecycleStartTail = _lifecycleStartTail.ContinueWith(
+                        _ => StartLifecycleCall(requestId, m, payload, epoch),
+                        CancellationToken.None,
+                        TaskContinuationOptions.None,
+                        TaskScheduler.Default);
+                }
+            }
+            else
+            {
+                _ = Task.Run(() => RunCallAsync(requestId, m, payload));
+            }
+        }
+
+        private static void StartLifecycleCall(long requestId, string method, string json, long epoch)
+        {
+            try
+            {
+                // This gate covers client replacement/disposal up to the first
+                // asynchronous wait. Call() uses a separate queue gate, so even
+                // slow disposal does not block the ABI caller.
+                lock (Gate)
+                {
+                    if (epoch != Volatile.Read(ref _lifecycleEpoch))
+                    {
+                        throw new OperationCanceledException("Bridge was shut down before the command started");
+                    }
+
+                    _ = RunCallAsync(requestId, method, json);
+                }
+            }
+            catch (Exception ex)
+            {
+                Send(requestId, SoulseekBridgeCore.ErrorJson(ex, retryable: false));
+            }
         }
 
         private static async Task RunCallAsync(long requestId, string method, string json)
@@ -126,7 +171,13 @@ namespace Soulseek.Wrapper
         {
             try
             {
-                _core?.Shutdown();
+                lock (Gate)
+                {
+                    // Pending starts submitted before this shutdown must not
+                    // recreate a client afterwards. Later calls may reconnect.
+                    Interlocked.Increment(ref _lifecycleEpoch);
+                    _core?.Shutdown();
+                }
             }
             catch (Exception ex)
             {
