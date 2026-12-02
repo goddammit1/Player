@@ -2,8 +2,9 @@ Linux full store APK: clean build and path-dependent reproducibility
 =====================================================================
 
 Date:   2 December 2026
-Source: commit f06c1c3, exported with `git archive` (no build artifacts,
-        no .dart_tool, no android/key.properties)
+Source: commit c7eb30c (f06c1c3 plus the .gitattributes LF rule), exported
+        with `git archive` (no build artifacts, no .dart_tool,
+        no android/key.properties)
 Host:   WSL2 Ubuntu 24.04.4 LTS, x86_64, 12 cores, 15 GiB RAM, ext4
 
 Toolchain
@@ -124,6 +125,23 @@ libmonodroid.so are byte-identical.  Differences:
   and Windows: nine native libraries and seven other entries.
 
 The Linux APK is the reference for the F-Droid recipe.
+
+Recipe path from c7eb30c
+------------------------
+With android/app/libs/soulseek-wrapper.aar removed and env.release.json
+written by the recipe prebuild step:
+- `build_aar.sh --no-copy` produced the AAR 2f4119c5... (57M, 30 entries,
+  14 required entries, ISoulseekEventSink present). It left
+  android/app/libs untouched.
+- `flutter build apk --release --no-pub` with the same defines produced
+  09b5ad72... (158,800,757 bytes).
+The three dotnet ABI builds took about 16-20 s each; the APK step took 81 s.
+This validates the recipe's rm, prebuild and build steps locally; the
+buildserver toolchain is still open.
+
+The first source archive carried CRLF in build_aar.sh because `git archive`
+on Windows converted it, and Linux failed at `set -euo pipefail`.
+.gitattributes now forces *.sh to LF; c7eb30c contains that rule.
 
 Recipe notes
 ------------

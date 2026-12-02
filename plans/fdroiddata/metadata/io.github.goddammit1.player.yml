@@ -24,7 +24,7 @@ Repo: https://github.com/goddammit1/Player.git
 Builds:
   - versionName: 4.2.0
     versionCode: 2039
-    commit: f06c1c30c2680ea83dcf286e0bab263ef5c83451
+    commit: c7eb30ce029f02af8ec9f1f1feadcdd21ebe6f50
     output: build/app/outputs/flutter-apk/app-release.apk
     srclibs:
       - flutter@3.41.6
