@@ -14,7 +14,11 @@ import '../../core/network/proxy_http_client.dart';
 import '../../core/network/proxy_settings.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
+import '../l10n/known_error_l10n.dart';
+import '../l10n/proxy_settings_l10n.dart';
 import '../widgets/back_button.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
@@ -47,8 +51,9 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
   String? _portError;
   String? _usernameError;
   String? _passwordError;
-  String? _error;
+  Object? _error;
   String? _notice;
+  Locale? _lastLocale;
 
   bool get _busy => _pendingAction != _PendingAction.none;
   bool get _locked => _busy || _checking;
@@ -62,7 +67,32 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    // Локаль доступна только после первого кадра: _load показывает
+    // локализованную ошибку через context.l10n.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    final changed = _lastLocale != null && _lastLocale != locale;
+    _lastLocale = locale;
+    if (!changed || _loading) return;
+    // Поля хранят готовые строки; при смене языка пересобираем их из тех же
+    // значений формы, чтобы старый перевод не остался на экране.
+    if (_hostError != null ||
+        _portError != null ||
+        _usernameError != null ||
+        _passwordError != null) {
+      final errors = _validateFields(_settingsFromForm(), context.l10n);
+      _hostError = errors.host;
+      _portError = errors.port;
+      _usernameError = errors.username;
+      _passwordError = errors.password;
+    }
   }
 
   @override
@@ -83,10 +113,10 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
     try {
       result = await ref.read(networkProxyRepositoryProvider).loadAndApply();
     } catch (e) {
-      result = ProxyLoadResult(
-        stored: const ProxySettings.direct(),
-        applied: const ProxySettings.direct(),
-        error: 'Could not load network settings',
+      result = const ProxyLoadResult(
+        stored: ProxySettings.direct(),
+        applied: ProxySettings.direct(),
+        error: 'NetworkProxyLoadFailed',
       );
     }
     if (!mounted) return;
@@ -119,37 +149,57 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
   }
 
   ({String? host, String? port, String? username, String? password})
-  _validateFields(ProxySettings settings) {
-    if (settings.isDirect) {
-      return (host: null, port: null, username: null, password: null);
-    }
-
-    final host = ProxySettings.normalizeHost(settings.host) == null
-        ? 'Enter a proxy host, for example 127.0.0.1'
-        : null;
-    final port = settings.port < 1 || settings.port > 65535
-        ? 'Port must be between 1 and 65535'
-        : null;
-    final general = settings.validate();
-    final credentials = general != null && host == null && port == null
-        ? general
-        : null;
-    final password =
-        credentials != null &&
-            settings.username.isNotEmpty &&
-            credentials.toLowerCase().contains('password')
-        ? credentials
-        : null;
-    return (
-      host: host,
-      port: port,
-      username: password == null ? credentials : null,
-      password: password,
-    );
+  _validateFields(ProxySettings settings, AppLocalizations l10n) {
+    final error = settings.validateError();
+    return switch (error) {
+      null => (host: null, port: null, username: null, password: null),
+      ProxyValidationError.invalidHost => (
+        host: l10n.validationHost,
+        port: null,
+        username: null,
+        password: null,
+      ),
+      ProxyValidationError.invalidPort => (
+        host: null,
+        port: l10n.validationPort,
+        username: null,
+        password: null,
+      ),
+      ProxyValidationError.usernameMissing => (
+        host: null,
+        port: null,
+        username: l10n.validationUsernameOrClear,
+        password: null,
+      ),
+      ProxyValidationError.httpUsernameColon => (
+        host: null,
+        port: null,
+        username: l10n.validationHttpColon,
+        password: null,
+      ),
+      ProxyValidationError.socks5PasswordMissing => (
+        host: null,
+        port: null,
+        username: null,
+        password: l10n.validationSocks5Password,
+      ),
+      ProxyValidationError.lineBreaks => (
+        host: null,
+        port: null,
+        username: null,
+        password: l10n.validationLineBreaks,
+      ),
+      ProxyValidationError.socks5TooLong => (
+        host: null,
+        port: null,
+        username: null,
+        password: l10n.validationSocks5TooLong,
+      ),
+    };
   }
 
   bool _showValidation(ProxySettings settings) {
-    final errors = _validateFields(settings);
+    final errors = _validateFields(settings, context.l10n);
     setState(() {
       _hostError = errors.host;
       _portError = errors.port;
@@ -184,6 +234,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
       _pendingAction = _PendingAction.save;
       _error = null;
     });
+    final l10n = context.l10n;
     try {
       final repo = ref.read(networkProxyRepositoryProvider);
       await repo.save(settings);
@@ -200,19 +251,19 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
         _checkResult = null;
         _notice = null;
       });
-      showSnack(context, 'Network settings saved');
+      showSnack(context, l10n.networkSaved);
     } on ArgumentError catch (e) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = e.message?.toString());
+      setState(() => _error = localizeKnownError(l10n, e));
     } on NetworkProxyException catch (e) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = e.message);
+      setState(() => _error = e);
     } catch (_) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = "Couldn't save proxy settings on this device");
+      setState(() => _error = 'NetworkProxySaveFailed');
     } finally {
       if (mounted) setState(() => _pendingAction = _PendingAction.none);
     }
@@ -220,23 +271,21 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
 
   Future<void> _reset() async {
     if (_busy) return;
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: ref.read(animatedPaletteProvider).elevated,
-        title: const Text('Reset proxy?'),
-        content: const Text(
-          'This disables the proxy and removes the saved address, username '
-          'and password. Sources will connect directly.',
-        ),
+        title: Text(l10n.resetProxyTitle),
+        content: Text(l10n.resetProxyBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Reset'),
+            child: Text(l10n.reset),
           ),
         ],
       ),
@@ -264,25 +313,20 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
         _passwordError = null;
         _applied = repo.current;
         _checkResult = null;
-        _notice = secretCleared
-            ? null
-            : 'Direct connection is active, but the old password could not be '
-                  'removed from the system keystore.';
+        _notice = secretCleared ? null : 'DirectPasswordKept';
       });
       showSnack(
         context,
-        secretCleared
-            ? 'Direct connection restored'
-            : 'Direct connection restored; saved password remains',
+        secretCleared ? l10n.directRestored : l10n.directRestoredPasswordKept,
       );
     } on NetworkProxyException catch (e) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = e.message);
+      setState(() => _error = e);
     } catch (_) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = "Couldn't reset proxy settings");
+      setState(() => _error = 'NetworkProxyResetFailed');
     } finally {
       if (mounted) setState(() => _pendingAction = _PendingAction.none);
     }
@@ -292,7 +336,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
     if (_checking || _busy) return;
     final applied = ref.read(networkProxyRepositoryProvider).current;
     if (applied.isDirect) {
-      showSnack(context, 'Direct connection: save a proxy first');
+      showSnack(context, context.l10n.directSaveFirst);
       return;
     }
 
@@ -400,7 +444,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                           CircleBackButton(colors: colors),
                         const SizedBox(height: 16),
                         Text(
-                          'Network',
+                          context.l10n.networkTitle,
                           style: TextStyle(
                             color: colors.textPrimary,
                             fontSize: 32,
@@ -454,7 +498,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
           child: Text(
-            'Proxy',
+            context.l10n.proxySection,
             style: TextStyle(
               color: colors.textPrimary,
               fontSize: 16,
@@ -476,7 +520,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                   _buildAppliedStatus(colors),
                   const SizedBox(height: 16),
                   Text(
-                    'Connection',
+                    context.l10n.connectionLabel,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 15,
@@ -490,7 +534,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                     children: [
                       for (final type in ProxyType.values)
                         _TypeButton(
-                          label: type.label,
+                          label: type.localizedLabel(context.l10n),
                           selected: _type == type,
                           colors: colors,
                           onTap: _locked
@@ -507,9 +551,8 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                   const SizedBox(height: 10),
                   Text(
                     _isDirect
-                        ? 'Uses the system HTTP proxy, if one is configured.'
-                        : 'Search and metadata only. Audio and images may load '
-                              'directly.',
+                        ? context.l10n.proxyDirectDescription
+                        : context.l10n.proxyRemoteDescription,
                     style: TextStyle(
                       color: colors.textTertiary,
                       fontSize: 12,
@@ -525,7 +568,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                         final host = _Field(
                           controller: _hostController,
                           focusNode: _hostFocus,
-                          label: 'Host',
+                          label: context.l10n.hostField,
                           hint: '127.0.0.1',
                           colors: colors,
                           enabled: !_locked,
@@ -542,7 +585,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                         final port = _Field(
                           controller: _portController,
                           focusNode: _portFocus,
-                          label: 'Port',
+                          label: context.l10n.portField,
                           hint: '1080',
                           colors: colors,
                           enabled: !_locked,
@@ -577,7 +620,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                     _Field(
                       controller: _usernameController,
                       focusNode: _usernameFocus,
-                      label: 'Username (optional)',
+                      label: context.l10n.usernameOptional,
                       hint: '',
                       colors: colors,
                       enabled: !_locked,
@@ -594,7 +637,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                     _Field(
                       controller: _passwordController,
                       focusNode: _passwordFocus,
-                      label: 'Password (optional)',
+                      label: context.l10n.passwordOptional,
                       hint: '',
                       colors: colors,
                       enabled: !_locked,
@@ -614,8 +657,8 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                                 () => _obscurePassword = !_obscurePassword,
                               ),
                         tooltip: _obscurePassword
-                            ? 'Show password'
-                            : 'Hide password',
+                            ? context.l10n.showPassword
+                            : context.l10n.hidePassword,
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off_rounded
@@ -631,7 +674,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        _error!,
+                        localizeKnownError(context.l10n, _error),
                         style: const TextStyle(
                           color: Colors.redAccent,
                           fontSize: 12,
@@ -642,8 +685,8 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                   const SizedBox(height: 16),
                   _PrimaryButton(
                     label: _pendingAction == _PendingAction.save
-                        ? 'Saving…'
-                        : 'Save',
+                        ? context.l10n.saving
+                        : context.l10n.save,
                     colors: colors,
                     onTap: _locked ? null : _save,
                   ),
@@ -657,8 +700,8 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                     ),
                     label: Text(
                       _pendingAction == _PendingAction.reset
-                          ? 'Resetting…'
-                          : 'Reset to direct connection',
+                          ? context.l10n.resetting
+                          : context.l10n.resetToDirect,
                       style: TextStyle(
                         color: colors.textSecondary,
                         fontSize: 13,
@@ -673,9 +716,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
           child: Text(
-            'The password is kept in the system keystore together with this '
-            'proxy profile and is not included in backups. After importing '
-            'a backup on another device, enter the password again.',
+            context.l10n.proxyKeystoreNote,
             style: TextStyle(
               color: colors.textTertiary,
               fontSize: 12,
@@ -706,7 +747,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
     final checkButton = hasProxy
         ? TextButton(
             onPressed: _locked ? null : _checkApplied,
-            child: Text(_checking ? 'Checking…' : 'Check'),
+            child: Text(_checking ? context.l10n.checking : context.l10n.check),
           )
         : null;
 
@@ -743,8 +784,10 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                   Expanded(
                     child: Text(
                       applied.isDirect
-                          ? 'Applied: Direct connection'
-                          : 'Applied: ${applied.type.label}',
+                          ? context.l10n.appliedDirect
+                          : context.l10n.appliedProxy(
+                              applied.type.localizedLabel(context.l10n),
+                            ),
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 13,
@@ -781,7 +824,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    result.message,
+                    result.message(context.l10n),
                     style: TextStyle(
                       color: colors.isDynamic
                           ? colors.textSecondary
@@ -801,7 +844,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    _notice!,
+                    localizeKnownError(context.l10n, _notice),
                     style: const TextStyle(
                       color: Color(0xFFFFB300),
                       fontSize: 12,
@@ -839,22 +882,18 @@ class _ProxyCheckResult {
   /// Код пришёл от прокси (CONNECT/407/502), а не от целевого сервера.
   final bool fromProxy;
 
-  String get message => switch (outcome) {
-    _CheckOutcome.reachable =>
-      'Checked: the proxy and SoundCloud responded (HTTP $code).',
-    _CheckOutcome.targetHttp =>
-      'Checked: the proxy works, but SoundCloud returned HTTP ${code ?? 'error'}.',
-    _CheckOutcome.httpResponse when code == 407 =>
-      'The proxy rejected the credentials (HTTP 407).',
+  String message(AppLocalizations l10n) => switch (outcome) {
+    _CheckOutcome.reachable => l10n.checkReachable('$code'),
+    _CheckOutcome.targetHttp => l10n.checkTargetHttp('${code ?? 'error'}'),
+    _CheckOutcome.httpResponse when code == 407 => l10n.check407,
     _CheckOutcome.httpResponse
         when fromProxy && profile.type == ProxyType.socks5 && code == 502 =>
-      'The SOCKS5 proxy could not reach SoundCloud. '
-          'Check its address and credentials.',
-    _CheckOutcome.httpResponse when fromProxy =>
-      'The proxy returned HTTP ${code ?? 'error'}.',
-    _CheckOutcome.httpResponse =>
-      'The proxy tunnel opened, but SoundCloud returned HTTP ${code ?? 'error'}.',
-    _CheckOutcome.failed => 'Check failed: no response through the proxy.',
+      l10n.checkSocks502,
+    _CheckOutcome.httpResponse when fromProxy => l10n.checkProxyHttp(
+      '${code ?? 'error'}',
+    ),
+    _CheckOutcome.httpResponse => l10n.checkTunnelHttp('${code ?? 'error'}'),
+    _CheckOutcome.failed => l10n.checkNoResponse,
   };
 }
 
@@ -885,7 +924,9 @@ class _TypeButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$label proxy',
+      label: label == context.l10n.proxyTypeDirect
+          ? context.l10n.proxyDirectSemantics
+          : context.l10n.proxySemantics(label),
       child: Material(
         color: selected ? colors.accent : colors.background,
         shape: RoundedRectangleBorder(

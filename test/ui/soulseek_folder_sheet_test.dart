@@ -12,6 +12,7 @@ import 'package:rxdart/rxdart.dart';
 import 'package:player/core/artwork_helper.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
+import 'package:player/l10n/app_localizations.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/widgets/soulseek_folder_sheet.dart';
 
@@ -29,11 +30,12 @@ class _FakePlayer extends Fake implements PlayerServiceInterface {
   }
 }
 
-Track _t(String title) => Track(
+Track _t(String title, {String? qualityLabel}) => Track(
   id: title,
   sourceId: 'soulseek',
   title: title,
   artist: 'Black Sabbath',
+  qualityLabel: qualityLabel,
   extra: {
     'peerUsername': 'u',
     'remoteFilename': 'u\\Black Sabbath\\Best Of\\$title.flac',
@@ -56,15 +58,30 @@ void main() {
 
   tearDown(() => ArtworkHelper.disableDbReadsForTesting = false);
 
-  Future<void> pumpSheet(WidgetTester tester, List<Track> targets) async {
+  Future<void> pumpSheet(
+    WidgetTester tester,
+    List<Track> targets, {
+    Locale? locale,
+    List<Track>? allTracks,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [playerServiceProvider.overrideWithValue(player)],
         child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: locale == null
+              ? null
+              : AppLocalizations.localizationsDelegates,
+          supportedLocales: locale == null
+              ? const [Locale('en')]
+              : AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: SoulseekFolderSheet(tracks: tracks, targets: targets),
+            body: SoulseekFolderSheet(
+              tracks: allTracks ?? tracks,
+              targets: targets,
+            ),
           ),
         ),
       ),
@@ -124,5 +141,25 @@ void main() {
     expect(find.text('REST OF FOLDER'), findsNothing);
     expect(y(tester, 'Iron Man'), greaterThan(y(tester, 'Paranoid')));
     expect(y(tester, 'Paranoid'), greaterThan(y(tester, 'War Pigs')));
+  });
+
+  testWidgets('ru: дробная частота локализована в шапке и строках', (
+    tester,
+  ) async {
+    final folder = [
+      _t('War Pigs', qualityLabel: 'FLAC 16/44.1'),
+      _t('Paranoid', qualityLabel: 'FLAC 16/44.1'),
+    ];
+    await pumpSheet(
+      tester,
+      folder,
+      locale: const Locale('ru'),
+      allTracks: folder,
+    );
+
+    // Шапка папки и строка трека используют тот же разделитель, что и
+    // экран деталей.
+    expect(find.textContaining('FLAC 16/44,1'), findsNWidgets(3));
+    expect(find.textContaining('FLAC 16/44.1'), findsNothing);
   });
 }

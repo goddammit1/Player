@@ -30,6 +30,11 @@ class Track {
   /// Дополнительные данные источника (на случай если нужно вернуть в API).
   final Map<String, dynamic> extra;
 
+  /// Источник подставил `Unknown` вместо отсутствующего исполнителя.
+  /// Пользовательское имя, даже буквально `Unknown`, флаг не получает.
+  bool get artistIsFallback =>
+      extra['artistUnknown'] == true || extra['artistIsFallback'] == true;
+
   const Track({
     required this.id,
     required this.sourceId,
@@ -42,7 +47,6 @@ class Track {
     this.extra = const {},
   });
 
-
   /// Глобальный ID для использования в БД / очереди.
   String get globalId => '$sourceId:$id';
 
@@ -53,6 +57,7 @@ class Track {
     String? artworkUrl,
     int? qualityScore,
     String? qualityLabel,
+    Map<String, dynamic>? extra,
   }) {
     return Track(
       id: id,
@@ -63,22 +68,21 @@ class Track {
       artworkUrl: artworkUrl ?? this.artworkUrl,
       qualityScore: qualityScore ?? this.qualityScore,
       qualityLabel: qualityLabel ?? this.qualityLabel,
-      extra: extra,
+      extra: extra ?? this.extra,
     );
   }
 
-
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'source_id': sourceId,
-        'title': title,
-        'artist': artist,
-        'duration_ms': duration?.inMilliseconds,
-        'artwork_url': artworkUrl,
-        'quality_score': qualityScore,
-        'quality_label': qualityLabel,
-        'extra': extra,
-      };
+    'id': id,
+    'source_id': sourceId,
+    'title': title,
+    'artist': artist,
+    'duration_ms': duration?.inMilliseconds,
+    'artwork_url': artworkUrl,
+    'quality_score': qualityScore,
+    'quality_label': qualityLabel,
+    'extra': extra,
+  };
 
   /// Null-safe парсинг карты в [Track].
   ///
@@ -92,21 +96,25 @@ class Track {
   /// - `extra` принимает и Map, и legacy JSON-строку `extra_json`;
   /// - числовые поля толерантны к num (JSON даёт int/double).
   factory Track.fromMap(Map<String, dynamic> m) => Track(
-        id: _stringOrNull(m['id']) ?? _stringOrNull(m['track_id']) ?? '',
-        sourceId: _stringOrNull(m['source_id']) ?? _stringOrNull(m['sourceId']) ?? '',
-        title: _stringOrNull(m['title']) ?? '',
-        artist: _stringOrNull(m['artist']) ?? '',
-        duration: m['duration_ms'] != null
-            ? Duration(milliseconds: (m['duration_ms'] as num).toInt())
-            : null,
-        artworkUrl: _stringOrNull(m['artwork_url']) ?? _stringOrNull(m['artworkUrl']),
-        qualityScore: _intOrNull(m['quality_score']) ?? _intOrNull(m['qualityScore']),
-        qualityLabel: _stringOrNull(m['quality_label']) ??
-            _stringOrNull(m['qualityLabel']),
-        extra: _extraFromMap(m['extra']) ??
-            _extraFromJsonString(m['extra_json']) ??
-            const {},
-      );
+    id: _stringOrNull(m['id']) ?? _stringOrNull(m['track_id']) ?? '',
+    sourceId:
+        _stringOrNull(m['source_id']) ?? _stringOrNull(m['sourceId']) ?? '',
+    title: _stringOrNull(m['title']) ?? '',
+    artist: _stringOrNull(m['artist']) ?? '',
+    duration: m['duration_ms'] != null
+        ? Duration(milliseconds: (m['duration_ms'] as num).toInt())
+        : null,
+    artworkUrl:
+        _stringOrNull(m['artwork_url']) ?? _stringOrNull(m['artworkUrl']),
+    qualityScore:
+        _intOrNull(m['quality_score']) ?? _intOrNull(m['qualityScore']),
+    qualityLabel:
+        _stringOrNull(m['quality_label']) ?? _stringOrNull(m['qualityLabel']),
+    extra:
+        _extraFromMap(m['extra']) ??
+        _extraFromJsonString(m['extra_json']) ??
+        const {},
+  );
 
   static String? _stringOrNull(dynamic v) => v is String ? v : null;
 

@@ -35,7 +35,12 @@ class SongRecognitionTileService : TileService() {
         val running = SongRecognitionService.isRunning
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (running) "Listening…" else null
+            tile.label = appString(R.string.song_recognition_tile)
+            tile.subtitle = if (running) {
+                appString(R.string.song_recognition_listening_subtitle)
+            } else {
+                null
+            }
         }
         tile.updateTile()
     }

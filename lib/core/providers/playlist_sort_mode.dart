@@ -31,13 +31,10 @@ import '../database/app_database.dart';
 ///   [Playlist.manualOrder] (задаётся drag&drop), без дополнительной
 ///   сортировки и без реверса. Не влияет на остальные режимы.
 enum PlaylistSortMode implements Comparable<PlaylistSortMode> {
-  date('By date'),
-  title('By title'),
-  artist('By artist'),
-  manual('Manual');
-
-  final String label;
-  const PlaylistSortMode(this.label);
+  date,
+  title,
+  artist,
+  manual;
 
   @override
   int compareTo(PlaylistSortMode other) => index.compareTo(other.index);
@@ -50,8 +47,8 @@ const String playlistSortModeSettingKey = 'playlist_sort_mode';
 /// Значение восстанавливается из БД при первом доступе.
 final playlistSortModeProvider =
     StateNotifierProvider<PlaylistSortModeNotifier, PlaylistSortMode>(
-  (ref) => PlaylistSortModeNotifier(),
-);
+      (ref) => PlaylistSortModeNotifier(),
+    );
 
 class PlaylistSortModeNotifier extends StateNotifier<PlaylistSortMode> {
   /// Значение по умолчанию — «по дате» (поведение приложения до этой фичи).

@@ -1,0 +1,1386 @@
+{
+  "@@locale": "en",
+  "appTitle": "Player",
+  "settingsTitle": "Settings",
+  "settingsAppearanceSubtitle": "Change theme, search mode, haptics",
+  "settingsCacheTitle": "Cache",
+  "settingsCacheSubtitle": "Manage data for music, albums",
+  "settingsSourcesTitle": "Sources",
+  "settingsSourcesSubtitle": "Muzmo mirror and availability",
+  "settingsNetworkTitle": "Network",
+  "settingsNetworkSubtitle": "HTTP or SOCKS5 proxy for sources",
+  "settingsBackupTitle": "Backup",
+  "settingsBackupSubtitle": "Save your settings, playlists, history",
+  "settingsAboutTitle": "About",
+  "settingsAboutSubtitle": "App version, github, updates",
+  "settingsSoulseekTitle": "Soulseek",
+  "settingsSoulseekSubtitle": "P2P network, account, downloads",
+  "appearanceTitle": "Appearance",
+  "appearanceTheme": "Theme",
+  "themeFixed": "Fixed",
+  "themeFixedDescription": "Default dark grey palette.",
+  "themeClassic": "Classic",
+  "themeClassicDescription": "Artwork colors, original algorithm.",
+  "themePerceptual": "Perceptual",
+  "themePerceptualDescription": "Artwork colors with even brightness and contrast.",
+  "themeBlur": "Blur",
+  "themeBlurDescription": "Blurred artwork behind the player.",
+  "appearanceColors": "Colors",
+  "appearanceColorIntensity": "Color intensity",
+  "intensityVibrant": "Vibrant",
+  "intensityVibrantDescription": "Strong artwork colors (100%).",
+  "intensityNeutral": "Neutral",
+  "intensityNeutralDescription": "Slightly muted artwork colors (80%).",
+  "intensityPastel": "Pastel",
+  "intensityPastelDescription": "Calm, washed-out artwork colors (50%).",
+  "appearanceSearch": "Search",
+  "appearanceViewMode": "View mode",
+  "viewGrid": "Grid",
+  "viewList": "List",
+  "viewGridDescription": "Large artwork tiles with color frames.",
+  "viewListDescription": "Compact list with small artwork.",
+  "appearanceLyrics": "Lyrics",
+  "lyricsGradient": "Gradient karaoke fill",
+  "lyricsGradientOn": "The active line fills top to bottom as the track plays.",
+  "lyricsGradientOff": "The active line is highlighted without animation.",
+  "lyricsBlur": "Blur distant lines",
+  "lyricsBlurOn": "Inactive lines fade into blur away from the current line.",
+  "lyricsBlurOff": "All lines stay sharp.",
+  "lyricsTextSize": "Text size",
+  "lyricsSizeSmall": "Small",
+  "lyricsSizeMedium": "Medium",
+  "lyricsSizeLarge": "Large",
+  "lyricsFontWeight": "Font weight",
+  "lyricsWeightLite": "Lite",
+  "lyricsWeightDefault": "Default",
+  "lyricsWeightHighlight": "Highlight",
+  "lyricsTapCompensation": "Tap compensation",
+  "lyricsCompensationValue": "{ms} ms · subtracted from every stamp. Wireless output delay is also subtracted.",
+  "@lyricsCompensationValue": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "appearanceAnimation": "Animation",
+  "appearancePlayerOpening": "Player opening",
+  "animationFade": "Fade",
+  "animationFadeDescription": "Cross-fade between mini player and full screen.",
+  "animationMorphing": "Morphing",
+  "animationMorphingDescription": "Artwork flies from the mini player to its place.",
+  "appearancePlayer": "Player",
+  "ambientGlow": "Ambient loudness glow",
+  "ambientGlowOn": "Background gradient brightens with the track loudness.",
+  "ambientGlowOff": "Background stays static regardless of loudness.",
+  "appearanceHaptics": "Haptics",
+  "vibrationFeedback": "Vibration feedback",
+  "vibrationOn": "Haptic feedback on playback controls, progress bar and queue interactions.",
+  "vibrationOff": "Haptic feedback is disabled.",
+  "languageSection": "Language",
+  "languageSystem": "System",
+  "languageEnglish": "English",
+  "languageRussian": "Русский",
+  "languageDescription": "Interface language. System follows the device.",
+  "playlistsTitle": "Playlists",
+  "homeSearch": "Search",
+  "homeAddNew": "Add new",
+  "homeCreateEmptyPlaylist": "Create empty playlist",
+  "homeImportFromFile": "Import from file",
+  "homeImportFromLink": "Import from link",
+  "homeCouldNotLoadPlaylists": "Could not load playlists",
+  "aboutTitle": "About",
+  "aboutVersion": "Version",
+  "aboutCheckUpdates": "Check for updates",
+  "aboutLatestRelease": "Latest release on GitHub",
+  "aboutDiagnosticLogs": "Diagnostic logs",
+  "aboutDiagnosticLogsSubtitle": "Last {count} lines, credentials masked",
+  "@aboutDiagnosticLogsSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutDiagnosticReportSubtitle": "Send this report to the developer if something goes wrong",
+  "aboutDiagnosticShareSubject": "Player: diagnostic logs",
+  "aboutLicenses": "Open-source licenses",
+  "aboutLicensesSubtitle": "Packages, source and license texts",
+  "aboutDisclaimer": "Disclaimer",
+  "aboutDisclaimerSubtitle": "How sources and content are handled",
+  "aboutDisclaimerBody": "Player is an open-source client for publicly available music sources and the Soulseek peer-to-peer network. It does not host, store, or stream copyrighted content from its own servers: audio is requested directly from third-party services or peers.\n\nThe app is not affiliated with Muzmo, SoundCloud, Soulseek, Genius, or their rightsholders. You are responsible for complying with the laws and terms of service that apply to you.",
+  "searchPlaceholder": "Search...",
+  "searchRecent": "Recent searches",
+  "searchClearAll": "Clear all",
+  "searchStartTyping": "Start typing to search",
+  "searchSearchingPeers": "Searching peers…",
+  "searchCantReachAnySource": "Couldn't reach any source{summary}. Check your network or proxy settings.",
+  "@searchCantReachAnySource": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSomeSourcesFailed": "Some sources couldn't be reached. Results may be incomplete.",
+  "searchNoMatches": "No matches found. Try another query.",
+  "searchTryAgain": "Try again",
+  "searchNetworkSettings": "Network settings",
+  "searchSourceUnavailable": "{name}, unavailable",
+  "@searchSourceUnavailable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSourceFailedSemantics": "{name}, last search failed ({reason}). Select to retry.",
+  "@searchSourceFailedSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSourceFailedTooltip": "Last search failed. Select the source to retry.",
+  "sourceTimedOut": "timed out",
+  "sourceNetworkError": "network error",
+  "sourceHttpCode": "HTTP {code}",
+  "@sourceHttpCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceInitError": "could not initialize",
+  "sourceFailureTooltip": "Last search failed: {reason}. Select the source to retry.",
+  "@sourceFailureTooltip": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFailureTimeoutEmpty": "The source did not respond in time.",
+  "sourceFailureNetworkEmpty": "The source could not be reached over the network.",
+  "sourceFailureHttpEmpty": "The source returned HTTP {code}.",
+  "@sourceFailureHttpEmpty": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFailureInitEmpty": "The source could not initialize its session or client ID.",
+  "play": "Play",
+  "playFolder": "Play folder",
+  "trackCount": "{count, plural, =0{No tracks} =1{1 track} other{{count} tracks}}",
+  "@trackCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSaved": "Order saved",
+  "rename": "Rename",
+  "removeCoverImage": "Remove cover image",
+  "setCoverImage": "Set cover image",
+  "exportPlaylist": "Export playlist",
+  "shareLink": "Share link",
+  "cacheAllTracks": "Cache all tracks",
+  "deletePlaylist": "Delete playlist",
+  "nothingToCache": "Nothing to cache",
+  "cachingAlreadyRunning": "Caching is already running",
+  "cachingFailed": "Caching failed",
+  "cachingCancelled": "Caching cancelled — {done} of {total} saved",
+  "@cachingCancelled": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistCached": "Playlist cached: {downloaded} downloaded, {already} already cached",
+  "@playlistCached": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "already": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistCachedWithUnavailable": "Playlist cached: {downloaded} downloaded, {already} already cached, {unavailable} unavailable",
+  "@playlistCachedWithUnavailable": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "already": {
+        "type": "int"
+      },
+      "unavailable": {
+        "type": "int"
+      }
+    }
+  },
+  "cachedWithErrors": "Cached with errors: {failed} of {total} failed",
+  "@cachedWithErrors": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistExported": "Playlist exported",
+  "exportFailed": "Export failed",
+  "gotIt": "Got it",
+  "renamePlaylist": "Rename Playlist",
+  "renamePlaylistSubtitle": "Choose a new title for this collection",
+  "playlistNameHint": "Playlist name...",
+  "save": "Save",
+  "sortBy": "Sort by",
+  "playlistDeleted": "Playlist deleted",
+  "pause": "Pause",
+  "shuffle": "Shuffle",
+  "reorderTracks": "Reorder tracks",
+  "nothingFound": "Nothing found",
+  "noTracksYet": "No tracks yet.\nFind some via Search 🔍",
+  "removeFromPlaylist": "Remove from playlist",
+  "findReplacement": "Find replacement",
+  "youtubeUnavailable": "{artist} · YouTube unavailable",
+  "@youtubeUnavailable": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceTrackTitle": "Replace \"{title}\"",
+  "@replaceTrackTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "replacementHint": "Tap to preview · Long press to replace",
+  "searchFailed": "Search failed: {error}",
+  "@searchFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noResultsFound": "No results found",
+  "useThisTrack": "Use this track",
+  "sortByDate": "By date",
+  "sortByTitle": "By title",
+  "sortByArtist": "By artist",
+  "sortManual": "Manual",
+  "playlistSearchHint": "Search in playlist",
+  "noTrack": "No track",
+  "lyricsSearching": "Searching for lyrics…",
+  "lyricsInstrumentalTitle": "Instrumental",
+  "lyricsInstrumentalBody": "This track has no lyrics.",
+  "lyricsLoadFailedTitle": "Couldn't load lyrics",
+  "lyricsCheckConnection": "Check your connection and try again.",
+  "retry": "Retry",
+  "lyricsNotFoundTitle": "Not found",
+  "lyricsNotFoundBody": "No lyrics found for this track.",
+  "lyricsDone": "Done",
+  "lyricsAdd": "Add lyrics",
+  "lyricsResync": "Resync",
+  "lyricsSync": "Sync",
+  "undo": "Undo",
+  "undoStamp": "Undo stamp",
+  "instrumentalBreak": "Instrumental break",
+  "lyricsSyncSemantics": "{text}, tap when this line starts",
+  "@lyricsSyncSemantics": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSaveFailed": "Failed to save lyrics: {error}",
+  "@lyricsSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "changeAlbum": "Change album",
+  "restoreOriginal": "Restore original",
+  "dateEarlier": "Earlier",
+  "dateToday": "Today",
+  "dateYesterday": "Yesterday",
+  "dateLong": "{month} {day}, {year}",
+  "@dateLong": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "monthJanuary": "January",
+  "monthFebruary": "February",
+  "monthMarch": "March",
+  "monthApril": "April",
+  "monthMay": "May",
+  "monthJune": "June",
+  "monthJuly": "July",
+  "monthAugust": "August",
+  "monthSeptember": "September",
+  "monthOctober": "October",
+  "monthNovember": "November",
+  "monthDecember": "December",
+  "downloadsTitle": "Downloads",
+  "downloadsFind": "Find in downloads",
+  "downloadsFailedLoad": "Failed to load downloads",
+  "downloadsFailedPause": "Failed to pause download",
+  "downloadsFailedResume": "Failed to resume download",
+  "downloadsFailedCancel": "Failed to cancel download",
+  "downloadsFailedRetry": "Couldn't retry this download",
+  "downloadsFailedClearFailed": "Couldn't clear failed downloads",
+  "downloadsRemove": "Remove from downloads",
+  "downloadsRemoved": "Removed from downloads",
+  "downloadsFailedRemove": "Failed to remove",
+  "downloadsClearTitle": "Clear downloads",
+  "downloadsClearBody": "All downloaded and cached tracks, including Soulseek downloads, will be deleted.\nThis action cannot be undone.",
+  "clear": "Clear",
+  "downloadsCleared": "Downloads cleared",
+  "downloadsFailedClear": "Failed to clear downloads",
+  "downloading": "Downloading",
+  "failed": "Failed",
+  "downloadsEmptyTitle": "No downloads yet",
+  "downloadsEmptyBody": "Played and downloaded tracks will appear here",
+  "cacheTitle": "Cache",
+  "cacheAudioSection": "Audio Cache",
+  "cacheArtworkSection": "Artwork Cache",
+  "cacheLyricsSection": "Lyrics Cache",
+  "cacheCachedTracks": "Cached tracks",
+  "cacheCachedArtwork": "Cached artwork",
+  "cacheCachedLyrics": "Cached lyrics",
+  "cacheClearAll": "Clear all cache",
+  "fileCount": "{count, plural, =0{No files} =1{1 file} other{{count} files}}",
+  "@fileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unlimited": "Unlimited",
+  "noLimit": "no limit",
+  "sizeLimit": "Size limit",
+  "sizeLimitFor": "{title} size limit",
+  "@sizeLimitFor": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeOf": "of {limit}",
+  "@sizeOf": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheClearAudioTitle": "Clear audio cache?",
+  "cacheClearAudioBody": "All cached tracks from every source, including Soulseek downloads, will be deleted. They will be re-downloaded on next play.",
+  "cacheAudioCleared": "Audio cache cleared",
+  "cacheClearArtworkTitle": "Clear artwork cache?",
+  "cacheClearArtworkBody": "All cached artwork will be deleted. They will be re-downloaded on next view.",
+  "cacheArtworkCleared": "Artwork cache cleared",
+  "cacheClearLyricsTitle": "Clear lyrics cache?",
+  "cacheClearLyricsBody": "Downloaded lyrics will be deleted. They will be downloaded again the next time a track is opened. Your edited lyrics are kept.",
+  "cacheLyricsCleared": "Lyrics cache cleared",
+  "cacheClearAllTitle": "Clear all cache?",
+  "cacheClearAllBody": "All cached tracks, artwork and lyrics will be deleted. This cannot be undone.",
+  "cacheAllCleared": "All cache cleared",
+  "cacheFailedClearAudio": "Failed to clear audio cache",
+  "cancel": "Cancel",
+  "streaming": "Streaming",
+  "backupTitle": "Backup",
+  "backupExport": "Export everything",
+  "backupExportSubtitle": "Save playlists, history and settings",
+  "backupExported": "Backup exported",
+  "backupExportFailed": "Export failed: {error}",
+  "@backupExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImport": "Import everything",
+  "backupImportSubtitle": "Restore playlists, history and settings",
+  "backupRestored": "Data restored successfully",
+  "backupImportFailed": "Import failed: {error}",
+  "@backupImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "networkTitle": "Network",
+  "proxySection": "Proxy",
+  "connectionLabel": "Connection",
+  "proxyDirectDescription": "Uses a direct connection or the system HTTP proxy, if one is configured.",
+  "proxyRemoteDescription": "Search and metadata only. Audio and images may load directly.",
+  "hostField": "Host",
+  "portField": "Port",
+  "usernameOptional": "Username (optional)",
+  "passwordOptional": "Password (optional)",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "saving": "Saving…",
+  "resetting": "Resetting…",
+  "resetToDirect": "Reset to direct connection",
+  "checking": "Checking…",
+  "check": "Check",
+  "proxyKeystoreNote": "The password is kept in the system keystore together with this proxy profile and is not included in backups. After importing a backup on another device, enter the password again.",
+  "networkSaved": "Network settings saved",
+  "networkCouldNotLoad": "Could not load network settings",
+  "networkCouldNotSave": "Couldn't save proxy settings on this device",
+  "networkCouldNotReset": "Couldn't reset proxy settings",
+  "resetProxyTitle": "Reset proxy?",
+  "resetProxyBody": "The proxy is disabled and the saved address, username and password are removed. Sources use a direct connection or the system HTTP proxy.",
+  "reset": "Reset",
+  "directPasswordKeptNotice": "Direct connection is active, but the old password could not be removed from the system keystore.",
+  "directRestored": "Proxy disabled",
+  "directRestoredPasswordKept": "Proxy disabled; saved password remains",
+  "directSaveFirst": "No proxy: save a proxy first",
+  "appliedDirect": "Applied: no proxy",
+  "appliedProxy": "Applied: {type}",
+  "@appliedProxy": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyTypeDirect": "Direct",
+  "proxyDirectConnection": "Direct connection",
+  "validationHost": "Enter a proxy host, for example 127.0.0.1",
+  "validationPort": "Port must be between 1 and 65535",
+  "validationUsernameOrClear": "Enter a username or clear the password",
+  "validationHttpColon": "HTTP Basic username cannot contain a colon",
+  "validationSocks5Password": "SOCKS5 password cannot be empty when a username is set",
+  "validationLineBreaks": "Username and password cannot contain line breaks",
+  "validationSocks5TooLong": "SOCKS5 username and password must be 255 bytes or shorter",
+  "checkReachable": "Checked: the proxy and SoundCloud responded (HTTP {code}).",
+  "@checkReachable": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkTargetHttp": "Checked: the proxy works, but SoundCloud returned HTTP {code}.",
+  "@checkTargetHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "check407": "The proxy rejected the credentials (HTTP 407).",
+  "checkSocks502": "The SOCKS5 proxy could not reach SoundCloud. Check its address and credentials.",
+  "checkProxyHttp": "The proxy returned HTTP {code}.",
+  "@checkProxyHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkTunnelHttp": "The proxy tunnel opened, but SoundCloud returned HTTP {code}.",
+  "@checkTunnelHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkNoResponse": "Check failed: no response through the proxy.",
+  "sourcesMirrorUrl": "Mirror URL",
+  "sourcesInvalidUrl": "Enter a valid http(s) URL, for example {url}",
+  "@sourcesInvalidUrl": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesSaved": "Mirror saved. New searches use this address.",
+  "sourcesSaveFailed": "Couldn't save the mirror on this device",
+  "sourcesResetDone": "Default mirror restored",
+  "sourcesResetFailed": "Couldn't reset the mirror",
+  "sourcesDescription": "Used for search and for resolving stream URLs. Default: {url}. Cached results are not affected.",
+  "@sourcesDescription": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTitle": "History",
+  "historyClearTitle": "Clear History",
+  "historyClearBody": "Remove all listening history?\nThis action cannot be undone.",
+  "historyEmpty": "No listening history yet",
+  "historySearchHint": "Played before?",
+  "historyLoadFailed": "Failed to load history:\n{error}",
+  "@historyLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "historySourceUnavailable": "Source unavailable for this track",
+  "historyRemove": "Remove from history",
+  "licensesTitle": "Licenses",
+  "licensesLoadFailed": "Could not load licenses: {error}",
+  "@licensesLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesApplicationLicense": "Application license",
+  "licensesApplicationLibraries": "Application libraries",
+  "licensesTransitive": "Transitive dependencies",
+  "licensesPlatform": "Platform & engine",
+  "licensesNothingMatchesQuery": "Nothing matches \"{query}\".",
+  "@licensesNothingMatchesQuery": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesCouldNotOpen": "Could not open {url}",
+  "@licensesCouldNotOpen": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesVersion": "Version {version}",
+  "@licensesVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesVersionUnknown": "Version …",
+  "licensesSourceCode": "Source code",
+  "licensesReportIssue": "Report issue",
+  "licensesSearchHint": "Search packages or licenses",
+  "licensesNothingMatches": "Nothing matches.",
+  "licensesNoWarranty": "Comes with no warranty.",
+  "licensesNoText": "No license text is registered for this package.",
+  "writeHere": "Write here...",
+  "createPlaylist": "Create Playlist",
+  "evokeNewFeelings": "Evoke new feelings",
+  "writeYourMood": "Write your mood...",
+  "create": "Create",
+  "confirm": "Confirm",
+  "ok": "OK",
+  "reportBuildFailed": "Failed to build report: {error}",
+  "@reportBuildFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "close": "Close",
+  "copied": "Copied",
+  "copy": "Copy",
+  "share": "Share",
+  "updateChecking": "Checking for updates...",
+  "updateUpToDate": "You are up to date",
+  "updateCurrentVersion": "Current version: {version}",
+  "@updateCurrentVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Update check failed",
+  "updateNoNotes": "No release notes were provided.",
+  "updateTitle": "Update {version}",
+  "@updateTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateInstalled": "Installed: {version}",
+  "@updateInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownloadingPercent": "Downloading {percent}%",
+  "@updateDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "updateStartingDownload": "Starting download...",
+  "updateLater": "Later",
+  "updateBetaBanner": "This is a beta release: bugs and instability are possible",
+  "updatePermissionRequired": "Allow installation from this source, then tap “Install”.",
+  "updateActionOpenRelease": "Open release page",
+  "updateActionInstallBeta": "Install (beta)",
+  "updateActionInstall": "Install",
+  "updateActionDownloadInstallBeta": "Download and install (beta)",
+  "updateActionDownloadInstall": "Download and install",
+  "updateWindowsReady": "Downloaded. Tap “Install”: the app will close and restart updated.",
+  "updateAndroidReady": "Downloaded. If the installer did not open, allow installation from this source and tap “Install”.",
+  "updateUnpacking": "Unpacking update…",
+  "updateOpeningInstaller": "Opening installer…",
+  "updateRestarting": "Restarting…",
+  "updateManualBody": "No write access to the app folder. Download {asset} from the release page and unpack it over the installed version.",
+  "@updateManualBody": {
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "trackAddToPlaylist": "Add to playlist",
+  "trackPlayNext": "Play Next",
+  "volume": "Volume",
+  "off": "Off",
+  "downloadFailed": "Download failed: {error}",
+  "@downloadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "queued": "Queued",
+  "queuedAtPeer": "Queued at peer",
+  "connectingToPeer": "Connecting to peer…",
+  "paused": "Paused",
+  "deleteFailed": "Failed to delete: {error}",
+  "@deleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "endOfSong": "End of track",
+  "minutesLeft": "{minutes} min left",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "lessThanMinuteLeft": "<1 min left",
+  "cached": "Cached",
+  "download": "Download",
+  "availableOffline": "Available offline",
+  "sleepTimer": "Sleep timer",
+  "editInfo": "Edit info",
+  "renamed": "Renamed",
+  "artistAndTitle": "Artist and title",
+  "editLyrics": "Edit lyrics",
+  "edited": "Edited",
+  "text": "Text",
+  "details": "Details",
+  "openFolder": "Open folder",
+  "downloadingPercent": "Downloading… {percent}%",
+  "@downloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadingEllipsis": "Downloading…",
+  "unknownError": "unknown error",
+  "lyricsEditorLoadFailed": "Couldn't load lyrics. You can add text manually.",
+  "lyricsEditorNotFound": "No lyrics found. You can add text manually.",
+  "lyricsEditorSaveFailed": "Failed to save lyrics: {error}",
+  "@lyricsEditorSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsUnsyncTitle": "Unsync lyrics?",
+  "lyricsUnsyncBody": "All line timings will be cleared. The text will be kept.",
+  "lyricsUnsyncAction": "Unsync",
+  "lyricsResetTitle": "Reset lyrics?",
+  "lyricsResetBody": "Your edits will be deleted. Lyrics will be downloaded again.",
+  "lyricsResetAction": "Reset",
+  "lyricsUnsyncFailed": "Failed to unsync: {error}",
+  "@lyricsUnsyncFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsResetFailed": "Failed to reset: {error}",
+  "@lyricsResetFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsDiscardTitle": "Discard changes?",
+  "lyricsDiscardBody": "Your lyrics edits will be lost.",
+  "lyricsDiscardAction": "Discard",
+  "lyricsKeepEditing": "Keep editing",
+  "lyricsResetMenu": "Reset lyrics",
+  "lyricsPasteHint": "Paste lyrics here. Each line becomes one lyric line.",
+  "lyricsLineCount": "Lines timed: {timed}",
+  "@lyricsLineCount": {
+    "placeholders": {
+      "timed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSaveSync": "Save & sync",
+  "lyricsUnsyncButton": "Unsync lyrics",
+  "sleepTimerTitle": "Sleep Timer",
+  "minutesShort": "{minutes} min",
+  "@minutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "set": "Set",
+  "cachingPlaylist": "Caching \"{name}\"",
+  "@cachingPlaylist": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelling": "Cancelling…",
+  "findPlaylist": "Find playlist",
+  "failedToLoad": "Failed to load",
+  "addedToPlaylist": "Added to playlist",
+  "addedToPlaylists": "Added to {count} playlists",
+  "@addedToPlaylists": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noPlaylistsYet": "No playlists yet",
+  "newPlaylist": "New playlist",
+  "playlistName": "Playlist name",
+  "myPlaylist": "My playlist",
+  "done": "Done",
+  "queue": "Queue",
+  "lyricsToggle": "Lyrics",
+  "moreActions": "More actions",
+  "songCount": "{count, plural, =0{0 tracks} =1{1 track} other{{count} tracks}}",
+  "@songCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeat": "Repeat",
+  "queueEmpty": "Queue is empty",
+  "source": "Source",
+  "duration": "Duration",
+  "output": "Output",
+  "bitrate": "Bitrate",
+  "unavailable": "unavailable",
+  "wireless": "Wireless",
+  "wired": "Wired",
+  "titleCannotBeEmpty": "Title cannot be empty",
+  "saveFailed": "Failed to save: {error}",
+  "@saveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "originalRestored": "Original info restored",
+  "resetFailed": "Failed to reset: {error}",
+  "@resetFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "editTrackInfo": "Edit track info",
+  "artist": "Artist",
+  "titleField": "Title",
+  "fromFilename": "From filename",
+  "use": "Use",
+  "resetToOriginal": "Reset to original",
+  "importFailed": "Import failed",
+  "importComplete": "Import complete",
+  "importAdded": "Added: {count}",
+  "@importAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importFromLinkTitle": "Import from link",
+  "pasteShareLink": "Paste a shared playlist link",
+  "shareLinkHint": "https://…/p/…",
+  "importAction": "Import",
+  "importPlaylistTitle": "Import playlist?",
+  "playlistShareSummary": "\"{name}\" · {count, plural, =1{1 track} other{{count} tracks}}",
+  "@playlistShareSummary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistAdded": "Playlist \"{name}\" added",
+  "@playlistAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareFailed": "Share failed",
+  "linkCopied": "Link copied to clipboard",
+  "linkCopiedExpires": "Link copied — expires {expiry} (local time)",
+  "@linkCopiedExpires": {
+    "placeholders": {
+      "expiry": {
+        "type": "String"
+      }
+    }
+  },
+  "linkExpires": "Link expires {expiry} (local time)",
+  "@linkExpires": {
+    "placeholders": {
+      "expiry": {
+        "type": "String"
+      }
+    }
+  },
+  "dateShort": "{day} {month} {year}",
+  "@dateShort": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "monthShortJan": "Jan",
+  "monthShortFeb": "Feb",
+  "monthShortMar": "Mar",
+  "monthShortApr": "Apr",
+  "monthShortMay": "May",
+  "monthShortJun": "Jun",
+  "monthShortJul": "Jul",
+  "monthShortAug": "Aug",
+  "monthShortSep": "Sep",
+  "monthShortOct": "Oct",
+  "monthShortNov": "Nov",
+  "monthShortDec": "Dec",
+  "downloadingTrack": "Downloading \"{title}\"…",
+  "@downloadingTrack": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadStarted": "Download started",
+  "savedForOffline": "Saved for offline",
+  "playNext": "Play next",
+  "addToQueue": "Add to queue",
+  "addToPlaylistEllipsis": "Add to playlist…",
+  "removeDownload": "Remove download",
+  "downloadPaused": "Download paused",
+  "downloadStatusUnavailable": "Download status unavailable",
+  "sleepTimerEllipsis": "Sleep timer…",
+  "willPlayNext": "\"{title}\" will play next",
+  "@willPlayNext": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "addedToQueue": "\"{title}\" added to queue",
+  "@addedToQueue": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadPlaylistsWithError": "Could not load playlists: {error}",
+  "@couldNotLoadPlaylistsWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "nameField": "Name",
+  "deletePlaylistConfirm": "Delete \"{name}\"?",
+  "@deletePlaylistConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "clearQueue": "Clear queue",
+  "clearQueueBody": "Playback will stop and all tracks will be removed from the queue.",
+  "playNow": "Play now",
+  "removeFromQueue": "Remove from queue",
+  "trackColumn": "Track",
+  "noTrackPlaying": "No track playing",
+  "boost": "Boost",
+  "changeCover": "Change cover",
+  "remove": "Remove",
+  "delete": "Delete",
+  "lessThanMinuteShort": "<1 min",
+  "transferIdle": "Idle",
+  "transferConnecting": "Connecting",
+  "transferSearching": "Searching",
+  "transferPrebuffered": "Prebuffered",
+  "transferCompleted": "Completed",
+  "transferCancelled": "Cancelled",
+  "resume": "Resume",
+  "peerOffline": "Peer offline",
+  "peerUnreachable": "Peer unreachable",
+  "queuedAtPeerNoReply": "Queued at peer · no reply",
+  "queuedAtPeerPlace": "Queued at peer · #{place}",
+  "@queuedAtPeerPlace": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      }
+    }
+  },
+  "pinned": "Pinned",
+  "unpinned": "Unpinned",
+  "pinFailed": "Failed to update pin status",
+  "cacheFileRemoved": "Cache file removed",
+  "removeCacheFileFailed": "Failed to remove cache file",
+  "cleanedUpFiles": "{count, plural, =0{No files cleaned up} =1{Cleaned up 1 file} other{Cleaned up {count} files}}",
+  "@cleanedUpFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanupFailed": "Cleanup failed",
+  "clearSoulseekCacheTitle": "Clear all Soulseek cache?",
+  "clearSoulseekCacheBody": "This will permanently remove all cached Soulseek files from this device. Pinned files will also be removed.",
+  "removedFiles": "{count, plural, =0{No files removed} =1{Removed 1 file} other{Removed {count} files}}",
+  "@removedFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "soulseekCacheTitle": "Soulseek cache",
+  "noCachedFiles": "No cached files",
+  "downloadedSoulseekHere": "Downloaded Soulseek files will appear here",
+  "cleanupLru": "Cleanup (LRU)",
+  "clearAll": "Clear all",
+  "incomplete": "incomplete",
+  "unknown": "Unknown",
+  "loadingFullFolder": "Loading full folder…",
+  "peerUnavailableMatchesOnly": "Peer unavailable — matched files only",
+  "matches": "Matches",
+  "restOfFolder": "Rest of folder",
+  "soulseekEnterCredentials": "Enter username and password",
+  "soulseekRetrying": "Retrying ({attempt}/{max})…",
+  "@soulseekRetrying": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "soulseekConnectedCredsNotSaved": "Connected, but credentials couldn't be saved on this device. See Advanced → Storage diagnostics.",
+  "soulseekConnectFailedDefault": "Connect failed",
+  "soulseekConnectionFailed": "Connection failed: {message}",
+  "@soulseekConnectionFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekSaved": "Saved",
+  "soulseekCredsNotSaved": "Credentials couldn't be saved on this device. See Advanced → Storage diagnostics.",
+  "soulseekGenerateTitle": "Generate new account?",
+  "soulseekGenerateBody": "The current username and password will be replaced by a new random Soulseek account and the app will reconnect.",
+  "soulseekGenerate": "Generate",
+  "soulseekAccountGeneratedNotSaved": "Account generated, but credentials couldn't be saved on this device. See Advanced → Storage diagnostics.",
+  "soulseekAccountCreated": "Account {username} created. Connecting…",
+  "@soulseekAccountCreated": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekDisconnected": "Disconnected",
+  "soulseekDisconnectFailed": "Disconnect failed",
+  "soulseekClearTitle": "Clear credentials?",
+  "soulseekClearBody": "Your Soulseek username and password will be permanently removed from this device. You will need to enter them again to reconnect.",
+  "soulseekCredsCleared": "Credentials cleared",
+  "soulseekClearFailed": "Failed to clear credentials",
+  "listenerPort": "Listener port",
+  "listenerPortSubtitle": "Port for incoming peer connections (1–65535)",
+  "soulseekUnavailableWindowsTitle": "Soulseek components are missing",
+  "soulseekUnavailableAndroidTitle": "Soulseek is unavailable on this platform",
+  "soulseekUnavailableWindowsBody": "The soulseek folder was not found next to the app. Build the app with tools/build_windows.ps1.",
+  "soulseekUnavailableAndroidBody": "This feature requires the native Soulseek plugin which runs only on Android and Windows.",
+  "accountSection": "Account",
+  "soulseekNoSignup": "No sign-up needed: Soulseek registers any free username and password on first connect. Generate a ready account below or pick your own.",
+  "soulseekLargerHidden": "Larger files are hidden from search results",
+  "advancedSection": "Advanced",
+  "soulseekOnline": "Online",
+  "soulseekAsAccount": "as {name}",
+  "@soulseekAsAccount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekSigningIn": "Signing in…",
+  "soulseekOffline": "Offline",
+  "soulseekDisconnect": "Disconnect",
+  "soulseekConnect": "Connect",
+  "soulseekStateDisconnected": "Disconnected",
+  "soulseekStateConnecting": "Connecting…",
+  "soulseekStateConnected": "Connected",
+  "soulseekStateReconnecting": "Reconnecting…",
+  "soulseekStateFailed": "Connection failed",
+  "soulseekP2PBody": "Soulseek is a peer-to-peer network: you download directly from other users, and your shared folder is visible to them.",
+  "soulseekNoticeBody": "Soulseek support includes a modified version of Soulseek.NET. It is not maintained by, endorsed by, or affiliated with the Soulseek.NET project or its authors.",
+  "username": "Username",
+  "password": "Password",
+  "generateAccount": "Generate account",
+  "saveAndReconnect": "Save and reconnect",
+  "losslessOnly": "Lossless only",
+  "losslessFormats": "FLAC, WAV, ALAC, APE, WV",
+  "formats": "Formats",
+  "searchTimeout": "Search timeout",
+  "searchTimeoutSemantics": "Search timeout, seconds",
+  "maxFileSize": "Max file size",
+  "playWhileDownloading": "Play while downloading",
+  "playWhileDownloadingSubtitle": "Start before the download finishes",
+  "parallelDownloads": "Parallel downloads",
+  "activeCount": "{count} active",
+  "@activeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "internalStorageDefault": "Internal storage (default)",
+  "showLess": "Show less",
+  "showMore": "Show more",
+  "sharedFolder": "Shared folder",
+  "sharedFolderBody": "Soulseek shares files from the internal storage directory of the app. On Android, this is the app's private storage area. Downloaded files are cached here and available for sharing with other Soulseek users.",
+  "storageDiagnostics": "Storage diagnostics",
+  "storageDiagnosticsSubtitle": "Report for the developer if credentials fail to save. Contains no passwords.",
+  "diagnosticsTitle": "Diagnostics",
+  "diagnosticsSubtitle": "Send this report to the developer",
+  "diagnosticsShareSubject": "Player: secure storage diagnostics",
+  "clearAccountData": "Clear account data",
+  "soulseekDownloadsSemantics": "{count, plural, =1{1 Soulseek download} other{{count} Soulseek downloads}}",
+  "@soulseekDownloadsSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playbackError": "Playback error: {error}",
+  "@playbackError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "proxySemantics": "{label} proxy",
+  "@proxySemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "languageSaveFailed": "Couldn't save the language on this device",
+  "peerCount": "{count, plural, =0{0 peers} =1{1 peer} other{{count} peers}}",
+  "@peerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownArtist": "Unknown artist",
+  "betaBadge": "BETA",
+  "licenseThirdPartyNotices": "Third-party notices",
+  "licenseModifiedNotice": "Modified-version notice",
+  "licenseUnknown": "Unknown",
+  "proxyDirectSemantics": "Direct connection",
+  "errorNotValidJson": "Not a valid JSON file",
+  "errorUnexpectedJson": "Unexpected JSON structure",
+  "errorNotPlaylistBackup": "This file is not a playlist backup",
+  "errorNoPlaylistsInFile": "No playlists found in file",
+  "errorNoValidPlaylists": "No valid playlists in file ({skipped} skipped)",
+  "@errorNoValidPlaylists": {
+    "placeholders": {
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "errorUnsupportedBackupVersion": "Unsupported backup version: {version} (max supported: {max})",
+  "@errorUnsupportedBackupVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "errorNotFullBackup": "Not a full backup file",
+  "errorShareEmpty": "Playlist is empty - nothing to share",
+  "errorShareTooMany": "Playlist has too many tracks to share (max {max})",
+  "@errorShareTooMany": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "errorShareTooLarge": "Playlist is too large to share",
+  "errorShareInvalidResponse": "Share server returned an invalid response",
+  "errorShareEmptyResponse": "Share server returned an empty response",
+  "errorShareNotLink": "This is not a playlist link",
+  "errorShareNotConfigured": "Sharing by link is not configured",
+  "errorShareNotFound": "Playlist not found - the link may be broken or expired",
+  "errorShareRateLimited": "Too many shares - try again in a minute",
+  "errorShareUnavailable": "Share server is temporarily unavailable - try again later",
+  "errorShareServerStatus": "Share server error ({status})",
+  "@errorShareServerStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "errorShareReach": "Could not reach the share server",
+  "errorUpdateHttp": "Update server returned HTTP {code}",
+  "@errorUpdateHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateNoReleases": "Update server returned no published releases",
+  "errorUpdateNoAsset": "The newest release does not contain {asset}",
+  "@errorUpdateNoAsset": {
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateNoTag": "The newest release has no version tag",
+  "errorUpdateManifestHttp": "version.json returned HTTP {code}",
+  "@errorUpdateManifestHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateSchema": "Unsupported version.json schema {schema}",
+  "@errorUpdateSchema": {
+    "placeholders": {
+      "schema": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateManifestNoVersion": "version.json has no version",
+  "errorUpdateEmptyPackage": "The downloaded update package is empty",
+  "errorUpdateMissingExe": "The update package does not contain {file}",
+  "@errorUpdateMissingExe": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateUnpack": "Couldn't unpack the update package",
+  "errorUpdateUnsupported": "In-app installation is available only on Android and Windows",
+  "errorUpdateActionFailed": "Couldn't download or install the update",
+  "errorProxyRead": "Could not read network settings",
+  "errorProxyPasswordUnavailable": "Stored proxy password is unavailable",
+  "errorProxyPasswordMissing": "Proxy password is missing; enter it again",
+  "errorProxyPasswordOther": "Saved password belongs to another proxy; enter it again",
+  "errorProxySocks5Password": "SOCKS5 password cannot be empty; enter it again",
+  "errorProxyStart": "Could not start the proxy; using Direct",
+  "errorSearchNoResponse": "{source}: no response in {seconds} s",
+  "@errorSearchNoResponse": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorSoulseekKicked": "Disconnected: this account signed in from another device",
+  "backupSaveDialogTitle": "Save backup",
+  "backupPlaylistSubject": "Player playlists backup",
+  "backupFullSubject": "Player full backup",
+  "previousTrack": "Previous track",
+  "nextTrack": "Next track",
+  "rewind5": "Rewind 5 seconds",
+  "forward5": "Forward 5 seconds",
+  "mute": "Mute",
+  "unmute": "Unmute",
+  "cacheChannelName": "Playlist caching",
+  "cacheChannelDescription": "Progress of playlist caching",
+  "cacheNotificationTitle": "Caching \"{name}\"",
+  "@cacheNotificationTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheNotificationProgress": "{completed} / {total} · {title}",
+  "@cacheNotificationProgress": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheNotificationCancelled": "Caching cancelled",
+  "cacheNotificationDone": "Playlist cached",
+  "cacheNotificationErrors": "Caching finished with errors",
+  "cacheNotificationBody": "{downloaded} downloaded, {cached} already cached",
+  "@cacheNotificationBody": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "cached": {
+        "type": "int"
+      }
+    }
+  },
+  "cacheNotificationBodyWithErrors": "{downloaded} downloaded, {cached} already cached, {failed} failed",
+  "@cacheNotificationBodyWithErrors": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "cached": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "trackMenu": "Track menu",
+  "secondsShort": "s",
+  "millisecondsShort": "ms"
+}

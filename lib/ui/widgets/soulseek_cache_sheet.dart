@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../models/track.dart';
 import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
@@ -96,13 +97,15 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
     }
 
     for (final entry in entries) {
-      items.add(_CacheItem(
-        cacheKey: entry.cacheKey,
-        entry: entry,
-        // CACHE-UI-01: Track из записи кэша — extra.cacheKey даёт
-        // мгновенный cache hit в resolveStreamUrl (без повторной загрузки).
-        track: source.trackFromCacheEntry(entry),
-      ));
+      items.add(
+        _CacheItem(
+          cacheKey: entry.cacheKey,
+          entry: entry,
+          // CACHE-UI-01: Track из записи кэша — extra.cacheKey даёт
+          // мгновенный cache hit в resolveStreamUrl (без повторной загрузки).
+          track: source.trackFromCacheEntry(entry),
+        ),
+      );
       if (entry.complete) totalBytes += entry.sizeBytes;
     }
 
@@ -140,10 +143,8 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
         .toList(growable: false);
 
     // Индекс внутри complete-подмножества.
-    final playIndex = _items
-        .sublist(0, index + 1)
-        .where((i) => i.entry.complete)
-        .length - 1;
+    final playIndex =
+        _items.sublist(0, index + 1).where((i) => i.entry.complete).length - 1;
 
     final player = ref.read(playerServiceProvider);
     player.setQueue(queue, startIndex: playIndex);
@@ -157,52 +158,52 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
   }
 
   Future<void> _togglePin(_CacheItem item) async {
+    final l10n = context.l10n;
     try {
       final newPinned = !item.entry.pinned;
       await _platform.pinCache(item.cacheKey, pinned: newPinned);
       if (mounted) {
-        showSnack(
-          context,
-          newPinned ? 'Pinned' : 'Unpinned',
-        );
+        showSnack(context, newPinned ? l10n.pinned : l10n.unpinned);
       }
       _refresh();
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to update pin status');
+      if (mounted) showSnack(context, l10n.pinFailed);
     }
   }
 
   Future<void> _delete(_CacheItem item) async {
+    final l10n = context.l10n;
     try {
       await _platform.removeCache(item.cacheKey);
       final source = SourceRegistry.instance.get('soulseek');
       if (source is SoulseekSource) {
         source.forgetCacheKey(item.cacheKey);
       }
-      if (mounted) showSnack(context, 'Cache file removed');
+      if (mounted) showSnack(context, l10n.cacheFileRemoved);
       _refresh();
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to remove cache file');
+      if (mounted) showSnack(context, l10n.removeCacheFileFailed);
     }
   }
 
   Future<void> _cleanup() async {
+    final l10n = context.l10n;
     try {
       final removed = await _platform.cleanupCache();
       if (mounted) {
-        showSnack(context, 'Cleaned up $removed file(s)');
+        showSnack(context, l10n.cleanedUpFiles(removed));
       }
       _refresh();
     } catch (_) {
-      if (mounted) showSnack(context, 'Cleanup failed');
+      if (mounted) showSnack(context, l10n.cleanupFailed);
     }
   }
 
   Future<void> _deleteAll() async {
+    final l10n = context.l10n;
     final confirmed = await _showConfirmDialog(
-      'Clear all Soulseek cache?',
-      'This will permanently remove all cached Soulseek files '
-      'from this device. Pinned files will also be removed.',
+      l10n.clearSoulseekCacheTitle,
+      l10n.clearSoulseekCacheBody,
     );
     if (confirmed != true) return;
 
@@ -219,7 +220,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
       source.clearCacheIndex();
     }
 
-    if (mounted) showSnack(context, 'Removed $removed file(s)');
+    if (mounted) showSnack(context, l10n.removedFiles(removed));
     _refresh();
   }
 
@@ -232,12 +233,12 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(ctx.l10n.cancel),
           ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Clear'),
+            child: Text(ctx.l10n.clear),
           ),
         ],
       ),
@@ -268,8 +269,8 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
             child: _loading
                 ? _buildLoading(colors)
                 : _items.isEmpty
-                    ? _buildEmpty(colors)
-                    : _buildList(colors, media.padding.bottom),
+                ? _buildEmpty(colors)
+                : _buildList(colors, media.padding.bottom),
           ),
           if (!_loading && _items.isNotEmpty)
             _buildFooterActions(colors, media.padding.bottom),
@@ -304,7 +305,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Soulseek cache',
+                  context.l10n.soulseekCacheTitle,
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 18,
@@ -313,11 +314,9 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
                 ),
                 if (_items.isNotEmpty)
                   Text(
-                    '${_items.length} files · ${humanBytes(_totalBytes)}',
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 12,
-                    ),
+                    '${context.l10n.fileCount(_items.length)} · '
+                    '${context.humanBytes(_totalBytes)}',
+                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
                   ),
               ],
             ),
@@ -337,10 +336,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
     return SizedBox(
       height: 120,
       child: Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: colors.accent,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: colors.accent),
       ),
     );
   }
@@ -359,7 +355,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
             ),
             const SizedBox(height: 12),
             Text(
-              'No cached files',
+              context.l10n.noCachedFiles,
               style: TextStyle(
                 color: colors.textSecondary,
                 fontSize: 15,
@@ -368,11 +364,8 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Downloaded Soulseek files will appear here',
-              style: TextStyle(
-                color: colors.textTertiary,
-                fontSize: 13,
-              ),
+              context.l10n.downloadedSoulseekHere,
+              style: TextStyle(color: colors.textTertiary, fontSize: 13),
             ),
           ],
         ),
@@ -412,7 +405,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
         children: [
           Expanded(
             child: _FooterButton(
-              label: 'Cleanup (LRU)',
+              label: context.l10n.cleanupLru,
               icon: Icons.auto_delete_outlined,
               colors: colors,
               onTap: _cleanup,
@@ -421,7 +414,7 @@ class _CacheSheetState extends ConsumerState<_CacheSheet> {
           const SizedBox(width: 10),
           Expanded(
             child: _FooterButton(
-              label: 'Clear all',
+              label: context.l10n.clearAll,
               icon: Icons.delete_sweep_outlined,
               colors: colors,
               onTap: _deleteAll,
@@ -500,14 +493,14 @@ class _CacheTile extends StatelessWidget {
               Icon(
                 entry.complete
                     ? (entry.pinned
-                        ? Icons.push_pin_rounded
-                        : Icons.check_circle_outline_rounded)
+                          ? Icons.push_pin_rounded
+                          : Icons.check_circle_outline_rounded)
                     : Icons.downloading_rounded,
                 color: entry.pinned
                     ? colors.accent as Color
                     : entry.complete
-                        ? Colors.greenAccent
-                        : colors.textTertiary as Color,
+                    ? Colors.greenAccent
+                    : colors.textTertiary as Color,
                 size: 22,
               ),
               const SizedBox(width: 12),
@@ -547,13 +540,15 @@ class _CacheTile extends StatelessWidget {
                             style: TextStyle(
                               color: colors.textTertiary,
                               fontSize: 12,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
                         const SizedBox(width: 8),
                         Text(
-                          humanBytes(entry.sizeBytes),
+                          context.humanBytes(entry.sizeBytes),
                           style: TextStyle(
                             color: colors.textSecondary,
                             fontSize: 12,
@@ -568,11 +563,13 @@ class _CacheTile extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.orangeAccent.withValues(alpha: 0.15),
+                              color: Colors.orangeAccent.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
-                              'incomplete',
+                              context.l10n.incomplete,
                               style: TextStyle(
                                 color: Colors.orangeAccent,
                                 fontSize: 10,
@@ -642,8 +639,8 @@ class _IconButton extends StatelessWidget {
     final color = destructive
         ? Colors.redAccent
         : active
-            ? colors.accent as Color
-            : colors.textSecondary as Color;
+        ? colors.accent as Color
+        : colors.textSecondary as Color;
 
     return Material(
       color: Colors.transparent,

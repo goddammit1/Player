@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import 'search_page.dart';
 
@@ -274,7 +275,7 @@ class _SearchBarDelegate extends SliverPersistentHeaderDelegate {
                 textInputAction: TextInputAction.search,
                 style: TextStyle(color: colors.textPrimary, fontSize: 16),
                 decoration: InputDecoration(
-                  hintText: 'Search...',
+                  hintText: context.l10n.searchPlaceholder,
                   hintStyle: TextStyle(color: colors.textSecondary),
                   border: InputBorder.none,
                   isCollapsed: true,
@@ -338,7 +339,7 @@ class _SearchHistoryList extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Recent searches',
+                context.l10n.searchRecent,
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 13,
@@ -353,7 +354,7 @@ class _SearchHistoryList extends StatelessWidget {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text(
-                  'Clear all',
+                  context.l10n.searchClearAll,
                   style: TextStyle(
                     color: colors.textTertiary,
                     fontSize: 13,
@@ -439,7 +440,7 @@ class _EmptyState extends StatelessWidget {
           Icon(Icons.search_rounded, color: colors.textTertiary, size: 48),
           const SizedBox(height: 12),
           Text(
-            'Start typing to search',
+            context.l10n.searchStartTyping,
             style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
         ],

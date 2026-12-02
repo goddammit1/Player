@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cover_actions.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_service_interface.dart';
+import '../../../l10n/l10n.dart';
 import '../../widgets/artwork.dart';
 
 class PlayerInteractiveArtwork extends ConsumerStatefulWidget {
@@ -114,8 +115,8 @@ class _PlayerInteractiveArtworkState
                           GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: _onChangeAlbum,
-                            child: const Padding(
-                              padding: EdgeInsets.all(14.0),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14.0),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -126,7 +127,7 @@ class _PlayerInteractiveArtworkState
                                   ),
                                   SizedBox(height: 10),
                                   Text(
-                                    'Change album',
+                                    context.l10n.changeAlbum,
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 18,
@@ -158,7 +159,7 @@ class _PlayerInteractiveArtworkState
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      'Restore original',
+                                      context.l10n.restoreOriginal,
                                       style: TextStyle(
                                         color: Colors.white.withValues(
                                           alpha: 0.8,

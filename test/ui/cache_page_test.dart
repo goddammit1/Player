@@ -181,7 +181,7 @@ void main() {
 
     expect(find.text('LYRICS CACHE'), findsOneWidget);
     expect(find.text('Cached lyrics'), findsOneWidget);
-    expect(find.text('512 B • 1 files'), findsOneWidget);
+    expect(find.text('512 B • 1 file'), findsOneWidget);
 
     final file = File(p.join(lyricsDir.path, 'one.json'));
     expect(file.existsSync(), isTrue);

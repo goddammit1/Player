@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/playlist_cache_service.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 
 /// Открывает модальную шторку с прогрессом пакетного кэширования.
@@ -28,7 +29,8 @@ Future<PlaylistCacheResult?> showPlaylistCacheProgressSheet(
   required String playlistName,
   required Future<PlaylistCacheResult> Function(
     void Function(PlaylistCacheProgress) onProgress,
-  ) run,
+  )
+  run,
   required VoidCallback onCancel,
 }) {
   return showModalBottomSheet<PlaylistCacheResult>(
@@ -66,7 +68,8 @@ class _PlaylistCacheProgressSheet extends StatefulWidget {
   final String playlistName;
   final Future<PlaylistCacheResult> Function(
     void Function(PlaylistCacheProgress) onProgress,
-  ) run;
+  )
+  run;
   final VoidCallback onCancel;
 
   @override
@@ -131,7 +134,7 @@ class _PlaylistCacheProgressSheetState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Caching "${widget.playlistName}"',
+              context.l10n.cachingPlaylist(widget.playlistName),
               style: theme.textTheme.titleMedium,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -141,10 +144,7 @@ class _PlaylistCacheProgressSheetState
               value: total > 0 ? completed / total : null,
             ),
             const SizedBox(height: 8),
-            Text(
-              '$completed / $total',
-              style: theme.textTheme.bodySmall,
-            ),
+            Text('$completed / $total', style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             Text(
               _progress.currentTitle,
@@ -159,7 +159,9 @@ class _PlaylistCacheProgressSheetState
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _cancelling ? null : _onCancelPressed,
-                child: Text(_cancelling ? 'Cancelling…' : 'Cancel'),
+                child: Text(
+                  _cancelling ? context.l10n.cancelling : context.l10n.cancel,
+                ),
               ),
             ),
           ],

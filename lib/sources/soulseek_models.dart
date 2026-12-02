@@ -35,10 +35,10 @@ class SoulseekException implements Exception {
   /// Dart-стороне остаётся). Такие ошибки — не неверные креды и не битый
   /// файл: повтор через пару секунд почти наверняка успешен.
   bool get isServiceBindRace => switch (code) {
-        'SERVICE_BIND_TIMEOUT' || 'SERVICE_UNAVAILABLE' => true,
-        'NOT_CONNECTED' => message.toLowerCase().contains('not bound'),
-        _ => false,
-      };
+    'SERVICE_BIND_TIMEOUT' || 'SERVICE_UNAVAILABLE' => true,
+    'NOT_CONNECTED' => message.toLowerCase().contains('not bound'),
+    _ => false,
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -157,7 +157,9 @@ enum SoulseekConnectionState {
   /// disconnected. Возвращает null, если строка не распознана — вызывающий
   /// код не должен перезаписывать локальный статус таким значением.
   static SoulseekConnectionState? tryParse(String? name) {
-    if (name == null || name.isEmpty) return SoulseekConnectionState.disconnected;
+    if (name == null || name.isEmpty) {
+      return SoulseekConnectionState.disconnected;
+    }
     final upper = name.toUpperCase();
     for (final s in SoulseekConnectionState.values) {
       if (s.name.toUpperCase() == upper) return s;
@@ -169,7 +171,9 @@ enum SoulseekConnectionState {
     if (upper.contains('DISCONNECTING') || upper.contains('RECONNECT')) {
       return SoulseekConnectionState.reconnecting;
     }
-    if (upper.contains('DISCONNECT')) return SoulseekConnectionState.disconnected;
+    if (upper.contains('DISCONNECT')) {
+      return SoulseekConnectionState.disconnected;
+    }
     // Дефект №6: CONNECTED только при LoggedIn — готовность требует обоих
     // флагов (см. SoulseekBridge.cs IsReady). "Connected, LoggingIn" и
     // чистый "Connected" без LoggedIn — логин ещё не завершён → connecting.
@@ -436,21 +440,21 @@ class SoulseekTransferInfo {
   }
 
   Map<String, dynamic> toMap() => {
-        'downloadId': downloadId,
-        'state': state.name.toUpperCase(),
-        'bytesReceived': bytesReceived,
-        'totalBytes': totalBytes,
-        'bytesPerSecond': bytesPerSecond,
-        'localPath': localPath,
-        'errorCode': errorCode,
-        'retryable': retryable,
-        'message': message,
-        'title': title,
-        'artist': artist,
-        'remoteFilename': remoteFilename,
-        'placeInQueue': placeInQueue,
-        'queueStatus': queueStatus?.name,
-      };
+    'downloadId': downloadId,
+    'state': state.name.toUpperCase(),
+    'bytesReceived': bytesReceived,
+    'totalBytes': totalBytes,
+    'bytesPerSecond': bytesPerSecond,
+    'localPath': localPath,
+    'errorCode': errorCode,
+    'retryable': retryable,
+    'message': message,
+    'title': title,
+    'artist': artist,
+    'remoteFilename': remoteFilename,
+    'placeInQueue': placeInQueue,
+    'queueStatus': queueStatus?.name,
+  };
 }
 
 /// Запись о кэшированном файле Soulseek.
@@ -508,10 +512,10 @@ class SoulseekCacheEntry {
       title: m['title'] as String?,
       artist: m['artist'] as String?,
       durationSeconds: _asIntOrNull(m['durationSeconds']),
-      extension: (m['extension'] as String?)
-          ?.trim()
-          .toLowerCase()
-          .replaceFirst('.', ''),
+      extension: (m['extension'] as String?)?.trim().toLowerCase().replaceFirst(
+        '.',
+        '',
+      ),
       cachedAt: _dateOrNull(m['cachedAt']),
       remoteFilename: m['remoteFilename'] as String?,
     );
@@ -560,10 +564,7 @@ class SoulseekConnectionInfo {
   final String username;
   final SoulseekConnectionState state;
 
-  const SoulseekConnectionInfo({
-    required this.username,
-    required this.state,
-  });
+  const SoulseekConnectionInfo({required this.username, required this.state});
 
   factory SoulseekConnectionInfo.fromMap(Map<String, dynamic> m) {
     return SoulseekConnectionInfo(
@@ -586,9 +587,7 @@ sealed class SoulseekEvent {
     final type = m['eventType'] as String? ?? '';
     switch (type) {
       case 'transfer':
-        return SoulseekTransferEvent(
-          SoulseekTransferInfo.fromMap(m),
-        );
+        return SoulseekTransferEvent(SoulseekTransferInfo.fromMap(m));
       case 'connection':
         return SoulseekConnectionEvent(
           state: SoulseekConnectionState.fromString(m['state'] as String?),
@@ -598,7 +597,9 @@ sealed class SoulseekEvent {
         final transfersRaw = m['transfers'] as List? ?? const [];
         return SoulseekTransferSnapshot(
           transfers: transfersRaw
-              .map((t) => SoulseekTransferInfo.fromMap(t as Map<String, dynamic>))
+              .map(
+                (t) => SoulseekTransferInfo.fromMap(t as Map<String, dynamic>),
+              )
               .toList(growable: false),
         );
       case 'searchProgress':
@@ -606,8 +607,11 @@ sealed class SoulseekEvent {
         return SoulseekSearchProgressEvent(
           requestId: m['requestId'] as String? ?? '',
           results: resultsRaw
-              .map((r) => SoulseekSearchResult.fromMap(
-                  (r as Map).cast<String, dynamic>()))
+              .map(
+                (r) => SoulseekSearchResult.fromMap(
+                  (r as Map).cast<String, dynamic>(),
+                ),
+              )
               .toList(growable: false),
         );
       default:

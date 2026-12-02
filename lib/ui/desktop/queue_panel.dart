@@ -3,10 +3,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/player_service_interface.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
 import '../../models/track.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/artwork.dart';
@@ -105,7 +108,7 @@ class _M3SegmentedTabs extends StatelessWidget {
             children: [
               Expanded(
                 child: _TabSegmentItem(
-                  label: 'Queue',
+                  label: context.l10n.queue,
                   isSelected: isQueue,
                   colors: colors,
                   onTap: () => onTabChanged(DesktopSideTab.queue),
@@ -113,7 +116,7 @@ class _M3SegmentedTabs extends StatelessWidget {
               ),
               Expanded(
                 child: _TabSegmentItem(
-                  label: 'Track',
+                  label: context.l10n.trackColumn,
                   isSelected: !isQueue,
                   colors: colors,
                   onTap: () => onTabChanged(DesktopSideTab.track),
@@ -147,31 +150,52 @@ class _TabSegmentItem extends StatefulWidget {
 
 class _TabSegmentItemState extends State<_TabSegmentItem> {
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
-    final textColor = widget.isSelected || _isHovered
+    final textColor = widget.isSelected || _isHovered || _isFocused
         ? widget.colors.textPrimary
         : widget.colors.textSecondary;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Center(
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 20,
-              fontWeight: FontWeight.w500,
-              fontFamily: 'Geist',
+    return Semantics(
+      button: true,
+      selected: widget.isSelected,
+      label: widget.label,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (value) => setState(() => _isFocused = value),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: Center(
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Geist',
+                ),
+                child: Text(widget.label),
+              ),
             ),
-            child: Text(widget.label),
           ),
         ),
       ),
@@ -256,11 +280,9 @@ class _QueueListState extends ConsumerState<_QueueList> {
   Future<void> _confirmClear() async {
     final ok = await showAppConfirmDialog(
       context: context,
-      title: 'Clear queue',
-      subtitle:
-          'Playback will stop and all tracks will be removed '
-          'from the queue.',
-      confirmLabel: 'Clear',
+      title: context.l10n.clearQueue,
+      subtitle: context.l10n.clearQueueBody,
+      confirmLabel: context.l10n.clear,
       isDestructive: true,
     );
     if (ok == true) await _player.clearQueue();
@@ -306,13 +328,13 @@ class _QueueListState extends ConsumerState<_QueueList> {
         if (!isCurrent) ...[
           TrackMenuAction(
             icon: Icons.play_arrow_rounded,
-            label: 'Play now',
+            label: context.l10n.playNow,
             onSelected: () => withIndex(_player.skipToQueueItem),
           ),
           if (_current >= 0 && index != _current + 1)
             TrackMenuAction(
               icon: Icons.queue_play_next_rounded,
-              label: 'Play next',
+              label: context.l10n.playNext,
               onSelected: () => withIndex(_moveNext),
             ),
         ],
@@ -321,7 +343,7 @@ class _QueueListState extends ConsumerState<_QueueList> {
         if (!isCurrent)
           TrackMenuAction(
             icon: Icons.remove_circle_outline_rounded,
-            label: 'Remove from queue',
+            label: context.l10n.removeFromQueue,
             destructive: true,
             onSelected: () => withIndex(_player.removeFromQueue),
           ),
@@ -338,7 +360,7 @@ class _QueueListState extends ConsumerState<_QueueList> {
     if (_tracks.isEmpty) {
       return Center(
         child: Text(
-          'Queue is empty',
+          context.l10n.queueEmpty,
           style: TextStyle(color: colors.textTertiary, fontSize: 13),
         ),
       );
@@ -362,7 +384,7 @@ class _QueueListState extends ConsumerState<_QueueList> {
             children: [
               Expanded(
                 child: Text(
-                  _tracks.length == 1 ? '1 track' : '${_tracks.length} tracks',
+                  context.l10n.trackCount(_tracks.length),
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 13,
@@ -377,7 +399,7 @@ class _QueueListState extends ConsumerState<_QueueList> {
                   foregroundColor: colors.textSecondary,
                   shape: const StadiumBorder(),
                 ),
-                child: const Text('Clear'),
+                child: Text(context.l10n.clear),
               ),
             ],
           ),
@@ -402,6 +424,7 @@ class _QueueListState extends ConsumerState<_QueueList> {
                 artworkUrl: t.artworkUrl,
                 title: t.title,
                 artist: t.artist,
+                artistFallback: t.artistIsFallback,
                 duration: t.duration,
                 isCurrent: index == _current,
                 colors: colors,
@@ -425,6 +448,7 @@ class _QueueTileItem extends StatefulWidget {
     required this.artworkUrl,
     required this.title,
     required this.artist,
+    required this.artistFallback,
     required this.duration,
     required this.isCurrent,
     required this.colors,
@@ -437,6 +461,7 @@ class _QueueTileItem extends StatefulWidget {
   final String? artworkUrl;
   final String title;
   final String artist;
+  final bool artistFallback;
   final Duration? duration;
   final bool isCurrent;
   final AppColors colors;
@@ -484,7 +509,11 @@ class _QueueTileItemState extends State<_QueueTileItem> {
                   ),
                 ),
                 Text(
-                  widget.artist,
+                  displayArtist(
+                    context,
+                    widget.artist,
+                    fallback: widget.artistFallback,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -555,6 +584,7 @@ class _QueueTileItemState extends State<_QueueTileItem> {
                           _TileIconButton(
                             key: ValueKey('queue_remove_${widget.index}'),
                             icon: Icons.close_rounded,
+                            semanticLabel: context.l10n.removeFromQueue,
                             colors: colors,
                             onTap: widget.onRemove,
                           ),
@@ -598,11 +628,13 @@ class _TileIconButton extends StatefulWidget {
   const _TileIconButton({
     super.key,
     required this.icon,
+    required this.semanticLabel,
     required this.colors,
     required this.onTap,
   });
 
   final IconData icon;
+  final String semanticLabel;
   final AppColors colors;
   final VoidCallback onTap;
 
@@ -612,25 +644,45 @@ class _TileIconButton extends StatefulWidget {
 
 class _TileIconButtonState extends State<_TileIconButton> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(
-            widget.icon,
-            size: 20,
-            color: _hovered
-                ? widget.colors.textPrimary
-                : widget.colors.textSecondary,
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Icon(
+                widget.icon,
+                size: 20,
+                color: _hovered || _focused
+                    ? widget.colors.textPrimary
+                    : widget.colors.textSecondary,
+              ),
+            ),
           ),
         ),
       ),

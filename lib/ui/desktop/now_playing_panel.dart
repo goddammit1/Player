@@ -20,12 +20,19 @@ import '../../sources/source_registry.dart';
 import '../pages/player/player_background.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/artwork.dart';
+import '../widgets/byte_format.dart';
 import '../widgets/track_settings_sheet.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
 import 'design/dimens.dart';
 
 /// «SOURCE • QUALITY» для играющего трека; пустая строка — данных нет
 /// (никаких выдуманных значений по умолчанию).
-String desktopTrackMeta(String? sourceId, String? qualityLabel) {
+String desktopTrackMeta(
+  BuildContext context,
+  String? sourceId,
+  String? qualityLabel,
+) {
   final parts = <String>[];
   if (sourceId != null && sourceId.isNotEmpty) {
     parts.add(
@@ -34,7 +41,7 @@ String desktopTrackMeta(String? sourceId, String? qualityLabel) {
     );
   }
   if (qualityLabel != null && qualityLabel.isNotEmpty) {
-    parts.add(qualityLabel.toUpperCase());
+    parts.add(context.localizedDecimal(qualityLabel).toUpperCase());
   }
   return parts.join(' • ');
 }
@@ -99,7 +106,7 @@ class _NowPlayingPanelState extends ConsumerState<NowPlayingPanel> {
             if (index < 0 || index >= queue.length) {
               return Center(
                 child: Text(
-                  'No track',
+                  context.l10n.noTrack,
                   style: TextStyle(color: colors.textTertiary, fontSize: 13),
                 ),
               );
@@ -162,7 +169,7 @@ class _NowPlayingContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final meta = desktopTrackMeta(track.sourceId, track.qualityLabel);
+    final meta = desktopTrackMeta(context, track.sourceId, track.qualityLabel);
     final tileColor = translucentTiles
         ? colors.background.withValues(alpha: 0.45)
         : colors.background;
@@ -198,7 +205,11 @@ class _NowPlayingContent extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                track.artist,
+                displayArtist(
+                  context,
+                  track.artist,
+                  fallback: track.artistIsFallback,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -237,7 +248,7 @@ class _NowPlayingContent extends StatelessWidget {
                           ),
                           const SizedBox(width: 14),
                           Text(
-                            'Add to playlist',
+                            context.l10n.trackAddToPlaylist,
                             style: TextStyle(
                               color: colors.textPrimary,
                               fontSize: 14,
@@ -260,7 +271,7 @@ class _NowPlayingContent extends StatelessWidget {
                     key: const Key('now_playing_boost'),
                     player: player,
                     colors: colors,
-                    label: 'Boost',
+                    label: context.l10n.boost,
                   ),
                 ),
               ),
@@ -355,7 +366,7 @@ class _HoverCoverState extends State<_HoverCover> {
                           _CoverButton(
                             key: const Key('now_playing_change_cover'),
                             icon: Icons.image_outlined,
-                            label: 'Change cover',
+                            label: context.l10n.changeCover,
                             onTap: _change,
                           ),
                           if (hasCustom) ...[
@@ -363,7 +374,7 @@ class _HoverCoverState extends State<_HoverCover> {
                             _CoverButton(
                               key: const Key('now_playing_reset_cover'),
                               icon: Icons.restore_rounded,
-                              label: 'Reset',
+                              label: context.l10n.reset,
                               onTap: _reset,
                             ),
                           ],

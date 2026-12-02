@@ -5,8 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../models/track.dart';
 import '../../search/source_failure.dart';
+import '../../search/source_failure_l10n.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
 import 'search/search_bar_widgets.dart';
@@ -153,19 +157,20 @@ class _SearchPageState extends ConsumerState<SearchPage>
         : SourceRegistry.instance.get(currentSourceId)?.displayName ??
               currentSourceId;
     final allFailureSummary = allSourcesFailed
-        ? _failureSummary(failures, searchableIds)
+        ? _failureSummary(context.l10n, failures, searchableIds)
         : '';
+    final summarySuffix = allFailureSummary.isEmpty
+        ? ''
+        : ' ($allFailureSummary)';
     final emptyMessage = state.query.trim().isEmpty
-        ? 'Start typing to search'
+        ? context.l10n.searchStartTyping
         : allSourcesFailed
-        ? "Couldn't reach any source"
-              "${allFailureSummary.isEmpty ? '' : ' ($allFailureSummary)'}. "
-              'Check your network or proxy settings.'
+        ? context.l10n.searchCantReachAnySource(summarySuffix)
         : activeFailure != null
-        ? '$selectedName: ${activeFailure.emptyMessage}'
+        ? '$selectedName: ${activeFailure.emptyMessage(context.l10n)}'
         : failedSearchable.isNotEmpty && isAllSources
-        ? "Some sources couldn't be reached. Results may be incomplete."
-        : 'No matches found. Try another query.';
+        ? context.l10n.searchSomeSourcesFailed
+        : context.l10n.searchNoMatches;
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -251,7 +256,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
-                            state.error!,
+                            localizeKnownError(context.l10n, state.error),
                             style: const TextStyle(color: Colors.redAccent),
                           ),
                         ),
@@ -267,12 +272,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
                         child: SearchEmptyState(
                           colors: colors,
                           message: emptyMessage,
-                          actionLabel: showFailureAction ? 'Try again' : null,
+                          actionLabel: showFailureAction
+                              ? context.l10n.searchTryAgain
+                              : null,
                           onAction: showFailureAction
                               ? () => searchCtl.search(state.query)
                               : null,
                           secondaryLabel: showFailureAction
-                              ? 'Network settings'
+                              ? context.l10n.searchNetworkSettings
                               : null,
                           onSecondaryAction: showFailureAction
                               ? _openNetworkSettings
@@ -418,13 +425,17 @@ class _SearchPageState extends ConsumerState<SearchPage>
   }
 
   /// Краткая причина отказа каждого источника для пустого экрана «Все».
-  String _failureSummary(Map<String, SourceFailure> failures, Set<String> ids) {
+  String _failureSummary(
+    AppLocalizations l10n,
+    Map<String, SourceFailure> failures,
+    Set<String> ids,
+  ) {
     final parts = <String>[];
     for (final id in ids.toList()..sort()) {
       final failure = failures[id];
       if (failure == null) continue;
       final name = SourceRegistry.instance.get(id)?.displayName ?? id;
-      parts.add('$name: ${failure.shortLabel}');
+      parts.add('$name: ${failure.shortLabel(l10n)}');
     }
     return parts.join(', ');
   }

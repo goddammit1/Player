@@ -35,6 +35,17 @@ class SettingsDao {
     }
   }
 
+  /// Записывает значение настройки и пробрасывает ошибку записи.
+  ///
+  /// Нужен настройкам, где UI обязан знать, что выбор не сохранён
+  /// (например, язык интерфейса).
+  Future<void> setSettingStrict(Database db, String key, String value) async {
+    await db.insert('settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   /// Удаляет настройку.
   Future<void> removeSetting(Database db, String key) async {
     await db.delete('settings', where: 'key = ?', whereArgs: [key]);

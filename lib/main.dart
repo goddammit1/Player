@@ -14,6 +14,7 @@ import 'core/artwork_helper.dart';
 import 'core/lyrics/lyrics_override_repository.dart';
 import 'core/network/network_proxy_repository.dart';
 import 'core/platform/app_paths.dart';
+import 'core/platform/app_locale_channel.dart';
 import 'core/platform/haptic_helper.dart';
 import 'core/repositories/history_repository.dart';
 import 'core/platform/player_service_factory.dart';
@@ -25,6 +26,8 @@ import 'core/providers.dart';
 import 'core/soulseek_settings_repository.dart';
 import 'core/session_log_buffer.dart';
 import 'core/youtube_cache.dart';
+import 'l10n/app_localizations.dart';
+import 'l10n/l10n.dart';
 import 'sources/muzmo_source.dart';
 import 'sources/soulseek_desktop/soulseek_desktop_channel.dart';
 import 'sources/soulseek_session_transfers.dart';
@@ -165,9 +168,18 @@ Future<void> main() async {
       final playerService = await PlayerServiceFactory.create();
       // =============================================================
 
+      // Язык читаем до первого кадра: иначе сохранённый русский/английский
+      // на мгновение перекрывается системным.
+      final initialLanguage = await AppLanguageNotifier.loadStored();
+
       runApp(
         ProviderScope(
-          overrides: [playerServiceProvider.overrideWithValue(playerService)],
+          overrides: [
+            playerServiceProvider.overrideWithValue(playerService),
+            appLanguageProvider.overrideWith(
+              (ref) => AppLanguageNotifier(initial: initialLanguage),
+            ),
+          ],
           child: const PlayerApp(),
         ),
       );
@@ -392,6 +404,8 @@ class PlayerApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(animatedPaletteProvider);
+    final language = ref.watch(appLanguageProvider);
+    unawaited(AppLocaleChannel.sync(language));
 
     // Навбар Android следует за фоном динамической темы.
     // setSystemUIOverlayStyle применяет стиль максимум раз за кадр — дёшево
@@ -409,9 +423,9 @@ class PlayerApp extends ConsumerWidget {
       brightness: Brightness.dark,
       useMaterial3: true,
       fontFamily: 'Geist',
-      // Geist не содержит кириллицы (только latin) — русские названия
-      // падали на системный шрифт со скачком метрик. Явный фолбэк на
-      // Segoe UI (Windows) / Roboto (остальные) убирает «рваный» вид.
+      // Geist содержит кириллицу, включая Ё/ё. Фолбэк оставлен для системных
+      // имён и метрик: часть платформ подставляет свои шрифты для редких
+      // глифов и символов, которых нет в комплектных начертаниях.
       fontFamilyFallback: const ['Segoe UI', 'Roboto', 'Arial'],
       scaffoldBackgroundColor: colors.background,
       canvasColor: colors.background,
@@ -427,9 +441,12 @@ class PlayerApp extends ConsumerWidget {
     );
 
     return MaterialApp(
-      title: 'Player',
+      onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
+      locale: language.locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: base.copyWith(
         textTheme: base.textTheme.apply(
           bodyColor: colors.textPrimary,

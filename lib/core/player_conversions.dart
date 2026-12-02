@@ -54,6 +54,7 @@ abstract class PlayerConversions {
       'trackId': t.id,
       'originalArtworkUrl': t.artworkUrl,
       'qualityLabel': t.qualityLabel,
+      if (t.artistIsFallback) 'artistIsFallback': true,
       if (t.qualityLabel != null) 'quality_label': t.qualityLabel,
       if (t.qualityScore != null) 'quality_score': t.qualityScore,
     };
@@ -88,14 +89,17 @@ abstract class PlayerConversions {
       // Чистый id трека в источнике; `m.id` — полный globalId.
       id: extra['trackId'] as String? ?? m.id,
       sourceId:
-          (extra['sourceId'] as String?) ?? (extra['source_id'] as String?) ?? '',
+          (extra['sourceId'] as String?) ??
+          (extra['source_id'] as String?) ??
+          '',
       title: m.title,
       artist: m.artist ?? '',
       duration: m.duration,
       artworkUrl:
           extra['originalArtworkUrl'] as String? ?? m.artUri?.toString(),
       qualityScore: _intOrNull(extra['quality_score']),
-      qualityLabel: (extra['qualityLabel'] as String?) ??
+      qualityLabel:
+          (extra['qualityLabel'] as String?) ??
           (extra['quality_label'] as String?),
       // extra-атрибуты (bitrate/cacheKey/…) уже лежат в extras — Track
       // получает их как extra без отдельного копирования.

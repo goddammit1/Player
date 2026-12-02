@@ -30,19 +30,28 @@ class SongRecognitionNotifications(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
     init {
+        createChannels()
+    }
+
+    /** Обновляет имена каналов после смены языка приложения. */
+    fun refreshChannels() {
+        createChannels()
+    }
+
+    private fun createChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val system = context.getSystemService(NotificationManager::class.java)
             system.createNotificationChannel(
                 NotificationChannel(
                     PROGRESS_CHANNEL,
-                    "Song recognition: listening",
+                    context.appString(R.string.song_recognition_progress_channel),
                     NotificationManager.IMPORTANCE_LOW
                 ).apply { setShowBadge(false) }
             )
             system.createNotificationChannel(
                 NotificationChannel(
                     RESULT_CHANNEL,
-                    "Recognized songs",
+                    context.appString(R.string.song_recognition_result_channel),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply { setShowBadge(false) }
             )
@@ -51,14 +60,14 @@ class SongRecognitionNotifications(private val context: Context) {
 
     fun listening(): Notification = NotificationCompat.Builder(context, PROGRESS_CHANNEL)
         .setSmallIcon(R.drawable.ic_song_recognition)
-        .setContentTitle("Listening…")
-        .setContentText("Recognizing the song playing nearby")
+        .setContentTitle(context.appString(R.string.song_recognition_listening_title))
+        .setContentText(context.appString(R.string.song_recognition_listening_text))
         .setProgress(0, 0, true)
         .setOngoing(true)
         .setSilent(true)
         .addAction(
             0,
-            "Cancel",
+            context.appString(R.string.song_recognition_cancel),
             PendingIntent.getService(
                 context,
                 0,
@@ -85,9 +94,15 @@ class SongRecognitionNotifications(private val context: Context) {
         )
     }
 
-    fun notFound() = retry("Song not recognized", "Try again closer to the sound source")
+    fun notFound() = retry(
+        context.appString(R.string.song_recognition_not_found_title),
+        context.appString(R.string.song_recognition_not_found_text)
+    )
 
-    fun failed(message: String) = retry("Couldn't recognize the song", message)
+    fun failed(message: String) = retry(
+        context.appString(R.string.song_recognition_failed_title),
+        message
+    )
 
     private fun foundBuilder(title: String, artist: String): NotificationCompat.Builder {
         val query = if (artist.isEmpty()) title else "$artist $title"
@@ -102,13 +117,25 @@ class SongRecognitionNotifications(private val context: Context) {
             .setContentTitle(title)
             .setContentText(artist)
             .setContentIntent(search)
-            .addAction(0, "Find in ${appLabel()}", search)
+            .addAction(
+                0,
+                context.appString(R.string.song_recognition_find_in, appLabel()),
+                search
+            )
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
     }
 
     private fun foundToast(title: String, artist: String) =
-        if (artist.isEmpty()) "Recognized: $title" else "Recognized: $artist — $title"
+        if (artist.isEmpty()) {
+            context.appString(R.string.song_recognition_recognized, title)
+        } else {
+            context.appString(
+                R.string.song_recognition_recognized_with_artist,
+                artist,
+                title
+            )
+        }
 
     private fun retry(title: String, text: String) {
         val again = PendingIntent.getActivity(
@@ -123,7 +150,11 @@ class SongRecognitionNotifications(private val context: Context) {
                 .setSmallIcon(R.drawable.ic_song_recognition)
                 .setContentTitle(title)
                 .setContentText(text)
-                .addAction(0, "Try again", again)
+                .addAction(
+                    0,
+                    context.appString(R.string.song_recognition_try_again),
+                    again
+                )
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build(),

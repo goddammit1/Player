@@ -539,6 +539,11 @@ class AppDatabase {
     await _settingsDao.setSetting(await database, key, value);
   }
 
+  /// Как [setSetting], но ошибка записи не проглатывается.
+  Future<void> setSettingStrict(String key, String value) async {
+    await _settingsDao.setSettingStrict(await database, key, value);
+  }
+
   /// Удаляет настройку.
   Future<void> removeSetting(String key) async {
     await _settingsDao.removeSetting(await database, key);

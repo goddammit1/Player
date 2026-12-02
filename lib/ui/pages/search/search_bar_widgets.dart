@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../search/source_failure.dart';
+import '../../../search/source_failure_l10n.dart';
+import '../../../l10n/l10n.dart';
 
 /// Вложенный виджет «поиск через реф-колбэки». UI отделён от состояния:
 /// содержит только разметку и делегирует действия колбэкам, которые
@@ -131,7 +133,7 @@ class SearchPill extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    query.isEmpty ? 'Search...' : query,
+                    query.isEmpty ? context.l10n.searchPlaceholder : query,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -185,7 +187,7 @@ class SearchEmptyState extends StatelessWidget {
             Icon(Icons.search_rounded, color: colors.textTertiary, size: 48),
             const SizedBox(height: 12),
             Text(
-              message ?? 'Start typing to search',
+              message ?? context.l10n.searchStartTyping,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
@@ -282,7 +284,7 @@ class SearchSectionPlaceholder extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            'Searching peers…',
+            context.l10n.searchSearchingPeers,
             style: TextStyle(color: colors.textSecondary, fontSize: 13),
           ),
         ),
@@ -331,13 +333,13 @@ class SearchFilterChips extends StatelessWidget {
       children: [
         for (var i = 0; i < entries.length; i++) ...[
           if (i > 0) const SizedBox(width: 12),
-          _buildChip(entries[i].id as String),
+          _buildChip(context, entries[i].id as String),
         ],
       ],
     );
   }
 
-  Widget _buildChip(String id) {
+  Widget _buildChip(BuildContext context, String id) {
     final selected = id == currentSourceId;
     final unavailable = unavailableIds.contains(id);
     final failure = sourceFailures[id];
@@ -349,8 +351,13 @@ class SearchFilterChips extends StatelessWidget {
       dashed: unavailable,
       warning: warning,
       warningKey: ValueKey<String>('search-filter-warning-$id'),
-      semanticLabel: _labelFor(id, failure: failure, unavailable: unavailable),
-      tooltip: failure?.tooltip,
+      semanticLabel: _labelFor(
+        context,
+        id,
+        failure: failure,
+        unavailable: unavailable,
+      ),
+      tooltip: failure?.tooltip(context.l10n),
       // Выбранный чип снимается тапом и без соединения — иначе к «все
       // источники» не вернуться.
       onTap: unavailable && !selected && onUnavailableTap != null
@@ -361,6 +368,7 @@ class SearchFilterChips extends StatelessWidget {
   }
 
   String _labelFor(
+    BuildContext context,
     String id, {
     required SourceFailure? failure,
     required bool unavailable,
@@ -372,10 +380,14 @@ class SearchFilterChips extends StatelessWidget {
         break;
       }
     }
-    if (unavailable) return '$name, unavailable';
+    if (unavailable) {
+      return context.l10n.searchSourceUnavailable(name);
+    }
     if (failure != null) {
-      return '$name, last search failed (${failure.shortLabel}). '
-          'Select to retry.';
+      return context.l10n.searchSourceFailedSemantics(
+        name,
+        failure.shortLabel(context.l10n),
+      );
     }
     return name;
   }
@@ -485,7 +497,7 @@ class _SearchFilterIconButton extends StatelessWidget {
 
     if (!warning) return button;
     return Tooltip(
-      message: tooltip ?? 'Last search failed. Select the source to retry.',
+      message: tooltip ?? context.l10n.searchSourceFailedTooltip,
       child: button,
     );
   }

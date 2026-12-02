@@ -31,6 +31,16 @@ enum ProxyType {
   }
 }
 
+enum ProxyValidationError {
+  invalidHost,
+  invalidPort,
+  usernameMissing,
+  httpUsernameColon,
+  socks5PasswordMissing,
+  lineBreaks,
+  socks5TooLong,
+}
+
 /// Снимок настроек прокси. Неизменяемый: применяется к источникам целиком.
 class ProxySettings {
   const ProxySettings({
@@ -90,34 +100,57 @@ class ProxySettings {
   /// Валидация пользовательского ввода. `null` — всё в порядке.
   /// [requirePassword] false используется при разборе сохранённого JSON:
   /// пароль там не хранится и подставляется из keystore отдельно.
+  ///
+  /// Текст ошибки здесь английский — это контракт слоя данных и тестов.
+  /// UI берёт [validateError] и переводит его сам.
   String? validate({bool requirePassword = true}) {
+    return switch (validateError(requirePassword: requirePassword)) {
+      null => null,
+      ProxyValidationError.invalidHost =>
+        'Enter a proxy host, for example 127.0.0.1',
+      ProxyValidationError.invalidPort => 'Port must be between 1 and 65535',
+      ProxyValidationError.usernameMissing =>
+        'Enter a username or clear the password',
+      ProxyValidationError.httpUsernameColon =>
+        'HTTP Basic username cannot contain a colon',
+      ProxyValidationError.socks5PasswordMissing =>
+        'SOCKS5 password cannot be empty when a username is set',
+      ProxyValidationError.lineBreaks =>
+        'Username and password cannot contain line breaks',
+      ProxyValidationError.socks5TooLong =>
+        'SOCKS5 username and password must be 255 bytes or shorter',
+    };
+  }
+
+  /// Типизированная причина отказа для локализованного UI.
+  ProxyValidationError? validateError({bool requirePassword = true}) {
     if (isDirect) return null;
     if (normalizeHost(host) == null) {
-      return 'Enter a proxy host, for example 127.0.0.1';
+      return ProxyValidationError.invalidHost;
     }
     if (port < 1 || port > 65535) {
-      return 'Port must be between 1 and 65535';
+      return ProxyValidationError.invalidPort;
     }
     if (username.trim().isEmpty && password.isNotEmpty) {
-      return 'Enter a username or clear the password';
+      return ProxyValidationError.usernameMissing;
     }
     if (type == ProxyType.http && username.contains(':')) {
-      return 'HTTP Basic username cannot contain a colon';
+      return ProxyValidationError.httpUsernameColon;
     }
     if (requirePassword &&
         type == ProxyType.socks5 &&
         username.isNotEmpty &&
         password.isEmpty) {
-      return 'SOCKS5 password cannot be empty when a username is set';
+      return ProxyValidationError.socks5PasswordMissing;
     }
     if (username.contains(RegExp(r'[\r\n\x00]')) ||
         password.contains(RegExp(r'[\r\n\x00]'))) {
-      return 'Username and password cannot contain line breaks';
+      return ProxyValidationError.lineBreaks;
     }
     if (type == ProxyType.socks5 &&
         (utf8.encode(username).length > 255 ||
             utf8.encode(password).length > 255)) {
-      return 'SOCKS5 username and password must be 255 bytes or shorter';
+      return ProxyValidationError.socks5TooLong;
     }
     return null;
   }

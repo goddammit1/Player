@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../sources/soulseek_platform_channel.dart';
+import '../../l10n/l10n.dart';
 import '../widgets/back_button.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -64,15 +65,17 @@ class SettingsPage extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 0,
-                      bottom: 8 + NowPlayingOverlay.miniHeight +
+                      bottom:
+                          8 +
+                          NowPlayingOverlay.miniHeight +
                           MediaQuery.of(context).padding.bottom,
                     ),
                     children: [
                       _SectionTile(
                         colors: colors,
                         icon: Icons.palette_outlined,
-                        title: 'Appearance',
-                        subtitle: 'Change theme, search mode, haptics',
+                        title: context.l10n.appearanceTitle,
+                        subtitle: context.l10n.settingsAppearanceSubtitle,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const AppearancePage(),
@@ -82,17 +85,17 @@ class SettingsPage extends ConsumerWidget {
                       _SectionTile(
                         colors: colors,
                         icon: Icons.refresh_rounded,
-                        title: 'Cache',
-                        subtitle: 'Manage data for music, albums',
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(MaterialPageRoute(builder: (_) => const CachePage())),
+                        title: context.l10n.settingsCacheTitle,
+                        subtitle: context.l10n.settingsCacheSubtitle,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const CachePage()),
+                        ),
                       ),
                       _SectionTile(
                         colors: colors,
                         icon: Icons.language_rounded,
-                        title: 'Sources',
-                        subtitle: 'Muzmo mirror and availability',
+                        title: context.l10n.settingsSourcesTitle,
+                        subtitle: context.l10n.settingsSourcesSubtitle,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const SourcesPage(),
@@ -102,8 +105,8 @@ class SettingsPage extends ConsumerWidget {
                       _SectionTile(
                         colors: colors,
                         icon: Icons.wifi_tethering_rounded,
-                        title: 'Network',
-                        subtitle: 'HTTP or SOCKS5 proxy for sources',
+                        title: context.l10n.settingsNetworkTitle,
+                        subtitle: context.l10n.settingsNetworkSubtitle,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const NetworkPage(),
@@ -113,8 +116,8 @@ class SettingsPage extends ConsumerWidget {
                       _SectionTile(
                         colors: colors,
                         icon: Icons.storage_rounded,
-                        title: 'Backup',
-                        subtitle: 'Save your settings, playlists, history',
+                        title: context.l10n.settingsBackupTitle,
+                        subtitle: context.l10n.settingsBackupSubtitle,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const BackupPage()),
                         ),
@@ -122,8 +125,8 @@ class SettingsPage extends ConsumerWidget {
                       _SectionTile(
                         colors: colors,
                         icon: Icons.info_outline_rounded,
-                        title: 'About',
-                        subtitle: 'App version, github, updates',
+                        title: context.l10n.settingsAboutTitle,
+                        subtitle: context.l10n.settingsAboutSubtitle,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const AboutPage()),
                         ),
@@ -134,8 +137,8 @@ class SettingsPage extends ConsumerWidget {
                         _SectionTile(
                           colors: colors,
                           icon: Icons.hub_rounded,
-                          title: 'Soulseek',
-                          subtitle: 'P2P network, account, downloads',
+                          title: context.l10n.settingsSoulseekTitle,
+                          subtitle: context.l10n.settingsSoulseekSubtitle,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => const SoulseekSettingsPage(),
@@ -178,7 +181,7 @@ class _PageHeader extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         Text(
-          'Settings',
+          context.l10n.settingsTitle,
           style: TextStyle(
             color: colors.textPrimary,
             fontSize: 32,
@@ -225,7 +228,9 @@ class _SectionTile extends StatelessWidget {
         ),
       ),
       subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4), // ← отступ между title и subtitle
+        padding: const EdgeInsets.only(
+          top: 4,
+        ), // ← отступ между title и subtitle
         child: Text(
           subtitle,
           style: TextStyle(color: colors.textSecondary, fontSize: 14),

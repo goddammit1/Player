@@ -11,8 +11,7 @@ import '../widgets/playlist_reorder_scope.dart';
 import '../widgets/reorderable_playlist_card.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/playlist_import.dart';
-
-
+import '../../l10n/l10n.dart';
 
 import 'history_page.dart';
 import 'playlist_page.dart';
@@ -55,7 +54,7 @@ class HomePage extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Could not load playlists',
+                    context.l10n.homeCouldNotLoadPlaylists,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: colors.textPrimary,
@@ -120,7 +119,7 @@ class HomePage extends ConsumerWidget {
                                 16,
                               ),
                               child: Text(
-                                'Playlists',
+                                context.l10n.playlistsTitle,
                                 style: TextStyle(
                                   color: colors.textPrimary,
                                   fontSize: 32,
@@ -136,7 +135,7 @@ class HomePage extends ConsumerWidget {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                             child: Text(
-                              'Playlists',
+                              context.l10n.playlistsTitle,
                               style: TextStyle(
                                 color: colors.textPrimary,
                                 fontSize: 32,
@@ -396,7 +395,7 @@ class _SearchPill extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  'Search',
+                  context.l10n.homeSearch,
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 16,
@@ -542,7 +541,7 @@ class _AddNewCard extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Add new',
+            context.l10n.homeAddNew,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textPrimary,
@@ -573,7 +572,7 @@ class _AddNewCard extends ConsumerWidget {
               ListTile(
                 leading: Icon(Icons.add_rounded, color: colors.textPrimary),
                 title: Text(
-                  'Create empty playlist',
+                  context.l10n.homeCreateEmptyPlaylist,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -582,9 +581,11 @@ class _AddNewCard extends ConsumerWidget {
                   if (name == null || name.isEmpty) return;
                   final p = ref.read(playlistRepositoryProvider).create(name);
                   if (!context.mounted) return;
-                  Navigator.of(
-                    context,
-                  ).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlistId: p.id)));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistPage(playlistId: p.id),
+                    ),
+                  );
                 },
               ),
               ListTile(
@@ -593,7 +594,7 @@ class _AddNewCard extends ConsumerWidget {
                   color: colors.textPrimary,
                 ),
                 title: Text(
-                  'Import from file',
+                  context.l10n.homeImportFromFile,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -608,7 +609,7 @@ class _AddNewCard extends ConsumerWidget {
                     color: colors.textPrimary,
                   ),
                   title: Text(
-                    'Import from link',
+                    context.l10n.homeImportFromLink,
                     style: TextStyle(color: colors.textPrimary),
                   ),
                   onTap: () async {

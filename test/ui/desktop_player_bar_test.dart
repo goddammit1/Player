@@ -13,6 +13,7 @@ import 'package:rxdart/rxdart.dart';
 
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
+import 'package:player/l10n/app_localizations.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/desktop/desktop_player_bar.dart';
 
@@ -26,9 +27,18 @@ class _FakePlayer implements PlayerServiceInterface {
     required String artist,
     String? artworkUrl,
   }) async {}
-  _FakePlayer({Duration? duration}) : _dur = BehaviorSubject.seeded(duration);
+  _FakePlayer({Duration? duration, MediaItem? item})
+    : _dur = BehaviorSubject.seeded(duration),
+      _item =
+          item ??
+          const MediaItem(
+            id: 'muzmo_1',
+            title: 'эвтаназия',
+            artist: 'Psychosis, Pavshiy',
+          );
 
   final BehaviorSubject<Duration?> _dur;
+  final MediaItem _item;
 
   @override
   Stream<Duration?> get durationStream => _dur.stream;
@@ -38,17 +48,10 @@ class _FakePlayer implements PlayerServiceInterface {
       BehaviorSubject.seeded(Duration.zero).stream;
 
   @override
-  Stream<MediaItem?> get mediaItem => BehaviorSubject.seeded(
-    const MediaItem(
-      id: 'muzmo_1',
-      title: 'эвтаназия',
-      artist: 'Psychosis, Pavshiy',
-    ),
-  ).stream;
+  Stream<MediaItem?> get mediaItem => BehaviorSubject.seeded(_item).stream;
 
   @override
-  MediaItem? get mediaItemValue =>
-      const MediaItem(id: 'muzmo_1', title: 'эвтаназия', artist: 'Psychosis');
+  MediaItem? get mediaItemValue => _item;
 
   @override
   Stream<PlaybackState> get playbackState =>
@@ -182,11 +185,14 @@ class _FakePlayer implements PlayerServiceInterface {
   Future<void> clearQueue() async {}
 }
 
-Widget _wrap(_FakePlayer player) {
+Widget _wrap(_FakePlayer player, {Locale locale = const Locale('en')}) {
   return ProviderScope(
     overrides: [playerServiceProvider.overrideWithValue(player)],
-    child: const MaterialApp(
-      home: Scaffold(
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
           child: SizedBox(
@@ -247,6 +253,31 @@ void main() {
 
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('03:34'), findsOneWidget);
+  });
+
+  testWidgets('fallback artist is localized in the bar', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _wrap(
+        _FakePlayer(
+          duration: const Duration(minutes: 3),
+          item: const MediaItem(
+            id: 'soulseek_1',
+            title: 'Song',
+            artist: 'Unknown',
+            extras: {'artistIsFallback': true},
+          ),
+        ),
+        locale: const Locale('ru'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Неизвестный исполнитель'), findsOneWidget);
+    expect(find.text('Unknown'), findsNothing);
   });
 
   testWidgets('bar in MaterialApp.builder (above Overlay) does not throw', (

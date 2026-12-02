@@ -11,6 +11,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/app_localizations_en.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
+import '../l10n/known_error_l10n.dart';
 import '../../sources/soulseek_artwork_query.dart';
 import '../../sources/soulseek_models.dart';
 import 'artwork.dart';
@@ -112,7 +117,7 @@ class SoulseekTransferTile extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text.rich(
-                            _statusLine(t),
+                            _statusLine(context, t),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -131,7 +136,7 @@ class SoulseekTransferTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            ..._controls(t),
+            ..._controls(context.l10n, t),
           ],
         ),
       ),
@@ -140,7 +145,8 @@ class SoulseekTransferTile extends StatelessWidget {
 
   /// Строка под названием: формат · исполнитель · прогресс/статус.
   /// Скорость — суммой в заголовке группы.
-  TextSpan _statusLine(SoulseekTransferInfo t) {
+  TextSpan _statusLine(BuildContext context, SoulseekTransferInfo t) {
+    final l10n = context.l10n;
     final percent = ((t.progress ?? 0.0) * 100).clamp(0, 100).round();
     final parts = <InlineSpan>[];
     void add(String text, {Color? color}) {
@@ -155,16 +161,20 @@ class SoulseekTransferTile extends StatelessWidget {
 
     final format = _format(t);
     if (format != null) {
-      parts.add(TextSpan(
-        text: format,
-        style: TextStyle(
-          color: colors.textPrimary,
-          fontWeight: FontWeight.w600,
+      parts.add(
+        TextSpan(
+          text: format,
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ));
+      );
     }
     final artist = t.artist;
-    if (artist != null && artist.isNotEmpty) add(artist);
+    if (artist != null && artist.isNotEmpty) {
+      add(displayArtist(context, artist, fallback: true));
+    }
 
     switch (t.state) {
       case SoulseekTransferState.downloading:
@@ -172,36 +182,45 @@ class SoulseekTransferTile extends StatelessWidget {
         add('$percent%');
       case SoulseekTransferState.paused:
         add('$percent%');
-        add('Paused');
+        add(l10n.paused);
       case SoulseekTransferState.completed:
-        add(t.totalBytes > 0 ? humanBytes(t.totalBytes) : 'Completed');
+        add(
+          t.totalBytes > 0
+              ? context.humanBytes(t.totalBytes)
+              : l10n.transferCompleted,
+        );
       case SoulseekTransferState.failed:
-        add('Failed', color: Colors.redAccent);
+        add(l10n.failed, color: Colors.redAccent);
         final message = t.message;
-        if (message != null && message.isNotEmpty) add(message);
+        if (message != null && message.isNotEmpty) {
+          final localized = localizeKnownError(l10n, message);
+          if (localized != message || l10n.localeName.startsWith('en')) {
+            add(localized);
+          }
+        }
       case SoulseekTransferState.queuedRemotely:
-        add(soulseekQueueLabel(t));
+        add(soulseekQueueLabel(t, l10n: l10n));
       default:
-        add(_stateLabel(t.state));
+        add(_stateLabel(l10n, t.state));
     }
     return TextSpan(children: parts);
   }
 
-  List<Widget> _controls(SoulseekTransferInfo t) {
+  List<Widget> _controls(AppLocalizations l10n, SoulseekTransferInfo t) {
     final progress = t.progress ?? 0.0;
     switch (t.state) {
       case SoulseekTransferState.downloading:
         return [
           _IconTap(
             icon: Icons.close_rounded,
-            tooltip: 'Cancel',
+            tooltip: l10n.cancel,
             colors: colors,
             onTap: onCancel,
           ),
           _ProgressRing(
             value: progress,
             icon: Icons.pause_rounded,
-            tooltip: 'Pause',
+            tooltip: l10n.pause,
             colors: colors,
             onTap: onPause,
           ),
@@ -210,14 +229,14 @@ class SoulseekTransferTile extends StatelessWidget {
         return [
           _IconTap(
             icon: Icons.close_rounded,
-            tooltip: 'Cancel',
+            tooltip: l10n.cancel,
             colors: colors,
             onTap: onCancel,
           ),
           _ProgressRing(
             value: progress,
             icon: Icons.play_arrow_rounded,
-            tooltip: 'Resume',
+            tooltip: l10n.resume,
             colors: colors,
             onTap: onResume,
           ),
@@ -230,7 +249,7 @@ class SoulseekTransferTile extends StatelessWidget {
           _ProgressRing(
             value: 0,
             icon: Icons.close_rounded,
-            tooltip: 'Cancel',
+            tooltip: l10n.cancel,
             colors: colors,
             onTap: onCancel,
           ),
@@ -253,7 +272,7 @@ class SoulseekTransferTile extends StatelessWidget {
         return [
           _IconTap(
             icon: Icons.refresh_rounded,
-            tooltip: 'Retry',
+            tooltip: l10n.retry,
             colors: colors,
             onTap: onRetry,
             size: 22,
@@ -276,45 +295,46 @@ class SoulseekTransferTile extends StatelessWidget {
     return ext.toUpperCase();
   }
 
-  String _stateLabel(SoulseekTransferState s) {
+  String _stateLabel(AppLocalizations l10n, SoulseekTransferState s) {
     switch (s) {
       case SoulseekTransferState.idle:
-        return 'Idle';
+        return l10n.transferIdle;
       case SoulseekTransferState.connecting:
-        return 'Connecting';
+        return l10n.transferConnecting;
       case SoulseekTransferState.searching:
-        return 'Searching';
+        return l10n.transferSearching;
       case SoulseekTransferState.queued:
-        return 'Queued';
+        return l10n.queued;
       case SoulseekTransferState.queuedRemotely:
-        return 'Queued at peer';
+        return l10n.queuedAtPeer;
       case SoulseekTransferState.downloading:
-        return 'Downloading';
+        return l10n.downloading;
       case SoulseekTransferState.prebuffered:
-        return 'Prebuffered';
+        return l10n.transferPrebuffered;
       case SoulseekTransferState.completed:
-        return 'Completed';
+        return l10n.transferCompleted;
       case SoulseekTransferState.paused:
-        return 'Paused';
+        return l10n.paused;
       case SoulseekTransferState.failed:
-        return 'Failed';
+        return l10n.failed;
       case SoulseekTransferState.cancelled:
-        return 'Cancelled';
+        return l10n.transferCancelled;
     }
   }
 }
 
 /// Что известно об очереди у пира ([SoulseekTransferState.queuedRemotely]):
 /// место файла или почему его не узнать.
-String soulseekQueueLabel(SoulseekTransferInfo t) {
+String soulseekQueueLabel(SoulseekTransferInfo t, {AppLocalizations? l10n}) {
+  final strings = l10n ?? AppLocalizationsEn();
   final place = t.placeInQueue;
   return switch (t.queueStatus) {
     SoulseekQueueStatus.ok when place != null && place > 0 =>
-      'Queued at peer · #$place',
-    SoulseekQueueStatus.offline => 'Peer offline',
-    SoulseekQueueStatus.unreachable => 'Peer unreachable',
-    SoulseekQueueStatus.noResponse => 'Queued at peer · no reply',
-    _ => 'Queued at peer',
+      strings.queuedAtPeerPlace(place),
+    SoulseekQueueStatus.offline => strings.peerOffline,
+    SoulseekQueueStatus.unreachable => strings.peerUnreachable,
+    SoulseekQueueStatus.noResponse => strings.queuedAtPeerNoReply,
+    _ => strings.queuedAtPeer,
   };
 }
 

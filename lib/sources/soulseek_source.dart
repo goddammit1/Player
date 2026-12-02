@@ -632,6 +632,9 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       result.filename,
       result.sizeBytes,
     );
+    final extractedArtist = _extractArtistOrNull(result.filename);
+    final artist = extractedArtist ?? 'Unknown';
+    final artistMissing = extractedArtist == null;
 
     return TrackMetadataRepository.instance.apply(
       Track(
@@ -643,7 +646,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         id: cacheKey,
         sourceId: sourceId,
         title: extractTitle(result.filename),
-        artist: extractArtist(result.filename),
+        artist: artist,
         duration: result.durationSeconds != null
             ? Duration(seconds: result.durationSeconds!)
             : null,
@@ -660,6 +663,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
           'remoteFilename': result.filename,
           'sizeBytes': result.sizeBytes,
           'cacheKey': cacheKey,
+          if (artistMissing) 'artistUnknown': true,
           'extension': result.extension,
           'bitrate': result.bitrate,
           'sampleRate': result.sampleRate,
@@ -815,6 +819,21 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
     // localPath назван хэшем cacheKey и как название не годится.
     final remote = entry.remoteFilename;
     final hasRemote = remote != null && remote.isNotEmpty;
+    final artistFromEntry = entry.artist;
+    final hasEntryArtist =
+        artistFromEntry != null && artistFromEntry.isNotEmpty;
+    final extractedArtist = hasRemote ? _extractArtistOrNull(remote) : null;
+    // `Unknown` в записи может быть как буквальным именем, так и старым
+    // следом подстановки. Если путь даёт исполнителя — доверяем пути;
+    // если не даёт, заполненный `Unknown` считаем подстановкой.
+    final String? resolvedArtist;
+    if (hasEntryArtist && artistFromEntry == 'Unknown') {
+      resolvedArtist = extractedArtist;
+    } else {
+      resolvedArtist = hasEntryArtist ? artistFromEntry : extractedArtist;
+    }
+    final artist = resolvedArtist ?? 'Unknown';
+    final artistMissing = resolvedArtist == null;
 
     return TrackMetadataRepository.instance.apply(
       Track(
@@ -826,11 +845,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
             : hasRemote
             ? extractTitle(remote)
             : basenameWithoutExt(entry.localPath),
-        artist: (entry.artist != null && entry.artist!.isNotEmpty)
-            ? entry.artist!
-            : hasRemote
-            ? extractArtist(remote)
-            : 'Unknown',
+        artist: artist,
         duration: entry.durationSeconds != null
             ? Duration(seconds: entry.durationSeconds!)
             : null,
@@ -838,6 +853,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         extra: <String, dynamic>{
           'cacheKey': entry.cacheKey,
           if (extension.isNotEmpty) 'extension': extension,
+          if (artistMissing) 'artistUnknown': true,
           // Для [artworkQuery]: title/artist выдачи бывают сырыми
           // («09 Without Me», папка «1-10» вместо исполнителя).
           if (hasRemote) 'remoteFilename': remote,
@@ -912,7 +928,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       fileExtension: extension,
       // NEW-3: человекочитаемые метаданные для кэш-листа.
       title: track.title,
-      artist: track.artist,
+      artist: track.artistIsFallback ? null : track.artist,
       durationSeconds: track.duration?.inSeconds,
     );
 
@@ -1787,9 +1803,10 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
         cacheKey: peer.cacheKey,
         fileExtension: extension,
         // Без метаданных докачанный prefetch'ем файл попал бы в кэш-лист
-        // под хэш-именем.
+        // под хэш-именем. Подставленный исполнитель не сохраняем: при
+        // чтении кэша путь снова определит, что имени нет.
         title: track.title,
-        artist: track.artist,
+        artist: track.artistIsFallback ? null : track.artist,
         durationSeconds: track.duration?.inSeconds,
       );
       // Не ждём завершения — загрузка идёт в фоне через foreground service.
@@ -2140,7 +2157,13 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   /// 3. `…/Artist - Title.flac` → "Artist" (каталог-родитель)
   /// 4. Fallback → "Unknown"
   @visibleForTesting
-  String extractArtist(String filename) {
+  String extractArtist(String filename) =>
+      _extractArtistOrNull(filename) ?? 'Unknown';
+
+  /// Как [extractArtist], но `null` означает, что в пути исполнителя не было.
+  /// Буквальное имя `Unknown`, разобранное из `Unknown - Title.flac` или
+  /// `Unknown/Album/...`, возвращается строкой и не считается подстановкой.
+  String? _extractArtistOrNull(String filename) {
     final normalized = filename.replaceAll('\\', '/');
     final parts = normalized.split('/').where((p) => p.isNotEmpty).toList();
 
@@ -2166,7 +2189,7 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
       return parts[parts.length - 2];
     }
 
-    return 'Unknown';
+    return null;
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -2289,8 +2312,8 @@ class SoulseekSource implements TrackSource, ProgressiveSearchSource {
   String? identityKey(SoulseekSearchResult r) {
     final duration = r.durationSeconds;
     if (duration == null || duration <= 0) return null;
-    final artist = extractArtist(r.filename);
-    if (artist == 'Unknown') return null;
+    final artist = _extractArtistOrNull(r.filename);
+    if (artist == null) return null;
     return [
       artist,
       extractTitle(r.filename),

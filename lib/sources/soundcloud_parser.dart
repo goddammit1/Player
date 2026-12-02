@@ -10,8 +10,9 @@ import '../models/track.dart';
 /// Это верхний слой — сюда вынесена вся конвертация, чтобы сетевой
 /// [SoundCloudSource] занимался только запросами и резолвом стримов.
 abstract class SoundCloudParser {
-  static final RegExp clientIdRe =
-      RegExp(r'client_id\s*:\s*"([a-zA-Z0-9]{20,})"');
+  static final RegExp clientIdRe = RegExp(
+    r'client_id\s*:\s*"([a-zA-Z0-9]{20,})"',
+  );
 
   static Map<String, dynamic>? asMap(Object? data) {
     if (data is Map<String, dynamic>) return data;
@@ -103,16 +104,17 @@ abstract class SoundCloudParser {
       if (title.isEmpty) continue;
 
       final user = item['user'];
-      final artist = (user is Map ? user['username'] as String? : null)
-              ?.trim() ??
-          'Unknown';
+      final userArtist = (user is Map ? user['username'] as String? : null)
+          ?.trim();
+      final artistMissing = userArtist == null || userArtist.isEmpty;
+      final artist = artistMissing ? 'Unknown' : userArtist;
 
       final durationMs = item['duration'];
       final duration = durationMs is int
           ? Duration(milliseconds: durationMs)
           : (durationMs is num
-              ? Duration(milliseconds: durationMs.toInt())
-              : null);
+                ? Duration(milliseconds: durationMs.toInt())
+                : null);
 
       final artworkUrl = bestArtwork(item);
       final presetKbps = bitrateFromTranscoding(transcodings.first);
@@ -129,6 +131,7 @@ abstract class SoundCloudParser {
           qualityLabel: presetKbps != null ? '$presetKbps kbps' : null,
           extra: {
             'transcodings': transcodings,
+            if (artistMissing) 'artistUnknown': true,
             if (trackAuth != null && trackAuth.isNotEmpty)
               'trackAuthorization': trackAuth,
           },
@@ -138,7 +141,9 @@ abstract class SoundCloudParser {
       if (result.length >= limit) break;
     }
 
-    if (kDebugMode) debugPrint('[SoundCloud] Найдено треков (без DRM): ${result.length}');
+    if (kDebugMode) {
+      debugPrint('[SoundCloud] Найдено треков (без DRM): ${result.length}');
+    }
 
     return result;
   }

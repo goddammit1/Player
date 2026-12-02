@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import 'design/dimens.dart';
 import 'soulseek_downloads_indicator.dart';
 
@@ -156,7 +157,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
       height: Dimens.topBarHeight,
       child: Row(
         children: [
-          const SizedBox(width: Dimens.gap-4),
+          const SizedBox(width: Dimens.gap - 4),
           // Левый круглый логотип
           Container(
             width: Dimens.topBarHeight,
@@ -244,7 +245,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Recent searches',
+                              context.l10n.searchRecent,
                               style: TextStyle(
                                 color: colors.textSecondary,
                                 fontSize: 13,
@@ -261,7 +262,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                               foregroundColor: colors.textSecondary,
                               shape: const StadiumBorder(),
                             ),
-                            child: const Text('Clear all'),
+                            child: Text(context.l10n.searchClearAll),
                           ),
                         ],
                       ),
@@ -318,7 +319,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
                   fontWeight: FontWeight.w500,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Search',
+                  hintText: context.l10n.homeSearch,
                   hintStyle: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 24, // Подсказка увеличена до 24
@@ -335,10 +336,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
               valueListenable: _controller,
               builder: (context, value, child) {
                 if (value.text.isEmpty) return const SizedBox.shrink();
-                return _ClearButton(
-                  colors: colors,
-                  onClear: _onClear,
-                );
+                return _ClearButton(colors: colors, onClear: _onClear);
               },
             ),
           ],
@@ -387,7 +385,11 @@ class _HistoryRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.history_rounded, size: 20, color: colors.textSecondary),
+              Icon(
+                Icons.history_rounded,
+                size: 20,
+                color: colors.textSecondary,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -399,7 +401,7 @@ class _HistoryRow extends StatelessWidget {
               ),
               IconButton(
                 key: ValueKey('search_history_remove_$query'),
-                tooltip: 'Remove',
+                tooltip: context.l10n.remove,
                 iconSize: 18,
                 color: colors.textSecondary,
                 onPressed: onRemove,
@@ -415,10 +417,7 @@ class _HistoryRow extends StatelessWidget {
 
 /// Анимированная кнопка очистки с кружком подложки
 class _ClearButton extends StatefulWidget {
-  const _ClearButton({
-    required this.colors,
-    required this.onClear,
-  });
+  const _ClearButton({required this.colors, required this.onClear});
 
   final AppColors colors;
   final VoidCallback onClear;
@@ -485,11 +484,7 @@ class _ClearButtonState extends State<_ClearButton> {
                   curve: Curves.easeOut,
                   tween: ColorTween(end: targetColor),
                   builder: (context, color, child) {
-                    return Icon(
-                      Icons.close_rounded,
-                      color: color,
-                      size: 24,
-                    );
+                    return Icon(Icons.close_rounded, color: color, size: 24);
                   },
                 ),
               ),

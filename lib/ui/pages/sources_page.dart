@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../sources/muzmo_source.dart';
 import '../../sources/source_registry.dart';
 import '../desktop/desktop_layout.dart';
@@ -70,12 +71,12 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   }
 
   Future<void> _save() async {
+    final l10n = context.l10n;
     final normalized = MuzmoSource.normalizeBaseUrl(_mirrorController.text);
     if (normalized == null) {
       HapticHelper.error(ref: ref);
       setState(() {
-        _error = 'Enter a valid http(s) URL, for example '
-            '${MuzmoSource.defaultBaseUrl}';
+        _error = l10n.sourcesInvalidUrl(MuzmoSource.defaultBaseUrl);
       });
       return;
     }
@@ -84,23 +85,27 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       _error = null;
     });
     try {
-      await AppDatabase.instance.setSetting(MuzmoSource.settingsKey, normalized);
+      await AppDatabase.instance.setSetting(
+        MuzmoSource.settingsKey,
+        normalized,
+      );
       final source = SourceRegistry.instance.get('muzmo');
       if (source is MuzmoSource) source.setBaseUrl(normalized);
       if (!mounted) return;
       HapticHelper.success(ref: ref);
       setState(() => _mirrorController.text = normalized);
-      showSnack(context, 'Mirror saved. New searches use this address.');
+      showSnack(context, l10n.sourcesSaved);
     } catch (_) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = "Couldn't save the mirror on this device");
+      setState(() => _error = l10n.sourcesSaveFailed);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _reset() async {
+    final l10n = context.l10n;
     HapticHelper.medium(ref: ref);
     try {
       await AppDatabase.instance.removeSetting(MuzmoSource.settingsKey);
@@ -113,11 +118,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         _mirrorController.text = MuzmoSource.defaultBaseUrl;
         _error = null;
       });
-      showSnack(context, 'Default mirror restored');
+      showSnack(context, l10n.sourcesResetDone);
     } catch (_) {
       if (!mounted) return;
       HapticHelper.error(ref: ref);
-      setState(() => _error = "Couldn't reset the mirror");
+      setState(() => _error = l10n.sourcesResetFailed);
     }
   }
 
@@ -146,7 +151,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                     CircleBackButton(colors: colors),
                   const SizedBox(height: 16),
                   Text(
-                    'Sources',
+                    context.l10n.settingsSourcesTitle,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 32,
@@ -188,7 +193,8 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     return ListView(
       padding: EdgeInsets.only(
         top: 12,
-        bottom: 24 +
+        bottom:
+            24 +
             NowPlayingOverlay.miniHeight +
             MediaQuery.of(context).padding.bottom,
       ),
@@ -216,7 +222,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Mirror URL',
+                    context.l10n.sourcesMirrorUrl,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 15,
@@ -272,7 +278,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                     children: [
                       Expanded(
                         child: _ActionButton(
-                          label: 'Reset',
+                          label: context.l10n.reset,
                           colors: colors,
                           filled: false,
                           onTap: _saving ? null : _reset,
@@ -281,7 +287,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _ActionButton(
-                          label: _saving ? 'Saving…' : 'Save',
+                          label: _saving
+                              ? context.l10n.saving
+                              : context.l10n.save,
                           colors: colors,
                           filled: true,
                           onTap: _saving ? null : _save,
@@ -297,9 +305,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
           child: Text(
-            'Used for search and for resolving stream URLs. '
-            'Default: ${MuzmoSource.defaultBaseUrl}. '
-            'Cached results are not affected.',
+            context.l10n.sourcesDescription(MuzmoSource.defaultBaseUrl),
             style: TextStyle(
               color: colors.textTertiary,
               fontSize: 12,
@@ -332,9 +338,7 @@ class _ActionButton extends StatelessWidget {
       color: filled ? colors.accent : colors.elevatedVariant,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: filled
-            ? BorderSide.none
-            : BorderSide(color: colors.outline),
+        side: filled ? BorderSide.none : BorderSide(color: colors.outline),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

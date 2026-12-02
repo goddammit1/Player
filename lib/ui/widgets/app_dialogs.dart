@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/platform/haptic_helper.dart';
+import '../../l10n/l10n.dart';
 import '../../core/providers.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -25,12 +26,14 @@ Future<T?> _showConceptDialog<T>({
     pageBuilder: (ctx, _, _) => builder(ctx),
     transitionBuilder: (ctx, animation, _, child) {
       final curve = Curves.easeInOutQuart;
-      final scale = Tween<double>(begin: 0.7, end: 1.0)
-          .chain(CurveTween(curve: curve))
-          .animate(animation);
-      final fade = Tween<double>(begin: 0.0, end: 1.0)
-          .chain(CurveTween(curve: curve))
-          .animate(animation);
+      final scale = Tween<double>(
+        begin: 0.7,
+        end: 1.0,
+      ).chain(CurveTween(curve: curve)).animate(animation);
+      final fade = Tween<double>(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: curve)).animate(animation);
 
       return FadeTransition(
         opacity: fade,
@@ -49,9 +52,9 @@ Future<String?> showAppInputDialog({
   required String title,
   String? subtitle,
   String? initialValue,
-  String hintText = 'Write here...',
-  String confirmLabel = 'Save',
-  String cancelLabel = 'Cancel',
+  String? hintText,
+  String? confirmLabel,
+  String? cancelLabel,
   TextInputType? keyboardType,
   List<TextInputFormatter>? inputFormatters,
 }) {
@@ -61,25 +64,22 @@ Future<String?> showAppInputDialog({
       title: title,
       subtitle: subtitle,
       initialValue: initialValue,
-      hintText: hintText,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
+      hintText: hintText ?? context.l10n.writeHere,
+      confirmLabel: confirmLabel ?? context.l10n.save,
+      cancelLabel: cancelLabel ?? context.l10n.cancel,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
     ),
   );
 }
 
-Future<String?> showAddPlaylistDialog(
-  BuildContext context, [
-  WidgetRef? ref,
-]) {
+Future<String?> showAddPlaylistDialog(BuildContext context, [WidgetRef? ref]) {
   return showAppInputDialog(
     context: context,
-    title: 'Create Playlist',
-    subtitle: 'Evoke new feelings',
-    hintText: 'Write your mood...',
-    confirmLabel: 'Create',
+    title: context.l10n.createPlaylist,
+    subtitle: context.l10n.evokeNewFeelings,
+    hintText: context.l10n.writeYourMood,
+    confirmLabel: context.l10n.create,
   );
 }
 
@@ -204,8 +204,8 @@ Future<bool?> showAppConfirmDialog({
   required BuildContext context,
   required String title,
   required String subtitle,
-  String confirmLabel = 'Confirm',
-  String cancelLabel = 'Cancel',
+  String? confirmLabel,
+  String? cancelLabel,
   bool isDestructive = false,
 }) {
   return _showConceptDialog<bool>(
@@ -213,8 +213,8 @@ Future<bool?> showAppConfirmDialog({
     builder: (_) => _AppConfirmDialog(
       title: title,
       subtitle: subtitle,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel ?? context.l10n.confirm,
+      cancelLabel: cancelLabel ?? context.l10n.cancel,
       isDestructive: isDestructive,
     ),
   );
@@ -260,7 +260,9 @@ class _AppConfirmDialog extends ConsumerWidget {
         Expanded(
           child: _DialogButton(
             label: confirmLabel,
-            backgroundColor: isDestructive ? Colors.redAccent : colors.elevatedHi,
+            backgroundColor: isDestructive
+                ? Colors.redAccent
+                : colors.elevatedHi,
             foregroundColor: Colors.white,
             onTap: () {
               if (isDestructive) {
@@ -285,7 +287,7 @@ Future<void> showAppInfoDialog({
   required BuildContext context,
   required String title,
   required String subtitle,
-  String okLabel = 'OK',
+  String? okLabel,
 }) {
   return _showConceptDialog<void>(
     context: context,
@@ -299,7 +301,7 @@ Future<void> showAppInfoDialog({
           actions: [
             Expanded(
               child: _DialogButton(
-                label: okLabel,
+                label: okLabel ?? ctx.l10n.ok,
                 backgroundColor: colors.elevatedHi,
                 foregroundColor: Colors.white,
                 onTap: () {
@@ -356,6 +358,7 @@ class _AppReportDialog extends ConsumerStatefulWidget {
 
 class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
   String? _text;
+  Object? _error;
   bool _copied = false;
 
   @override
@@ -366,7 +369,7 @@ class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
         if (mounted) setState(() => _text = text);
       },
       onError: (Object e) {
-        if (mounted) setState(() => _text = 'Failed to build report: $e');
+        if (mounted) setState(() => _error = e);
       },
     );
   }
@@ -389,7 +392,9 @@ class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = ref.watch(animatedPaletteProvider);
-    final text = _text;
+    final text =
+        _text ??
+        (_error == null ? null : context.l10n.reportBuildFailed('$_error'));
     final ready = text != null;
 
     return _DialogFrame(
@@ -430,7 +435,7 @@ class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
       actions: [
         Expanded(
           child: _DialogButton(
-            label: 'Close',
+            label: context.l10n.close,
             backgroundColor: colors.elevated,
             foregroundColor: colors.textPrimary,
             onTap: () {
@@ -442,7 +447,7 @@ class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
         const SizedBox(width: 8),
         Expanded(
           child: _DialogButton(
-            label: _copied ? 'Copied' : 'Copy',
+            label: _copied ? context.l10n.copied : context.l10n.copy,
             backgroundColor: colors.elevated,
             foregroundColor: ready ? colors.textPrimary : colors.textTertiary,
             onTap: _copy,
@@ -451,7 +456,7 @@ class _AppReportDialogState extends ConsumerState<_AppReportDialog> {
         const SizedBox(width: 8),
         Expanded(
           child: _DialogButton(
-            label: 'Share',
+            label: context.l10n.share,
             backgroundColor: colors.elevatedHi,
             foregroundColor: ready ? Colors.white : colors.textTertiary,
             onTap: _share,
@@ -520,7 +525,8 @@ class _DialogFrame extends StatelessWidget {
                                 radius: 0.4,
                                 stops: const [0.0, 0.7],
                                 colors: [
-                                  glowColor ?? colors.elevatedHi.withValues(alpha: 0.5),
+                                  glowColor ??
+                                      colors.elevatedHi.withValues(alpha: 0.5),
                                   colors.background.withValues(alpha: 0.0),
                                 ],
                               ),
@@ -563,10 +569,7 @@ class _DialogFrame extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (body != null) ...[
-                  const SizedBox(height: 12),
-                  body!,
-                ],
+                if (body != null) ...[const SizedBox(height: 12), body!],
                 const SizedBox(height: 8),
                 Row(children: actions),
               ],

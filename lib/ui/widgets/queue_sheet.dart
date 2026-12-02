@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
 import '../../sources/conversion.dart';
 import '../widgets/track_settings_sheet.dart';
 import '../../core/player_service_interface.dart';
@@ -13,7 +15,6 @@ import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
 import '../../models/track.dart';
-
 
 String _formatDuration(Duration? d) {
   if (d == null) return '--:--';
@@ -140,9 +141,7 @@ class QueueSheet extends ConsumerWidget {
 
         // Fade содержимого: быстрый и только в самом конце сворачивания
         // (последние ~12% пути), поэтому почти не заметен.
-        final contentOpacity = isClosed
-            ? 0.0
-            : (t / 0.12).clamp(0.0, 1.0);
+        final contentOpacity = isClosed ? 0.0 : (t / 0.12).clamp(0.0, 1.0);
 
         final scrimOpacity = (t / QueueSheetController.partPosition * 0.5)
             .clamp(0.0, 0.5);
@@ -233,7 +232,8 @@ class _QueueBody extends StatelessWidget {
       maxHeight,
     );
 
-    return GestureDetector(                 // ← ОДИН GestureDetector на всю шторку
+    return GestureDetector(
+      // ← ОДИН GestureDetector на всю шторку
       behavior: HitTestBehavior.translucent,
       onVerticalDragUpdate: (details) {
         if (controller.isClosed) return;
@@ -262,7 +262,8 @@ class _QueueBody extends StatelessWidget {
                   height: contentHeight,
                   child: Column(
                     children: [
-                      Padding(              // ← убрали GestureDetector, оставили Padding
+                      Padding(
+                        // ← убрали GestureDetector, оставили Padding
                         padding: EdgeInsets.only(top: topPad),
                         child: _Header(
                           player: player,
@@ -359,7 +360,7 @@ class _Header extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              item?.artist ?? '',
+                              displayMediaArtist(context, item),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -419,7 +420,7 @@ class _Header extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Queue',
+                    context.l10n.queue,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 16,
@@ -427,7 +428,7 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '$count songs',
+                    context.l10n.songCount(count),
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 14,
@@ -477,7 +478,7 @@ class _ShuffleButton extends StatelessWidget {
               Icon(Icons.shuffle_rounded, color: colors.textPrimary, size: 24),
               const SizedBox(width: 12),
               Text(
-                'Shuffle',
+                context.l10n.shuffle,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 14,
@@ -536,7 +537,7 @@ class _RepeatButton extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    'Repeat',
+                    context.l10n.repeat,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 14,
@@ -635,95 +636,104 @@ class _QueueListState extends State<_QueueList> {
         builder: (context, qSnap) {
           final tracks = qSnap.data ?? const <Track>[];
           return StreamBuilder<int>(
-          stream: widget.player.currentIndexStream,
-          initialData: widget.player.currentIndex,
-          builder: (context, iSnap) {
-          final current = iSnap.data ?? -1;
-          // Ключ строки: id трека + номер его повтора в очереди. Позиция
-          // в ключ не входит — иначе при перестановке у всех сдвинутых
-          // строк менялся бы ключ и Flutter пересоздавал бы их.
-          final seen = <String, int>{};
-          final keys = <String>[];
-          for (final t in tracks) {
-            final n = seen.update(t.globalId, (v) => v + 1, ifAbsent: () => 0);
-            keys.add('${t.globalId}#$n');
-          }
-          final all = tracks.map((t) {
-            final art = ArtworkHelper.resolveEffectiveArtwork(
-              fallbackUrl: t.artworkUrl,
-              trackId: t.id,
-            );
-            return MediaItem(
-              id: t.globalId,
-              title: t.title,
-              artist: t.artist,
-              duration: t.duration,
-              artUri: art != null && art.isNotEmpty ? Uri.tryParse(art) : null,
-              extras: {
-                'sourceId': t.sourceId,
-                'trackId': t.id,
-                'originalArtworkUrl': t.artworkUrl,
-              },
-            );
-          }).toList();
+            stream: widget.player.currentIndexStream,
+            initialData: widget.player.currentIndex,
+            builder: (context, iSnap) {
+              final current = iSnap.data ?? -1;
+              // Ключ строки: id трека + номер его повтора в очереди. Позиция
+              // в ключ не входит — иначе при перестановке у всех сдвинутых
+              // строк менялся бы ключ и Flutter пересоздавал бы их.
+              final seen = <String, int>{};
+              final keys = <String>[];
+              for (final t in tracks) {
+                final n = seen.update(
+                  t.globalId,
+                  (v) => v + 1,
+                  ifAbsent: () => 0,
+                );
+                keys.add('${t.globalId}#$n');
+              }
+              final all = tracks.map((t) {
+                final art = ArtworkHelper.resolveEffectiveArtwork(
+                  fallbackUrl: t.artworkUrl,
+                  trackId: t.id,
+                );
+                return MediaItem(
+                  id: t.globalId,
+                  title: t.title,
+                  artist: t.artist,
+                  duration: t.duration,
+                  artUri: art != null && art.isNotEmpty
+                      ? Uri.tryParse(art)
+                      : null,
+                  extras: {
+                    'sourceId': t.sourceId,
+                    'trackId': t.id,
+                    'originalArtworkUrl': t.artworkUrl,
+                  },
+                );
+              }).toList();
 
-          if (current >= 0 && current != _lastCurrentIndex) {
-            _lastCurrentIndex = current;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _scrollToIndex(current, all.length);
-            });
-          }
+              if (current >= 0 && current != _lastCurrentIndex) {
+                _lastCurrentIndex = current;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _scrollToIndex(current, all.length);
+                });
+              }
 
-          if (all.isEmpty) {
-            return SizedBox.expand(
-              // ← растянуть
-              child: Center(
-                child: Text(
-                  'Queue is empty',
-                  style: TextStyle(color: widget.colors.textSecondary),
-                ),
-              ),
-            );
-          }
-
-          return ReorderableListView.builder(
-            scrollController: _scrollController,
-            padding: EdgeInsets.only(top: 2, bottom: 24 + widget.bottomInset),
-            itemCount: all.length,
-            proxyDecorator: _proxyDecorator,
-            onReorder: (oldIndex, newIndex) {
-              if (newIndex > oldIndex) newIndex -= 1;
-              widget.player.reorderQueueItem(oldIndex, newIndex);
-            },
-            itemBuilder: (context, index) {
-              final m = all[index];
-              final isCurrent = index == current;
-
-              if (isCurrent) {
-                return _QueueTile(
-                  key: ValueKey(keys[index]),
-                  index: index,
-                  media: m,
-                  isHighlighted: true,
-                  onTap: () {},
-                  onDismissed: null,
-                  colors: widget.colors,
+              if (all.isEmpty) {
+                return SizedBox.expand(
+                  // ← растянуть
+                  child: Center(
+                    child: Text(
+                      context.l10n.queueEmpty,
+                      style: TextStyle(color: widget.colors.textSecondary),
+                    ),
+                  ),
                 );
               }
 
-              return _DismissibleQueueTile(
-                enabled: widget.vibrationEnabled,
-                key: ValueKey(keys[index]),
-                index: index,
-                media: m,
-                isHighlighted: false,
-                onTap: () => widget.player.skipToQueueItem(index),
-                onDismissed: () => widget.player.removeFromQueue(index),
-                colors: widget.colors,
+              return ReorderableListView.builder(
+                scrollController: _scrollController,
+                padding: EdgeInsets.only(
+                  top: 2,
+                  bottom: 24 + widget.bottomInset,
+                ),
+                itemCount: all.length,
+                proxyDecorator: _proxyDecorator,
+                onReorder: (oldIndex, newIndex) {
+                  if (newIndex > oldIndex) newIndex -= 1;
+                  widget.player.reorderQueueItem(oldIndex, newIndex);
+                },
+                itemBuilder: (context, index) {
+                  final m = all[index];
+                  final isCurrent = index == current;
+
+                  if (isCurrent) {
+                    return _QueueTile(
+                      key: ValueKey(keys[index]),
+                      index: index,
+                      media: m,
+                      isHighlighted: true,
+                      onTap: () {},
+                      onDismissed: null,
+                      colors: widget.colors,
+                    );
+                  }
+
+                  return _DismissibleQueueTile(
+                    enabled: widget.vibrationEnabled,
+                    key: ValueKey(keys[index]),
+                    index: index,
+                    media: m,
+                    isHighlighted: false,
+                    onTap: () => widget.player.skipToQueueItem(index),
+                    onDismissed: () => widget.player.removeFromQueue(index),
+                    colors: widget.colors,
+                  );
+                },
               );
             },
-          );
-          },
           );
         },
       ),
@@ -822,7 +832,7 @@ class _QueueTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      media.artist ?? '',
+                      displayMediaArtist(context, media),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

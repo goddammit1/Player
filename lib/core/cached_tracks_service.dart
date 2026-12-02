@@ -250,6 +250,7 @@ class CachedTracksService {
       sourceId: parsed.sourceId,
       title: cacheId,
       artist: 'Unknown',
+      extra: const {'artistUnknown': true},
     );
   }
 

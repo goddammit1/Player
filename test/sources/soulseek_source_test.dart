@@ -398,6 +398,56 @@ void main() {
       expect(track.globalId, 'soulseek:ck_abc');
     });
 
+    test('буквальный Unknown из пути не считается подстановкой', () {
+      final fromPath = source.trackFromCacheEntry(
+        entry(
+          title: null,
+          artist: null,
+          remoteFilename: 'Unknown/Album/01 - Song.flac',
+        ),
+      );
+      expect(fromPath.artist, 'Unknown');
+      expect(fromPath.artistIsFallback, isFalse);
+
+      final fromMetadata = source.trackFromCacheEntry(
+        entry(artist: 'Unknown', remoteFilename: 'Unknown - Song.flac'),
+      );
+      expect(fromMetadata.artist, 'Unknown');
+      expect(fromMetadata.artistIsFallback, isFalse);
+    });
+
+    test('отсутствующий исполнитель в пути помечается подстановкой', () {
+      final track = source.trackFromCacheEntry(
+        entry(title: null, artist: null, remoteFilename: 'Studio take.flac'),
+      );
+      expect(track.artist, 'Unknown');
+      expect(track.artistIsFallback, isTrue);
+    });
+
+    test('старый Unknown без исполнителя в пути считается подстановкой', () {
+      final track = source.trackFromCacheEntry(
+        entry(
+          title: null,
+          artist: 'Unknown',
+          remoteFilename: 'Studio take.flac',
+        ),
+      );
+      expect(track.artist, 'Unknown');
+      expect(track.artistIsFallback, isTrue);
+    });
+
+    test('старый Unknown с реальным путём берёт исполнителя из пути', () {
+      final track = source.trackFromCacheEntry(
+        entry(
+          title: null,
+          artist: 'Unknown',
+          remoteFilename: 'Artist/Album/01 - Song.flac',
+        ),
+      );
+      expect(track.artist, 'Artist');
+      expect(track.artistIsFallback, isFalse);
+    });
+
     test('extra содержит cacheKey → resolveStreamUrl даёт cache hit', () async {
       channel.cacheEntry = entry();
       final track = source.trackFromCacheEntry(entry());
@@ -418,22 +468,26 @@ void main() {
     });
 
     test('без title — название из имени файла у пира, а не хэш', () {
-      final track = source.trackFromCacheEntry(entry(
-        title: null,
-        artist: null,
-        localPath: '/cache/0f3a9c.flac',
-        remoteFilename: r'@@music\Artist\Album\01 - Song.flac',
-      ));
+      final track = source.trackFromCacheEntry(
+        entry(
+          title: null,
+          artist: null,
+          localPath: '/cache/0f3a9c.flac',
+          remoteFilename: r'@@music\Artist\Album\01 - Song.flac',
+        ),
+      );
       expect(track.title, 'Song');
       expect(track.artist, 'Artist');
     });
 
     test('remoteFilename в extra — обложка ищется очищенным запросом', () {
-      final track = source.trackFromCacheEntry(entry(
-        title: '09 Without Me',
-        artist: '1-10',
-        remoteFilename: r'@@music\Halsey\Manic\09 Without Me.flac',
-      ));
+      final track = source.trackFromCacheEntry(
+        entry(
+          title: '09 Without Me',
+          artist: '1-10',
+          remoteFilename: r'@@music\Halsey\Manic\09 Without Me.flac',
+        ),
+      );
       // Отображение — как сохранено в записи.
       expect(track.title, '09 Without Me');
       final q = SoulseekSource.artworkQuery(track);
@@ -868,6 +922,31 @@ void main() {
       expect(channel.lastSearchQuery, 'query');
     });
 
+    test('marks a source-filled Unknown artist as fallback', () async {
+      channel.searchResults = [_searchResult(filename: 'Title.flac')];
+
+      final track = (await source.search('query')).single;
+
+      expect(track.artist, 'Unknown');
+      expect(track.extra['artistUnknown'], isTrue);
+      expect(track.artistIsFallback, isTrue);
+    });
+
+    test('keeps a literal Unknown artist from "-" or folder path', () async {
+      channel.searchResults = [
+        _searchResult(resultId: 'r1', filename: 'Unknown - Studio take.flac'),
+        _searchResult(resultId: 'r2', filename: 'Unknown/Album/Live take.flac'),
+      ];
+
+      final tracks = await source.search('query');
+
+      expect(tracks, hasLength(2));
+      for (final track in tracks) {
+        expect(track.artist, 'Unknown');
+        expect(track.artistIsFallback, isFalse);
+      }
+    });
+
     test(
       'ranks free slot, then short queue, then speed; stable on ties',
       () async {
@@ -1200,6 +1279,35 @@ void main() {
         expect(call['durationSeconds'], 240);
       },
     );
+
+    test('fallback artist is not written to the download metadata', () async {
+      channel.cacheEntry = null;
+      channel.downloadResult = const SoulseekDownloadResult(
+        downloadId: 'dl_ck_test',
+        result: 'dl_ck_test',
+        cacheHit: false,
+      );
+      channel.transferInfo = const SoulseekTransferInfo(
+        downloadId: 'dl_ck_test',
+        state: SoulseekTransferState.completed,
+        localPath: '/cache/done.flac',
+      );
+      final base = _makeTrack(remoteFilename: 'Studio take.flac');
+      final fallback = Track(
+        id: base.id,
+        sourceId: base.sourceId,
+        title: 'Studio take',
+        artist: 'Unknown',
+        artworkUrl: null,
+        qualityScore: base.qualityScore,
+        qualityLabel: base.qualityLabel,
+        extra: {...base.extra, 'artistUnknown': true},
+      );
+
+      await source.resolveStreamUrl(fallback);
+
+      expect(channel.startDownloadCalls.single['artist'], isNull);
+    });
 
     test('waits for download completion via getTransfer', () async {
       channel.cacheEntry = null;
@@ -1789,9 +1897,8 @@ void main() {
 
     // ── брошенные загрузки ──
 
-    Matcher throwsCode(String code) => throwsA(
-          isA<SoulseekException>().having((e) => e.code, 'code', code),
-        );
+    Matcher throwsCode(String code) =>
+        throwsA(isA<SoulseekException>().having((e) => e.code, 'code', code));
 
     test('player switched track while the peer queues the file → '
         'waiting stops, download cancelled', () async {
@@ -1806,23 +1913,25 @@ void main() {
       expect(channel.cancelledDownloads, ['dl_ck_test']);
     });
 
-    test('superseded by a new request for the same file → not cancelled',
-        () async {
-      source.downloadTimeout = const Duration(seconds: 5);
-      source.abandonedCancelDelay = const Duration(milliseconds: 20);
-      final first = source.createPlaybackSource(_makeTrack());
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+    test(
+      'superseded by a new request for the same file → not cancelled',
+      () async {
+        source.downloadTimeout = const Duration(seconds: 5);
+        source.abandonedCancelDelay = const Duration(milliseconds: 20);
+        final first = source.createPlaybackSource(_makeTrack());
+        await Future<void>.delayed(const Duration(milliseconds: 30));
 
-      source.cancelPendingPlayback();
-      final second = source.createPlaybackSource(_makeTrack());
-      await expectLater(first, throwsCode('PLAYBACK_SUPERSEDED'));
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      await partOf('dl_ck_test').writeAsBytes(List<int>.filled(150, 1));
+        source.cancelPendingPlayback();
+        final second = source.createPlaybackSource(_makeTrack());
+        await expectLater(first, throwsCode('PLAYBACK_SUPERSEDED'));
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        await partOf('dl_ck_test').writeAsBytes(List<int>.filled(150, 1));
 
-      expect(await second, isA<GrowingFile>());
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(channel.cancelledDownloads, isEmpty);
-    });
+        expect(await second, isA<GrowingFile>());
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        expect(channel.cancelledDownloads, isEmpty);
+      },
+    );
 
     test('a manual download survives the track switch', () async {
       source.downloadTimeout = const Duration(seconds: 5);
@@ -1961,39 +2070,77 @@ void main() {
 
     test('skips peers without a free upload slot', () async {
       channel.cacheEntry = null;
-      await source.prefetch(withSlots(primaryFree: false, alternateFree: false));
+      await source.prefetch(
+        withSlots(primaryFree: false, alternateFree: false),
+      );
       expect(channel.startDownloadCalls, isEmpty);
     });
 
-    test('takes an alternate with a free slot when the primary is busy',
-        () async {
-      channel.cacheEntry = null;
-      await source.prefetch(withSlots(primaryFree: false, alternateFree: true));
-      expect(channel.startDownloadCalls.single['peerUsername'], 'peer2');
+    test('prefetch keeps the fallback artist flag through the cache', () async {
+      channel.searchResults = [_searchResult(filename: 'Studio take.flac')];
+      final track = (await source.search('query')).single;
+      expect(track.artist, 'Unknown');
+      expect(track.artistIsFallback, isTrue);
+
+      await source.prefetch(track);
+      final call = channel.startDownloadCalls.single;
+      expect(call['artist'], isNull);
+
+      final cached = source.trackFromCacheEntry(
+        SoulseekCacheEntry(
+          cacheKey: call['cacheKey'] as String,
+          localPath: '/cache/studio.flac',
+          sizeBytes: call['sizeBytes'] as int,
+          complete: true,
+          pinned: false,
+          title: call['title'] as String?,
+          artist: call['artist'] as String?,
+          durationSeconds: call['durationSeconds'] as int?,
+          extension: call['fileExtension'] as String?,
+          remoteFilename: call['remoteFilename'] as String?,
+        ),
+      );
+      expect(cached.artist, 'Unknown');
+      expect(cached.artistIsFallback, isTrue);
     });
 
-    test('manual download ignores the slot and starts at the primary',
-        () async {
-      channel.cacheEntry = null;
-      await source.startManualDownload(
-        withSlots(primaryFree: false, alternateFree: true),
-      );
-      expect(channel.startDownloadCalls.single['peerUsername'], 'peer1');
-    });
+    test(
+      'takes an alternate with a free slot when the primary is busy',
+      () async {
+        channel.cacheEntry = null;
+        await source.prefetch(
+          withSlots(primaryFree: false, alternateFree: true),
+        );
+        expect(channel.startDownloadCalls.single['peerUsername'], 'peer2');
+      },
+    );
 
-    test('the next prefetch cancels the previous one that got no bytes',
-        () async {
-      channel.cacheEntry = null;
-      source.abandonedCancelDelay = Duration.zero;
-      channel.transfersById['dl_ck_a'] = const SoulseekTransferInfo(
-        downloadId: 'dl_ck_a',
-        state: SoulseekTransferState.queuedRemotely,
-      );
-      await source.prefetch(withSlots(primaryFree: true, cacheKey: 'ck_a'));
-      await source.prefetch(withSlots(primaryFree: true, cacheKey: 'ck_b'));
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(channel.cancelledDownloads, ['dl_ck_a']);
-    });
+    test(
+      'manual download ignores the slot and starts at the primary',
+      () async {
+        channel.cacheEntry = null;
+        await source.startManualDownload(
+          withSlots(primaryFree: false, alternateFree: true),
+        );
+        expect(channel.startDownloadCalls.single['peerUsername'], 'peer1');
+      },
+    );
+
+    test(
+      'the next prefetch cancels the previous one that got no bytes',
+      () async {
+        channel.cacheEntry = null;
+        source.abandonedCancelDelay = Duration.zero;
+        channel.transfersById['dl_ck_a'] = const SoulseekTransferInfo(
+          downloadId: 'dl_ck_a',
+          state: SoulseekTransferState.queuedRemotely,
+        );
+        await source.prefetch(withSlots(primaryFree: true, cacheKey: 'ck_a'));
+        await source.prefetch(withSlots(primaryFree: true, cacheKey: 'ck_b'));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(channel.cancelledDownloads, ['dl_ck_a']);
+      },
+    );
 
     test('a previous prefetch that is already downloading is kept', () async {
       channel.cacheEntry = null;
@@ -2122,24 +2269,24 @@ void main() {
       int bytes = 0,
       int speed = 0,
       String? errorCode,
-    }) =>
-        SoulseekTransferInfo(
-          downloadId: id,
-          state: state,
-          bytesReceived: bytes,
-          bytesPerSecond: speed,
-          totalBytes: 50000000,
-          queueStatus: status,
-          placeInQueue: place,
-          errorCode: errorCode,
-        );
+    }) => SoulseekTransferInfo(
+      downloadId: id,
+      state: state,
+      bytesReceived: bytes,
+      bytesPerSecond: speed,
+      totalBytes: 50000000,
+      queueStatus: status,
+      placeInQueue: place,
+      errorCode: errorCode,
+    );
 
     Future<void> emit(SoulseekTransferInfo info) async {
       channel.emitTransfer(info);
       await Future<void>.delayed(Duration.zero);
     }
 
-    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 20));
 
     setUp(() {
       now = DateTime(2026, 10, 19, 12);
@@ -2155,14 +2302,12 @@ void main() {
       expect(channel.startDownloadCalls.single['peerUsername'], 'peer1');
 
       await emit(queued('dl_ck_test'));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+      await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
       await settle();
       expect(channel.startDownloadCalls, hasLength(1));
 
       now = now.add(const Duration(minutes: 1));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+      await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
       await settle();
 
       expect(channel.startDownloadCalls, hasLength(2));
@@ -2174,45 +2319,60 @@ void main() {
       expect(source.sourcePeersFor(track).first, 'peer2');
     });
 
-    test('transferEventsFor follows the switch and hides the old cancel',
-        () async {
-      final track = withAlternate();
-      final seen = <SoulseekTransferInfo>[];
-      final sub = source.transferEventsFor(track).listen((e) => seen.add(e.transfer));
-      await source.startManualDownload(track);
+    test(
+      'transferEventsFor follows the switch and hides the old cancel',
+      () async {
+        final track = withAlternate();
+        final seen = <SoulseekTransferInfo>[];
+        final sub = source
+            .transferEventsFor(track)
+            .listen((e) => seen.add(e.transfer));
+        await source.startManualDownload(track);
 
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 30));
-      await settle();
-      final nextId = channel.startDownloadCalls.last['downloadId'] as String;
-      expect(nextId, isNot('dl_ck_test'));
+        await emit(
+          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 30),
+        );
+        await settle();
+        final nextId = channel.startDownloadCalls.last['downloadId'] as String;
+        expect(nextId, isNot('dl_ck_test'));
 
-      await emit(
-          queued('dl_ck_test', state: SoulseekTransferState.cancelled));
-      await emit(queued(nextId,
-          state: SoulseekTransferState.downloading, bytes: 4096, speed: 100));
-      await settle();
-      await sub.cancel();
+        await emit(
+          queued('dl_ck_test', state: SoulseekTransferState.cancelled),
+        );
+        await emit(
+          queued(
+            nextId,
+            state: SoulseekTransferState.downloading,
+            bytes: 4096,
+            speed: 100,
+          ),
+        );
+        await settle();
+        await sub.cancel();
 
-      expect(seen.map((t) => (t.downloadId, t.state)), [
-        ('dl_ck_test', SoulseekTransferState.queuedRemotely),
-        (nextId, SoulseekTransferState.downloading),
-      ]);
-    });
+        expect(seen.map((t) => (t.downloadId, t.state)), [
+          ('dl_ck_test', SoulseekTransferState.queuedRemotely),
+          (nextId, SoulseekTransferState.downloading),
+        ]);
+      },
+    );
 
     test('place unchanged past stalledAfter → switch', () async {
       await source.startManualDownload(withAlternate());
       await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4));
+        queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4),
+      );
       now = now.add(const Duration(minutes: 9));
       await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4));
+        queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4),
+      );
       await settle();
       expect(channel.startDownloadCalls, hasLength(1));
 
       now = now.add(const Duration(minutes: 2));
       await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4));
+        queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 4),
+      );
       await settle();
       expect(channel.startDownloadCalls.last['peerUsername'], 'peer2');
     });
@@ -2221,7 +2381,8 @@ void main() {
       await source.startManualDownload(withAlternate());
       for (var place = 12; place >= 2; place -= 2) {
         await emit(
-            queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: place));
+          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: place),
+        );
         now = now.add(const Duration(minutes: 3));
       }
       await settle();
@@ -2245,9 +2406,13 @@ void main() {
 
     test('a failed download moves on without cancelling', () async {
       await source.startManualDownload(withAlternate());
-      await emit(queued('dl_ck_test',
+      await emit(
+        queued(
+          'dl_ck_test',
           state: SoulseekTransferState.failed,
-          errorCode: 'TransferRejectedException'));
+          errorCode: 'TransferRejectedException',
+        ),
+      );
       await settle();
       expect(channel.startDownloadCalls.last['peerUsername'], 'peer2');
       expect(channel.cancelledDownloads, isEmpty);
@@ -2255,78 +2420,102 @@ void main() {
 
     test('a failure that is not the peer\'s does not switch', () async {
       await source.startManualDownload(withAlternate());
-      await emit(queued('dl_ck_test',
-          state: SoulseekTransferState.failed, errorCode: 'NOT_CONNECTED'));
+      await emit(
+        queued(
+          'dl_ck_test',
+          state: SoulseekTransferState.failed,
+          errorCode: 'NOT_CONNECTED',
+        ),
+      );
       await settle();
       expect(channel.startDownloadCalls, hasLength(1));
     });
 
-    test('data flowing → no switch even when the queue looked stalled',
-        () async {
-      await source.startManualDownload(withAlternate());
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 1));
-      await emit(queued('dl_ck_test',
-          state: SoulseekTransferState.downloading, bytes: 8192, speed: 500));
-      now = now.add(const Duration(hours: 1));
-      await emit(queued('dl_ck_test',
-          state: SoulseekTransferState.downloading, bytes: 9000, speed: 500));
-      await settle();
-      expect(channel.startDownloadCalls, hasLength(1));
-    });
+    test(
+      'data flowing → no switch even when the queue looked stalled',
+      () async {
+        await source.startManualDownload(withAlternate());
+        await emit(
+          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 1),
+        );
+        await emit(
+          queued(
+            'dl_ck_test',
+            state: SoulseekTransferState.downloading,
+            bytes: 8192,
+            speed: 500,
+          ),
+        );
+        now = now.add(const Duration(hours: 1));
+        await emit(
+          queued(
+            'dl_ck_test',
+            state: SoulseekTransferState.downloading,
+            bytes: 9000,
+            speed: 500,
+          ),
+        );
+        await settle();
+        expect(channel.startDownloadCalls, hasLength(1));
+      },
+    );
 
-    test('Android "downloading" before the peer answers is not a start',
-        () async {
-      await source.startManualDownload(withAlternate());
-      // Слот занят, мост ещё не спросил пира.
-      await emit(
-          queued('dl_ck_test', state: SoulseekTransferState.downloading));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
-      now = now.add(const Duration(minutes: 1));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
-      await settle();
-      expect(channel.startDownloadCalls.last['peerUsername'], 'peer2');
-    });
+    test(
+      'Android "downloading" before the peer answers is not a start',
+      () async {
+        await source.startManualDownload(withAlternate());
+        // Слот занят, мост ещё не спросил пира.
+        await emit(
+          queued('dl_ck_test', state: SoulseekTransferState.downloading),
+        );
+        await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+        now = now.add(const Duration(minutes: 1));
+        await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+        await settle();
+        expect(channel.startDownloadCalls.last['peerUsername'], 'peer2');
+      },
+    );
 
     test('paused by the user → no switch', () async {
       await source.startManualDownload(withAlternate());
       await emit(queued('dl_ck_test'));
-      await emit(
-          queued('dl_ck_test', state: SoulseekTransferState.paused));
+      await emit(queued('dl_ck_test', state: SoulseekTransferState.paused));
       now = now.add(const Duration(hours: 1));
-      await emit(
-          queued('dl_ck_test', state: SoulseekTransferState.paused));
+      await emit(queued('dl_ck_test', state: SoulseekTransferState.paused));
       await settle();
       expect(channel.startDownloadCalls, hasLength(1));
     });
 
     test('no other source → keeps waiting at the peer', () async {
       await source.startManualDownload(withAlternate(alternate: false));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
-      await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+      await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
+      await emit(queued('dl_ck_test', status: SoulseekQueueStatus.offline));
       await settle();
       expect(channel.startDownloadCalls, hasLength(1));
       expect(channel.cancelledDownloads, isEmpty);
-      expect(source.activeDownloadIdFor(withAlternate(alternate: false)),
-          'dl_ck_test');
+      expect(
+        source.activeDownloadIdFor(withAlternate(alternate: false)),
+        'dl_ck_test',
+      );
     });
 
-    test('Download again after a switch continues at the alternate',
-        () async {
+    test('Download again after a switch continues at the alternate', () async {
       final track = withAlternate();
       await source.startManualDownload(track);
       await emit(
-          queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 50));
+        queued('dl_ck_test', status: SoulseekQueueStatus.ok, place: 50),
+      );
       await settle();
       final nextId = channel.startDownloadCalls.last['downloadId'];
 
       // Наблюдение закончилось (загрузка у запасного упала с ошибкой не пира).
-      await emit(queued(nextId as String,
-          state: SoulseekTransferState.failed, errorCode: 'NOT_CONNECTED'));
+      await emit(
+        queued(
+          nextId as String,
+          state: SoulseekTransferState.failed,
+          errorCode: 'NOT_CONNECTED',
+        ),
+      );
       await settle();
       await source.startManualDownload(track);
       expect(channel.startDownloadCalls.last['peerUsername'], 'peer2');
@@ -2737,22 +2926,24 @@ void main() {
       expect(tracks[2].extra.containsKey('folderKey'), isFalse);
     });
 
-    test('files of one response sharing a resultId still form the folder',
-        () async {
-      // Старый мост собирал resultId из file.Code — одинаковый у всех
-      // файлов ответа; от папки оставался один первый файл.
-      channel.searchResults = [
-        for (final name in ['01 - Battery', '02 - Master of Puppets'])
-          _searchResult(
-            resultId: 'req_0_1',
-            username: 'peerA',
-            filename: 'Metallica\\Master of Puppets\\$name.flac',
-          ),
-      ];
-      final tracks = await source.search('metallica master of puppets');
-      expect(tracks.map((t) => t.title), ['Battery', 'Master of Puppets']);
-      expect(tracks.every((t) => t.extra['folderKey'] != null), isTrue);
-    });
+    test(
+      'files of one response sharing a resultId still form the folder',
+      () async {
+        // Старый мост собирал resultId из file.Code — одинаковый у всех
+        // файлов ответа; от папки оставался один первый файл.
+        channel.searchResults = [
+          for (final name in ['01 - Battery', '02 - Master of Puppets'])
+            _searchResult(
+              resultId: 'req_0_1',
+              username: 'peerA',
+              filename: 'Metallica\\Master of Puppets\\$name.flac',
+            ),
+        ];
+        final tracks = await source.search('metallica master of puppets');
+        expect(tracks.map((t) => t.title), ['Battery', 'Master of Puppets']);
+        expect(tracks.every((t) => t.extra['folderKey'] != null), isTrue);
+      },
+    );
 
     test(
       'same folder content at another peer → folderPeers, not a copy',
@@ -3006,61 +3197,71 @@ void main() {
 
     test('wildcardQuery replaces the first letter of words of 3+ chars', () {
       expect(SoulseekSource.wildcardQuery('deftones'), '*eftones');
-      expect(SoulseekSource.wildcardQuery('Deftones  white pony'),
-          '*eftones *hite *ony');
-      expect(SoulseekSource.wildcardQuery('pink floyd dark side of the moon'),
-          '*ink *loyd *ark *ide of *he *oon');
+      expect(
+        SoulseekSource.wildcardQuery('Deftones  white pony'),
+        '*eftones *hite *ony',
+      );
+      expect(
+        SoulseekSource.wildcardQuery('pink floyd dark side of the moon'),
+        '*ink *loyd *ark *ide of *he *oon',
+      );
       expect(SoulseekSource.wildcardQuery('*eftones -live'), isNull);
       expect(SoulseekSource.wildcardQuery('ab cd'), isNull);
     });
 
-    test('no results → repeated with wildcards under the same requestId',
-        () async {
-      channel.searchResults = [];
-      channel.searchResultsByQuery['*eftones'] = [_searchResult()];
-      final tracks = await source.search('deftones');
-      expect(channel.searchQueries, ['deftones', '*eftones']);
-      expect(tracks, hasLength(1));
-      // Повтор нашёл треки — выдача кэшируется под исходным запросом.
-      await source.search('deftones');
-      expect(channel.searchCalls, 2);
-    });
+    test(
+      'no results → repeated with wildcards under the same requestId',
+      () async {
+        channel.searchResults = [];
+        channel.searchResultsByQuery['*eftones'] = [_searchResult()];
+        final tracks = await source.search('deftones');
+        expect(channel.searchQueries, ['deftones', '*eftones']);
+        expect(tracks, hasLength(1));
+        // Повтор нашёл треки — выдача кэшируется под исходным запросом.
+        await source.search('deftones');
+        expect(channel.searchCalls, 2);
+      },
+    );
 
-    test('no answer within the retry delay → native search is cancelled',
-        () async {
-      source.wildcardRetryDelay = const Duration(milliseconds: 20);
-      channel.searchGate = Completer();
-      final result = source.search('deftones');
-      await Future<void>.delayed(Duration.zero);
-      final requestId = channel.lastRequestId;
+    test(
+      'no answer within the retry delay → native search is cancelled',
+      () async {
+        source.wildcardRetryDelay = const Duration(milliseconds: 20);
+        channel.searchGate = Completer();
+        final result = source.search('deftones');
+        await Future<void>.delayed(Duration.zero);
+        final requestId = channel.lastRequestId;
 
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(channel.cancelledSearches, [requestId]);
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        expect(channel.cancelledSearches, [requestId]);
 
-      // Отменённый натив возвращает пустое накопленное → повтор с `*`.
-      final gate = channel.searchGate!;
-      channel.searchGate = null;
-      channel.searchResultsByQuery['*eftones'] = [_searchResult()];
-      gate.complete([]);
-      expect(await result, hasLength(1));
-      expect(channel.searchQueries, ['deftones', '*eftones']);
-      expect(channel.lastRequestId, requestId);
-    });
+        // Отменённый натив возвращает пустое накопленное → повтор с `*`.
+        final gate = channel.searchGate!;
+        channel.searchGate = null;
+        channel.searchResultsByQuery['*eftones'] = [_searchResult()];
+        gate.complete([]);
+        expect(await result, hasLength(1));
+        expect(channel.searchQueries, ['deftones', '*eftones']);
+        expect(channel.lastRequestId, requestId);
+      },
+    );
 
-    test('an answer before the retry delay keeps the original search',
-        () async {
-      source.wildcardRetryDelay = const Duration(milliseconds: 20);
-      channel.searchGate = Completer();
-      final result = source.search('deftones');
-      await Future<void>.delayed(Duration.zero);
-      channel.emitProgress([_searchResult()]);
+    test(
+      'an answer before the retry delay keeps the original search',
+      () async {
+        source.wildcardRetryDelay = const Duration(milliseconds: 20);
+        channel.searchGate = Completer();
+        final result = source.search('deftones');
+        await Future<void>.delayed(Duration.zero);
+        channel.emitProgress([_searchResult()]);
 
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(channel.cancelledSearches, isEmpty);
-      channel.searchGate!.complete([_searchResult()]);
-      expect(await result, hasLength(1));
-      expect(channel.searchQueries, ['deftones']);
-    });
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        expect(channel.cancelledSearches, isEmpty);
+        channel.searchGate!.complete([_searchResult()]);
+        expect(await result, hasLength(1));
+        expect(channel.searchQueries, ['deftones']);
+      },
+    );
 
     test('failed search is not cached', () async {
       channel.searchError = const SoulseekException('NOT_CONNECTED', 'x');

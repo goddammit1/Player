@@ -25,7 +25,6 @@ class SoulseekNotification(private val context: Context) {
 
     companion object {
         const val CHANNEL_ID = "soulseek_service"
-        private const val CHANNEL_NAME = "Soulseek Transfers"
         const val NOTIFICATION_ID = 42137
 
         // Action-ключи для PendingIntent (broadcast в сервис).
@@ -38,23 +37,27 @@ class SoulseekNotification(private val context: Context) {
         createNotificationChannel()
     }
 
-    /** Создаёт notification channel (Android 8+). Идемпотентно. */
+    /** Создаёт или обновляет notification channel (Android 8+). */
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            val existing = manager?.getNotificationChannel(CHANNEL_ID)
-            if (existing == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Soulseek P2P file transfer status"
-                    setShowBadge(false)
-                }
-                manager.createNotificationChannel(channel)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.appString(R.string.soulseek_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.appString(
+                    R.string.soulseek_channel_description
+                )
+                setShowBadge(false)
             }
+            manager?.createNotificationChannel(channel)
         }
+    }
+
+    /** Обновляет имя канала после смены языка приложения. */
+    fun refreshChannel() {
+        createNotificationChannel()
     }
 
     /**
@@ -77,17 +80,19 @@ class SoulseekNotification(private val context: Context) {
 
         // Заголовок: статус соединения.
         val connectionText = when (connectionState) {
-            ConnectionState.CONNECTED -> "Soulseek: Connected"
-            ConnectionState.CONNECTING -> "Soulseek: Connecting…"
-            ConnectionState.RECONNECTING -> "Soulseek: Reconnecting…"
-            ConnectionState.FAILED -> "Soulseek: Connection failed"
-            ConnectionState.DISCONNECTED -> "Soulseek: Disconnected"
+            ConnectionState.CONNECTED -> context.appString(R.string.soulseek_connected)
+            ConnectionState.CONNECTING -> context.appString(R.string.soulseek_connecting)
+            ConnectionState.RECONNECTING -> context.appString(R.string.soulseek_reconnecting)
+            ConnectionState.FAILED -> context.appString(R.string.soulseek_connection_failed)
+            ConnectionState.DISCONNECTED -> context.appString(R.string.soulseek_disconnected)
         }
         builder.setContentTitle(connectionText)
 
         // Текст: активные загрузки.
         if (activeTransfers.isEmpty()) {
-            builder.setContentText("No active transfers")
+            builder.setContentText(
+                context.appString(R.string.soulseek_no_active_transfers)
+            )
                 .setProgress(0, 0, false)
         } else {
             val downloading = activeTransfers.filter { it.state == TransferState.DOWNLOADING }
@@ -97,15 +102,31 @@ class SoulseekNotification(private val context: Context) {
                 val percent = if (first.totalBytes > 0) {
                     ((first.bytesReceived * 100) / first.totalBytes).toInt()
                 } else 0
-                builder.setContentText("$shortName — $percent%")
+                builder.setContentText(
+                    context.appString(
+                        R.string.soulseek_downloading_item,
+                        shortName,
+                        percent
+                    )
+                )
                     .setProgress(100, percent, first.totalBytes <= 0)
 
                 if (downloading.size > 1) {
-                    builder.setSubText("+${downloading.size - 1} more downloading")
+                    builder.setSubText(
+                        context.appString(
+                            R.string.soulseek_more_downloading,
+                            downloading.size - 1
+                        )
+                    )
                 }
             } else {
                 // Все в очереди/подключении.
-                builder.setContentText("${activeTransfers.size} transfer(s) queued")
+                builder.setContentText(
+                    context.appString(
+                        R.string.soulseek_queued_transfers,
+                        activeTransfers.size
+                    )
+                )
                     .setProgress(0, 0, true)
             }
 
@@ -152,7 +173,7 @@ class SoulseekNotification(private val context: Context) {
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
         return NotificationCompat.Action.Builder(
             android.R.drawable.ic_media_pause,
-            "Pause All",
+            context.appString(R.string.soulseek_pause_all),
             pendingIntent
         ).build()
     }
@@ -174,7 +195,7 @@ class SoulseekNotification(private val context: Context) {
         )
         return NotificationCompat.Action.Builder(
             android.R.drawable.ic_menu_close_clear_cancel,
-            "Cancel",
+            context.appString(R.string.soulseek_cancel),
             pendingIntent
         ).build()
     }

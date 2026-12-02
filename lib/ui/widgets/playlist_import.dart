@@ -14,6 +14,8 @@ import '../../core/backup/playlist_backup.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../core/repositories/playlist_repository.dart';
 import '../../core/share/playlist_share_service.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import 'app_dialogs.dart';
 import 'playlist_share_link.dart' show runWithProgress;
 import 'snack.dart';
@@ -29,7 +31,11 @@ Future<void> importPlaylistFromFile(BuildContext context, WidgetRef ref) async {
   } catch (e) {
     if (!context.mounted) return;
     HapticHelper.error(ref: ref);
-    _showInfo(context, title: 'Import failed', body: e.toString());
+    _showInfo(
+      context,
+      title: context.l10n.importFailed,
+      body: localizeKnownError(context.l10n, e),
+    );
     return;
   }
 
@@ -45,8 +51,8 @@ Future<void> importPlaylistFromFile(BuildContext context, WidgetRef ref) async {
     HapticHelper.success(ref: ref);
     _showInfo(
       context,
-      title: 'Import complete',
-      body: 'Added: ${result.added}',
+      title: context.l10n.importComplete,
+      body: context.l10n.importAdded(result.added),
     );
   } catch (e) {
     if (!context.mounted) return;
@@ -54,8 +60,8 @@ Future<void> importPlaylistFromFile(BuildContext context, WidgetRef ref) async {
     HapticHelper.error(ref: ref);
     _showInfo(
       context,
-      title: 'Import failed',
-      body: e is FormatException ? e.message : e.toString(),
+      title: context.l10n.importFailed,
+      body: localizeKnownError(context.l10n, e),
     );
   }
 }
@@ -83,13 +89,13 @@ Future<void> importPlaylistFromLink(
     if (!context.mounted) return;
     input = await showAppInputDialog(
       context: context,
-      title: 'Import from link',
-      subtitle: 'Paste a shared playlist link',
+      title: context.l10n.importFromLinkTitle,
+      subtitle: context.l10n.pasteShareLink,
       initialValue: clip != null && PlaylistShareService.containsShareLink(clip)
           ? clip.trim()
           : null,
-      hintText: 'https://…/p/…',
-      confirmLabel: 'Import',
+      hintText: context.l10n.shareLinkHint,
+      confirmLabel: context.l10n.importAction,
       keyboardType: TextInputType.url,
     );
   }
@@ -106,9 +112,9 @@ Future<void> importPlaylistFromLink(
       final count = playlist.tracks.length;
       final ok = await showAppConfirmDialog(
         context: context,
-        title: 'Import playlist?',
-        subtitle: '"${playlist.name}" · $count ${count == 1 ? 'track' : 'tracks'}',
-        confirmLabel: 'Import',
+        title: context.l10n.importPlaylistTitle,
+        subtitle: context.l10n.playlistShareSummary(playlist.name, count),
+        confirmLabel: context.l10n.importAction,
       );
       if (ok != true || !context.mounted) return;
     }
@@ -116,14 +122,14 @@ Future<void> importPlaylistFromLink(
     await PlaylistRepository.instance.importPlaylists([playlist]);
     if (!context.mounted) return;
     HapticHelper.success(ref: ref);
-    showSuccessSnack(context, 'Playlist "${playlist.name}" added');
+    showSuccessSnack(context, context.l10n.playlistAdded(playlist.name));
   } catch (e) {
     if (!context.mounted) return;
     HapticHelper.error(ref: ref);
     _showInfo(
       context,
-      title: 'Import failed',
-      body: e is PlaylistShareException ? e.message : e.toString(),
+      title: context.l10n.importFailed,
+      body: localizeKnownError(context.l10n, e),
     );
   }
 }
@@ -133,10 +139,5 @@ void _showInfo(
   required String title,
   required String body,
 }) {
-  showAppInfoDialog(
-    context: context,
-    title: title,
-    subtitle: body,
-    okLabel: 'OK',
-  );
+  showAppInfoDialog(context: context, title: title, subtitle: body);
 }

@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rxdart/rxdart.dart';
@@ -13,6 +14,8 @@ import '../../core/providers.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/artwork.dart';
 import '../widgets/sleep_timer_sheet.dart';
+import '../l10n/display_text.dart';
+import '../../l10n/l10n.dart';
 import 'design/dimens.dart';
 import 'desktop_ui_state.dart';
 import 'now_playing_panel.dart' show desktopTrackMeta;
@@ -43,7 +46,7 @@ class DesktopPlayerBar extends ConsumerWidget {
           if (item == null) {
             return Center(
               child: Text(
-                'No track playing',
+                context.l10n.noTrackPlaying,
                 style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
             );
@@ -55,8 +58,10 @@ class DesktopPlayerBar extends ConsumerWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 // Вычисляем допустимую ширину под левый блок, чтобы не наезжать на центр
-                final maxSideWidth =
-                    ((constraints.maxWidth - 580) / 2).clamp(160.0, 340.0);
+                final maxSideWidth = ((constraints.maxWidth - 580) / 2).clamp(
+                  160.0,
+                  340.0,
+                );
 
                 return Stack(
                   alignment: Alignment.center,
@@ -91,7 +96,9 @@ class DesktopPlayerBar extends ConsumerWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: Padding(
-                        padding: const EdgeInsets.only(right: 16.0), // <-- Отступ от правого края
+                        padding: const EdgeInsets.only(
+                          right: 16.0,
+                        ), // <-- Отступ от правого края
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -103,6 +110,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                               key: const Key('bar_track_menu'),
                               icon: Icons.more_horiz_rounded,
                               size: 20,
+                              semanticLabel: context.l10n.trackMenu,
                               colors: colors,
                               onPressed: () {},
                               onPressedAt: (pos) =>
@@ -153,6 +161,7 @@ class _TrackInfo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = desktopTrackMeta(
+      context,
       item.extras?['sourceId'] as String?,
       item.extras?['qualityLabel'] as String?,
     );
@@ -166,12 +175,12 @@ class _TrackInfo extends ConsumerWidget {
             .read(desktopSidePanelProvider.notifier)
             .showTrack(MediaQuery.sizeOf(context).width),
         onSecondaryTapDown: (d) => onContextMenu(d.globalPosition),
-        child: _buildContent(meta),
+        child: _buildContent(context, meta),
       ),
     );
   }
 
-  Widget _buildContent(String meta) {
+  Widget _buildContent(BuildContext context, String meta) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -200,7 +209,7 @@ class _TrackInfo extends ConsumerWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                item.artist ?? '',
+                displayMediaArtist(context, item),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -251,6 +260,7 @@ class _ControlsAndTimeline extends StatelessWidget {
             _BarIconButton(
               icon: Icons.playlist_add_rounded,
               size: 20,
+              semanticLabel: context.l10n.trackAddToPlaylist,
               colors: colors,
               onPressed: () {
                 final list = player.trackQueue;
@@ -264,6 +274,7 @@ class _ControlsAndTimeline extends StatelessWidget {
             _BarIconButton(
               icon: Icons.shuffle_rounded,
               size: 18,
+              semanticLabel: context.l10n.shuffle,
               colors: colors,
               onPressed: player.shuffleQueue,
             ),
@@ -271,6 +282,7 @@ class _ControlsAndTimeline extends StatelessWidget {
             _BarIconButton(
               icon: Icons.skip_previous_rounded,
               size: 24,
+              semanticLabel: context.l10n.previousTrack,
               color: colors.textPrimary,
               colors: colors,
               onPressed: player.skipToPrevious,
@@ -281,6 +293,7 @@ class _ControlsAndTimeline extends StatelessWidget {
             _BarIconButton(
               icon: Icons.skip_next_rounded,
               size: 24,
+              semanticLabel: context.l10n.nextTrack,
               color: colors.textPrimary,
               colors: colors,
               onPressed: player.skipToNext,
@@ -308,6 +321,7 @@ class _BarIconButton extends StatefulWidget {
     this.onPressedAt,
     this.size = 20,
     this.color,
+    this.semanticLabel,
   });
 
   final IconData icon;
@@ -315,6 +329,7 @@ class _BarIconButton extends StatefulWidget {
   final Color? color;
   final AppColors colors;
   final VoidCallback onPressed;
+  final String? semanticLabel;
 
   /// Вместо [onPressed], когда нужна точка нажатия (глобальные координаты) —
   /// например, чтобы открыть меню у кнопки.
@@ -327,66 +342,103 @@ class _BarIconButton extends StatefulWidget {
 class _BarIconButtonState extends State<_BarIconButton> {
   bool _isHovered = false;
   bool _isPressed = false;
+  bool _isFocused = false;
   Offset _downAt = Offset.zero;
+
+  void _activateFromKeyboard() {
+    final at = widget.onPressedAt;
+    if (at == null) {
+      widget.onPressed();
+      return;
+    }
+    final box = context.findRenderObject() as RenderBox?;
+    final local = box == null ? Offset.zero : box.size.center(Offset.zero);
+    at(box?.localToGlobal(local) ?? local);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final targetColor = widget.color ??
-        (_isHovered ? widget.colors.textPrimary : widget.colors.textSecondary);
+    final highlighted = _isHovered || _isFocused;
+    final targetColor =
+        widget.color ??
+        (highlighted ? widget.colors.textPrimary : widget.colors.textSecondary);
     final hoverCircleColor = widget.colors.elevatedHi.withValues(alpha: 0.35);
-    final scale = (_isHovered && !_isPressed) ? 1.10 : 1.0;
+    final scale = (highlighted && !_isPressed) ? 1.10 : 1.0;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() {
-        _isHovered = false;
-        _isPressed = false;
-      }),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => setState(() {
-          _isPressed = true;
-          _downAt = d.globalPosition;
-        }),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        onTap: widget.onPressedAt != null
-            ? () => widget.onPressedAt!(_downAt)
-            : widget.onPressed,
-        child: SizedBox(
-          width: 38,
-          height: 38,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 140),
-                curve: Curves.easeOut,
-                opacity: _isHovered ? 1.0 : 0.0,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: hoverCircleColor,
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (value) => setState(() => _isFocused = value),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _activateFromKeyboard();
+              return null;
+            },
+          ),
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() {
+            _isHovered = false;
+            _isPressed = false;
+          }),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => setState(() {
+              _isPressed = true;
+              _downAt = d.globalPosition;
+            }),
+            onTapUp: (_) => setState(() => _isPressed = false),
+            onTapCancel: () => setState(() => _isPressed = false),
+            onTap: widget.onPressedAt != null
+                ? () => widget.onPressedAt!(_downAt)
+                : widget.onPressed,
+            child: SizedBox(
+              width: 38,
+              height: 38,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 140),
+                    curve: Curves.easeOut,
+                    opacity: _isHovered ? 1.0 : 0.0,
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: hoverCircleColor,
+                      ),
+                    ),
                   ),
-                ),
+                  AnimatedScale(
+                    scale: scale,
+                    duration: const Duration(milliseconds: 130),
+                    curve: Curves.easeOutCubic,
+                    child: TweenAnimationBuilder<Color?>(
+                      duration: const Duration(milliseconds: 130),
+                      curve: Curves.easeOut,
+                      tween: ColorTween(end: targetColor),
+                      builder: (context, color, child) {
+                        return Icon(
+                          widget.icon,
+                          color: color,
+                          size: widget.size,
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
-              AnimatedScale(
-                scale: scale,
-                duration: const Duration(milliseconds: 130),
-                curve: Curves.easeOutCubic,
-                child: TweenAnimationBuilder<Color?>(
-                  duration: const Duration(milliseconds: 130),
-                  curve: Curves.easeOut,
-                  tween: ColorTween(end: targetColor),
-                  builder: (context, color, child) {
-                    return Icon(widget.icon, color: color, size: widget.size);
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -410,6 +462,7 @@ class _QueueToggleButton extends ConsumerWidget {
       key: const Key('bar_queue_toggle'),
       icon: Icons.queue_music_rounded,
       size: 19,
+      semanticLabel: context.l10n.queue,
       color: active ? colors.elevatedHi : null,
       colors: colors,
       onPressed: () =>
@@ -468,11 +521,13 @@ class _SleepTimerIndicatorState extends State<_SleepTimerIndicator> {
 
             final String label;
             if (mode == SleepTimerMode.endOfTrack) {
-              label = 'End of song';
+              label = context.l10n.endOfSong;
             } else {
               final end = endSnap.data;
               final left = end?.difference(DateTime.now()).inMinutes ?? 0;
-              label = left > 0 ? '$left min' : '<1 min';
+              label = left > 0
+                  ? context.l10n.minutesShort(left)
+                  : context.l10n.lessThanMinuteShort;
             }
             return Padding(
               padding: const EdgeInsets.only(right: 4),
@@ -540,8 +595,9 @@ class _TimelineSliderState extends State<_TimelineSlider> {
   @override
   void initState() {
     super.initState();
-    _positionThrottled = widget.player.positionStream
-        .throttleTime(const Duration(milliseconds: 100));
+    _positionThrottled = widget.player.positionStream.throttleTime(
+      const Duration(milliseconds: 100),
+    );
     _itemSub = widget.player.mediaItem.listen((_) {
       if (_dragValue != null && mounted) setState(() => _dragValue = null);
     });
@@ -562,15 +618,17 @@ class _TimelineSliderState extends State<_TimelineSlider> {
           stream: widget.player.durationStream,
           builder: (context, durSnap) {
             final pos = _dragValue ?? posSnap.data ?? Duration.zero;
-            final dur = durSnap.data ??
+            final dur =
+                durSnap.data ??
                 widget.player.mediaItemValue?.duration ??
                 Duration.zero;
             final known = dur > Duration.zero;
             final maxMs = known
                 ? dur.inMilliseconds.toDouble().clamp(1.0, double.infinity)
                 : 1.0;
-            final value =
-                known ? (pos.inMilliseconds / maxMs).clamp(0.0, 1.0) : 0.0;
+            final value = known
+                ? (pos.inMilliseconds / maxMs).clamp(0.0, 1.0)
+                : 0.0;
 
             return Row(
               children: [
@@ -593,20 +651,26 @@ class _TimelineSliderState extends State<_TimelineSlider> {
                     value: value,
                     colors: widget.colors,
                     onChanged: known
-                        ? (v) => setState(() => _dragValue =
-                            Duration(milliseconds: (v * maxMs).round()))
+                        ? (v) => setState(
+                            () => _dragValue = Duration(
+                              milliseconds: (v * maxMs).round(),
+                            ),
+                          )
                         : null,
                     onChangeEnd: known
                         ? (v) {
-                            final target =
-                                Duration(milliseconds: (v * maxMs).round());
+                            final target = Duration(
+                              milliseconds: (v * maxMs).round(),
+                            );
                             widget.player.seek(target);
-                            Future.delayed(const Duration(milliseconds: 180),
-                                () {
-                              if (mounted && _dragValue == target) {
-                                setState(() => _dragValue = null);
-                              }
-                            });
+                            Future.delayed(
+                              const Duration(milliseconds: 180),
+                              () {
+                                if (mounted && _dragValue == target) {
+                                  setState(() => _dragValue = null);
+                                }
+                              },
+                            );
                           }
                         : null,
                   ),
@@ -652,7 +716,8 @@ class _PlayPauseButton extends StatelessWidget {
       stream: player.playbackState,
       builder: (context, snap) {
         final st = snap.data;
-        final loading = st != null &&
+        final loading =
+            st != null &&
             (st.processingState == AudioProcessingState.loading ||
                 st.processingState == AudioProcessingState.buffering);
 
@@ -677,6 +742,7 @@ class _PlayPauseButton extends StatelessWidget {
             return _BarIconButton(
               icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
               size: 28,
+              semanticLabel: playing ? context.l10n.pause : context.l10n.play,
               color: colors.textPrimary,
               colors: colors,
               onPressed: () => playing ? player.pause() : player.play(),
@@ -706,6 +772,7 @@ class _LoopButton extends StatelessWidget {
               ? Icons.repeat_one_rounded
               : Icons.repeat_rounded,
           size: 20,
+          semanticLabel: context.l10n.repeat,
           color: active ? colors.elevatedHi : null,
           colors: colors,
           onPressed: player.cycleLoopMode,
@@ -733,7 +800,9 @@ class _VolumeSliderState extends State<_VolumeSlider> {
       _lastNonZeroVolume = current;
       widget.player.setVolume(0.0);
     } else {
-      widget.player.setVolume(_lastNonZeroVolume > 0 ? _lastNonZeroVolume : 1.0);
+      widget.player.setVolume(
+        _lastNonZeroVolume > 0 ? _lastNonZeroVolume : 1.0,
+      );
     }
   }
 
@@ -746,8 +815,8 @@ class _VolumeSliderState extends State<_VolumeSlider> {
         final IconData icon = v == 0.0
             ? Icons.volume_off_rounded
             : v < 0.5
-                ? Icons.volume_down_rounded
-                : Icons.volume_up_rounded;
+            ? Icons.volume_down_rounded
+            : Icons.volume_up_rounded;
 
         return Row(
           mainAxisSize: MainAxisSize.min,
@@ -755,6 +824,7 @@ class _VolumeSliderState extends State<_VolumeSlider> {
             _BarIconButton(
               icon: icon,
               size: 20,
+              semanticLabel: v > 0 ? context.l10n.mute : context.l10n.unmute,
               colors: widget.colors,
               onPressed: () => _toggleMute(v),
             ),
@@ -845,10 +915,12 @@ class _PlayerSliderState extends State<_PlayerSlider> {
           onHorizontalDragUpdate: widget.onChanged != null
               ? (d) => _handlePosition(d.localPosition.dx, effectiveWidth)
               : null,
-          onHorizontalDragEnd:
-              widget.onChanged != null ? (_) => _endDrag() : null,
-          onHorizontalDragCancel:
-              widget.onChanged != null ? () => _endDrag() : null,
+          onHorizontalDragEnd: widget.onChanged != null
+              ? (_) => _endDrag()
+              : null,
+          onHorizontalDragCancel: widget.onChanged != null
+              ? () => _endDrag()
+              : null,
           child: SizedBox(
             width: effectiveWidth,
             height: 28, // Компактная область захвата под 96px общую высоту

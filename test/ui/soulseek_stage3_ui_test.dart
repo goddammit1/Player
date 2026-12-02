@@ -39,6 +39,7 @@ import 'package:player/core/lyrics/lyrics_timing.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/core/youtube_cache.dart';
+import 'package:player/l10n/app_localizations.dart';
 import 'package:player/models/track.dart';
 import 'package:player/sources/artwork_provider.dart';
 import 'package:player/sources/soulseek_models.dart';
@@ -383,7 +384,12 @@ Track _soulseekTrack({String cacheKey = 'ck1'}) {
 
 /// Хост-виджет: кнопка открывает тестируемую шторку поверх корневой
 /// страницы (контекст с Navigator'ом).
-Widget _host(Future<void> Function(BuildContext) opener, _FakePlayer player) {
+Widget _host(
+  Future<void> Function(BuildContext) opener,
+  _FakePlayer player, {
+  Locale? locale,
+  Duration timingOffset = Duration.zero,
+}) {
   return ProviderScope(
     overrides: [
       playerServiceProvider.overrideWithValue(player),
@@ -397,11 +403,21 @@ Widget _host(Future<void> Function(BuildContext) opener, _FakePlayer player) {
       // незавершённую async-работу между тестами. Фиксируем состояние.
       lyricsTimingProvider.overrideWith(
         (ref) => LyricsTimingNotifier.seeded(
-          const LyricsTimingState(output: AudioOutputKind.wired),
+          LyricsTimingState(
+            output: AudioOutputKind.wired,
+            manualOffset: timingOffset,
+          ),
         ),
       ),
     ],
     child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: locale == null
+          ? null
+          : AppLocalizations.localizationsDelegates,
+      supportedLocales: locale == null
+          ? const [Locale('en')]
+          : AppLocalizations.supportedLocales,
       home: Scaffold(
         body: Builder(
           builder: (ctx) => ElevatedButton(
@@ -895,6 +911,36 @@ void main() {
 
   // ── QUALITY-01 ─────────────────────────────────────────────────────────
 
+  group('UX-01: меню трека на крупном шрифте', () {
+    testWidgets('360×800 при 200% не переполняет кнопки и плитки', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      channel.cacheEntry = null;
+      channel.transferInfo = null;
+
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackSettingsSheet(ctx, track: _soulseekTrack()),
+          player,
+          locale: const Locale('ru'),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Добавить в плейлист'), findsOneWidget);
+      expect(find.text('Играть следующим'), findsOneWidget);
+      expect(find.text('Изменить данные'), findsOneWidget);
+    });
+  });
+
   group('QUALITY-01: качество в деталях трека', () {
     testWidgets('qualityScore показывается как «N kbps»', (tester) async {
       const track = Track(
@@ -913,6 +959,32 @@ void main() {
 
       expect(find.text('320 kbps'), findsOneWidget);
       expect(find.text('unavailable'), findsNothing);
+    });
+
+    testWidgets('ru: дробная частота и задержка используют локаль', (
+      tester,
+    ) async {
+      const track = Track(
+        id: 'mz_3',
+        sourceId: 'muzmo',
+        title: 'Web Track',
+        artist: 'Artist',
+        extra: {'extension': 'flac', 'bitDepth': 16, 'sampleRate': 44100},
+      );
+
+      await tester.pumpWidget(
+        _host(
+          (ctx) => showTrackDetailsSheet(ctx, track),
+          player,
+          locale: const Locale('ru'),
+          timingOffset: const Duration(milliseconds: 500),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('FLAC 16/44,1'), findsOneWidget);
+      expect(find.textContaining('+500 мс'), findsOneWidget);
     });
 
     testWidgets(

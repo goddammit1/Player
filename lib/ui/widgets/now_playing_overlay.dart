@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
 import '../pages/player_page.dart';
 import '../pages/player/player_lyrics_panel.dart'
     show kLyricsSmallArtRadius, kLyricsSmallArtSize;
@@ -692,6 +694,7 @@ class _MiniBar extends StatelessWidget {
                           ),
                           _PlayPauseButton(player: player, colors: colors),
                           IconButton(
+                            tooltip: context.l10n.nextTrack,
                             icon: Icon(
                               Icons.skip_next_rounded,
                               color: colors.textPrimary,
@@ -742,7 +745,7 @@ class _MiniTextLines extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          item.artist ?? '',
+          displayMediaArtist(context, item),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -827,6 +830,7 @@ class _PlayPauseButton extends StatelessWidget {
         }
         final playing = st?.playing ?? false;
         return IconButton(
+          tooltip: playing ? context.l10n.pause : context.l10n.play,
           icon: Icon(
             playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
             color: colors.textPrimary,

@@ -15,6 +15,9 @@ import '../../sources/artwork_provider.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/byte_format.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import 'downloads_page.dart';
 
 /// Страница управления кэшем.
@@ -45,25 +48,26 @@ class _CachePageState extends ConsumerState<CachePage> {
   late int _audioLimitMB;
   late int _artworkLimitMB;
   int _soulseekLimitMB = SoulseekSettingsRepository.defaultCacheLimitMB;
+  bool _soulseekLimitTouched = false;
 
   // Опции лимита: 0 = unlimited
   static const List<int> _limitOptions = [100, 500, 1024, 5120, 0];
-  static const List<String> _limitLabels = [
+  static List<String> _limitLabels(AppLocalizations l10n) => [
     '100 MB',
     '500 MB',
     '1 GB',
     '5 GB',
-    'Unlimited',
+    l10n.unlimited,
   ];
 
   // Опции лимита Soulseek (перенесены из настроек Soulseek).
   static const List<int> _soulseekLimitOptions = [500, 1024, 2048, 5120, 0];
-  static const List<String> _soulseekLimitLabels = [
+  static List<String> _soulseekLimitLabels(AppLocalizations l10n) => [
     '500 MB',
     '1 GB',
     '2 GB',
     '5 GB',
-    'Unlimited',
+    l10n.unlimited,
   ];
 
   /// Soulseek-кэш есть только на Android.
@@ -84,7 +88,11 @@ class _CachePageState extends ConsumerState<CachePage> {
     if (!_hasSoulseek) return;
     try {
       final settings = await SoulseekSettingsRepository.instance.loadAll();
-      if (mounted) setState(() => _soulseekLimitMB = settings.cacheLimitMB);
+      // Пользователь мог уже выбрать лимит, пока шла загрузка. Поздний
+      // ответ со старым значением не должен откатывать его выбор.
+      if (mounted && !_soulseekLimitTouched) {
+        setState(() => _soulseekLimitMB = settings.cacheLimitMB);
+      }
     } catch (_) {}
   }
 
@@ -133,8 +141,8 @@ class _CachePageState extends ConsumerState<CachePage> {
     return (usedBytes / limitBytes).clamp(0.0, 1.0);
   }
 
-  String _sizeSummary(int? bytes, String? count) {
-    final sizeStr = bytes != null ? formatBytes(bytes) : '...';
+  String _sizeSummary(BuildContext context, int? bytes, String? count) {
+    final sizeStr = bytes != null ? context.formatBytes(bytes) : '...';
     return count == null ? sizeStr : '$sizeStr • $count';
   }
 
@@ -150,24 +158,21 @@ class _CachePageState extends ConsumerState<CachePage> {
 
   Future<void> _clearAudioCache() async {
     final confirmed = await _showConfirmDialog(
-      title: 'Clear audio cache?',
-      body:
-          'All cached tracks from every source, including Soulseek '
-          'downloads, will be deleted. They will be re-downloaded on next play.',
+      title: context.l10n.cacheClearAudioTitle,
+      body: context.l10n.cacheClearAudioBody,
     );
     if (confirmed != true) return;
 
     final error = await _guardClear(_tracks.clearAudio);
     await _refreshStats();
 
-    if (mounted) _showSnack(error ?? 'Audio cache cleared');
+    if (mounted) _showSnack(error ?? context.l10n.cacheAudioCleared);
   }
 
   Future<void> _clearArtworkCache() async {
     final confirmed = await _showConfirmDialog(
-      title: 'Clear artwork cache?',
-      body:
-          'All cached artwork will be deleted. They will be re-downloaded on next view.',
+      title: context.l10n.cacheClearArtworkTitle,
+      body: context.l10n.cacheClearArtworkBody,
     );
     if (confirmed != true) return;
 
@@ -190,29 +195,26 @@ class _CachePageState extends ConsumerState<CachePage> {
     HistoryRepository.instance.resetAllTrackArtworks();
 
     await _refreshStats();
-    if (mounted) _showSnack('Artwork cache cleared');
+    if (mounted) _showSnack(context.l10n.cacheArtworkCleared);
   }
 
   Future<void> _clearLyricsCache() async {
     final confirmed = await _showConfirmDialog(
-      title: 'Clear lyrics cache?',
-      body:
-          'Downloaded lyrics will be deleted. They will be downloaded again '
-          'the next time a track is opened. Your edited lyrics are kept.',
+      title: context.l10n.cacheClearLyricsTitle,
+      body: context.l10n.cacheClearLyricsBody,
     );
     if (confirmed != true) return;
 
     await ref.read(lyricsServiceProvider).clearCache();
     await _refreshStats();
-    if (mounted) _showSnack('Lyrics cache cleared');
+    if (mounted) _showSnack(context.l10n.cacheLyricsCleared);
   }
 
   Future<void> _clearAllCache() async {
+    final cleared = context.l10n.cacheAllCleared;
     final confirmed = await _showConfirmDialog(
-      title: 'Clear all cache?',
-      body:
-          'All cached tracks, artwork and lyrics will be deleted. '
-          'This cannot be undone.',
+      title: context.l10n.cacheClearAllTitle,
+      body: context.l10n.cacheClearAllBody,
     );
     if (confirmed != true) return;
 
@@ -230,18 +232,20 @@ class _CachePageState extends ConsumerState<CachePage> {
     await ref.read(lyricsServiceProvider).clearCache();
     await _refreshStats();
 
-    if (mounted) _showSnack(error ?? 'All cache cleared');
+    if (mounted) _showSnack(error ?? cleared);
   }
 
   /// Выполняет очистку; возвращает текст ошибки для снэкбара или null.
   Future<String?> _guardClear(Future<Object?> Function() clear) async {
+    final l10n = context.l10n;
+    final fallback = l10n.cacheFailedClearAudio;
     try {
       await clear();
       return null;
     } on CacheActionException catch (e) {
-      return e.message;
+      return localizeKnownError(l10n, e);
     } catch (_) {
-      return 'Failed to clear audio cache';
+      return fallback;
     }
   }
 
@@ -260,13 +264,16 @@ class _CachePageState extends ConsumerState<CachePage> {
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(
-              'Cancel',
+              context.l10n.cancel,
               style: TextStyle(color: colors.textSecondary),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('Clear', style: TextStyle(color: Colors.redAccent)),
+            child: Text(
+              context.l10n.clear,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
           ),
         ],
       ),
@@ -318,7 +325,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                 ),
               const SizedBox(height: 16),
               Text(
-                'Cache',
+                context.l10n.cacheTitle,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 32,
@@ -352,22 +359,25 @@ class _CachePageState extends ConsumerState<CachePage> {
               ),
               children: [
                 // === AUDIO CACHE ===
-                _buildSectionHeader('Audio Cache', colors),
+                _buildSectionHeader(context.l10n.cacheAudioSection, colors),
                 _buildAudioCard(colors),
 
                 const SizedBox(height: 16),
 
                 // === ARTWORK CACHE ===
-                _buildSectionHeader('Artwork Cache', colors),
+                _buildSectionHeader(context.l10n.cacheArtworkSection, colors),
                 _buildCard(
                   colors: colors,
                   children: [
                     _buildCardHeader(
                       icon: Icons.image_rounded,
-                      title: 'Cached artwork',
+                      title: context.l10n.cacheCachedArtwork,
                       subtitle: _sizeSummary(
+                        context,
                         _artworkSize,
-                        _artworkCount == null ? null : '$_artworkCount files',
+                        _artworkCount == null
+                            ? null
+                            : context.l10n.fileCount(_artworkCount!),
                       ),
                       colors: colors,
                       onClear: _clearArtworkCache,
@@ -376,7 +386,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                       usedBytes: _artworkSize,
                       limitMB: _artworkLimitMB,
                       options: _limitOptions,
-                      labels: _limitLabels,
+                      labels: _limitLabels(context.l10n),
                       colors: colors,
                       onLimitChanged: (mb) async {
                         setState(() => _artworkLimitMB = mb);
@@ -390,16 +400,19 @@ class _CachePageState extends ConsumerState<CachePage> {
                 const SizedBox(height: 16),
 
                 // === LYRICS CACHE ===
-                _buildSectionHeader('Lyrics Cache', colors),
+                _buildSectionHeader(context.l10n.cacheLyricsSection, colors),
                 _buildCard(
                   colors: colors,
                   children: [
                     _buildCardHeader(
                       icon: Icons.format_quote_rounded,
-                      title: 'Cached lyrics',
+                      title: context.l10n.cacheCachedLyrics,
                       subtitle: _sizeSummary(
+                        context,
                         _lyricsSize,
-                        _lyricsCount == null ? null : '$_lyricsCount files',
+                        _lyricsCount == null
+                            ? null
+                            : context.l10n.fileCount(_lyricsCount!),
                       ),
                       colors: colors,
                       onClear: _clearLyricsCache,
@@ -414,7 +427,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: _buildDangerButton(
                     icon: Icons.delete_sweep_rounded,
-                    label: 'Clear all cache',
+                    label: context.l10n.cacheClearAll,
                     onTap: _clearAllCache,
                     colors: colors,
                   ),
@@ -452,21 +465,22 @@ class _CachePageState extends ConsumerState<CachePage> {
       children: [
         _buildCardHeader(
           icon: Icons.music_note_rounded,
-          title: 'Cached tracks',
+          title: context.l10n.cacheCachedTracks,
           subtitle: _sizeSummary(
+            context,
             usage?.totalBytes,
-            count == null ? null : '$count ${count == 1 ? 'track' : 'tracks'}',
+            count == null ? null : context.l10n.trackCount(count),
           ),
           colors: colors,
           onClear: _clearAudioCache,
           onTap: _openCachedTracks,
         ),
         _buildLimitBlock(
-          title: 'Streaming',
+          title: context.l10n.streaming,
           usedBytes: usage?.streamingBytes,
           limitMB: _audioLimitMB,
           options: _limitOptions,
-          labels: _limitLabels,
+          labels: _limitLabels(context.l10n),
           colors: colors,
           onLimitChanged: (mb) async {
             setState(() => _audioLimitMB = mb);
@@ -480,9 +494,10 @@ class _CachePageState extends ConsumerState<CachePage> {
             usedBytes: usage?.soulseekBytes,
             limitMB: _soulseekLimitMB,
             options: _soulseekLimitOptions,
-            labels: _soulseekLimitLabels,
+            labels: _soulseekLimitLabels(context.l10n),
             colors: colors,
             onLimitChanged: (mb) async {
+              _soulseekLimitTouched = true;
               setState(() => _soulseekLimitMB = mb);
               // Репозиторий синхронизирует лимит с нативным кэшем, а
               // натив может сразу вычистить лишнее — обновляем размер.
@@ -611,11 +626,13 @@ class _CachePageState extends ConsumerState<CachePage> {
     required ValueChanged<int> onLimitChanged,
   }) {
     final percent = _usagePercent(usedBytes, limitMB);
-    final used = usedBytes != null ? formatBytes(usedBytes) : '...';
+    final used = usedBytes != null ? context.formatBytes(usedBytes) : '...';
     final limitIndex = options.indexOf(limitMB);
     final limitText = limitMB == 0
-        ? 'no limit'
-        : 'of ${limitIndex >= 0 ? labels[limitIndex] : '$limitMB MB'}';
+        ? context.l10n.noLimit
+        : context.l10n.sizeOf(
+            limitIndex >= 0 ? labels[limitIndex] : '$limitMB MB',
+          );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -626,7 +643,9 @@ class _CachePageState extends ConsumerState<CachePage> {
             children: [
               Expanded(
                 child: Text(
-                  title == null ? 'Size limit' : '$title size limit',
+                  title == null
+                      ? context.l10n.sizeLimit
+                      : context.l10n.sizeLimitFor(title),
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 13,

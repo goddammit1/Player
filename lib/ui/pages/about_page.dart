@@ -14,6 +14,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/providers.dart';
 import '../../core/session_log_buffer.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -36,11 +37,16 @@ class AboutPage extends ConsumerWidget {
               backgroundColor: colors.background,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              toolbarHeight: 132,                       // ← было 134
+              toolbarHeight: 132, // ← было 134
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               title: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 64, 16, 8), // ← было 16,16,16,8
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  64,
+                  16,
+                  8,
+                ), // ← было 16,16,16,8
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -53,7 +59,7 @@ class AboutPage extends ConsumerWidget {
                       ),
                     const SizedBox(height: 16),
                     Text(
-                      'About',
+                      context.l10n.aboutTitle,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 32,
@@ -77,7 +83,9 @@ class AboutPage extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 0,
-                      bottom: 8 + NowPlayingOverlay.miniHeight +
+                      bottom:
+                          8 +
+                          NowPlayingOverlay.miniHeight +
                           MediaQuery.of(context).padding.bottom,
                     ),
                     children: [
@@ -95,14 +103,12 @@ class AboutPage extends ConsumerWidget {
                                   color: colors.textPrimary,
                                 ),
                                 title: Text(
-                                  'Version',
+                                  context.l10n.aboutVersion,
                                   style: TextStyle(color: colors.textPrimary),
                                 ),
                                 subtitle: Text(
                                   build.isEmpty ? v : '$v ($build)',
-                                  style: TextStyle(
-                                    color: colors.textSecondary,
-                                  ),
+                                  style: TextStyle(color: colors.textSecondary),
                                 ),
                               ),
                               // Проверка обновлений: GitHub-релизы содержат
@@ -117,19 +123,16 @@ class AboutPage extends ConsumerWidget {
                                     color: colors.textPrimary,
                                   ),
                                   title: Text(
-                                    'Check for updates',
-                                    style: TextStyle(
-                                      color: colors.textPrimary,
-                                    ),
+                                    context.l10n.aboutCheckUpdates,
+                                    style: TextStyle(color: colors.textPrimary),
                                   ),
                                   subtitle: Text(
-                                    'Latest release on GitHub',
+                                    context.l10n.aboutLatestRelease,
                                     style: TextStyle(
                                       color: colors.textSecondary,
                                     ),
                                   ),
-                                  onTap: () =>
-                                      showUpdateFlow(context, colors),
+                                  onTap: () => showUpdateFlow(context, colors),
                                 ),
                               ListTile(
                                 leading: Icon(
@@ -137,22 +140,24 @@ class AboutPage extends ConsumerWidget {
                                   color: colors.textPrimary,
                                 ),
                                 title: Text(
-                                  'Diagnostic logs',
+                                  context.l10n.aboutDiagnosticLogs,
                                   style: TextStyle(color: colors.textPrimary),
                                 ),
                                 subtitle: Text(
-                                  'Last ${SessionLogBuffer.maxLines} lines, '
-                                  'credentials masked',
+                                  context.l10n.aboutDiagnosticLogsSubtitle(
+                                    SessionLogBuffer.maxLines,
+                                  ),
                                   style: TextStyle(color: colors.textSecondary),
                                 ),
                                 onTap: () => showAppReportDialog(
                                   context: context,
-                                  title: 'Diagnostic logs',
-                                  subtitle:
-                                      'Send this report to the developer if '
-                                      'something goes wrong',
+                                  title: context.l10n.aboutDiagnosticLogs,
+                                  subtitle: context
+                                      .l10n
+                                      .aboutDiagnosticReportSubtitle,
                                   report: SessionLogBuffer.buildReport(),
-                                  shareSubject: 'Player: diagnostic logs',
+                                  shareSubject:
+                                      context.l10n.aboutDiagnosticShareSubject,
                                 ),
                               ),
                               ListTile(
@@ -161,11 +166,11 @@ class AboutPage extends ConsumerWidget {
                                   color: colors.textPrimary,
                                 ),
                                 title: Text(
-                                  'Open-source licenses',
+                                  context.l10n.aboutLicenses,
                                   style: TextStyle(color: colors.textPrimary),
                                 ),
                                 subtitle: Text(
-                                  'Packages, source and license texts',
+                                  context.l10n.aboutLicensesSubtitle,
                                   style: TextStyle(color: colors.textSecondary),
                                 ),
                                 onTap: () => Navigator.of(context).push(
@@ -180,29 +185,17 @@ class AboutPage extends ConsumerWidget {
                                   color: colors.textPrimary,
                                 ),
                                 title: Text(
-                                  'Disclaimer',
+                                  context.l10n.aboutDisclaimer,
                                   style: TextStyle(color: colors.textPrimary),
                                 ),
                                 subtitle: Text(
-                                  'How sources and content are handled',
+                                  context.l10n.aboutDisclaimerSubtitle,
                                   style: TextStyle(color: colors.textSecondary),
                                 ),
                                 onTap: () => showAppInfoDialog(
                                   context: context,
-                                  title: 'Disclaimer',
-                                  subtitle:
-                                      'Player is an open-source client for '
-                                      'publicly available music sources and '
-                                      'the Soulseek peer-to-peer network. '
-                                      'It does not host, store, or stream '
-                                      'copyrighted content from its own '
-                                      'servers: audio is requested directly '
-                                      'from third-party services or peers.\n\n'
-                                      'The app is not affiliated with Muzmo, '
-                                      'SoundCloud, Soulseek, Genius, or their '
-                                      'rightsholders. You are responsible for '
-                                      'complying with the laws and terms of '
-                                      'service that apply to you.',
+                                  title: context.l10n.aboutDisclaimer,
+                                  subtitle: context.l10n.aboutDisclaimerBody,
                                 ),
                               ),
                             ],

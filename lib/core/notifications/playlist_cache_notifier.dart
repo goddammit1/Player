@@ -1,14 +1,20 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../playlist_cache_service.dart';
+import '../providers/locale_provider.dart';
 
 abstract interface class PlaylistCacheNotifier {
   Future<void> init({VoidCallback? onCancel});
-  Future<void> showProgress(PlaylistCacheProgress progress, String playlistName);
+  Future<void> showProgress(
+    PlaylistCacheProgress progress,
+    String playlistName,
+  );
   Future<void> showResult(PlaylistCacheResult result, String playlistName);
   void attachCancelAction(VoidCallback onCancel);
 }
@@ -20,10 +26,16 @@ class NoopPlaylistCacheNotifier implements PlaylistCacheNotifier {
   Future<void> init({VoidCallback? onCancel}) async {}
 
   @override
-  Future<void> showProgress(PlaylistCacheProgress progress, String playlistName) async {}
+  Future<void> showProgress(
+    PlaylistCacheProgress progress,
+    String playlistName,
+  ) async {}
 
   @override
-  Future<void> showResult(PlaylistCacheResult result, String playlistName) async {}
+  Future<void> showResult(
+    PlaylistCacheResult result,
+    String playlistName,
+  ) async {}
 
   @override
   void attachCancelAction(VoidCallback onCancel) {}
@@ -31,13 +43,22 @@ class NoopPlaylistCacheNotifier implements PlaylistCacheNotifier {
 
 class AndroidPlaylistCacheNotifier implements PlaylistCacheNotifier {
   AndroidPlaylistCacheNotifier({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int notificationId = 4201;
   static const String cancelActionId = 'cancel_cache';
   final FlutterLocalNotificationsPlugin _plugin;
   DateTime? _lastUpdate;
   VoidCallback? _onCancel;
+
+  Future<AppLocalizations> _strings() async {
+    final language = await AppLanguageNotifier.loadStored();
+    final locale = language.locale ?? PlatformDispatcher.instance.locale;
+    final supported = locale.languageCode == 'ru'
+        ? const Locale('ru')
+        : const Locale('en');
+    return lookupAppLocalizations(supported);
+  }
 
   @override
   Future<void> init({VoidCallback? onCancel}) async {
@@ -50,27 +71,42 @@ class AndroidPlaylistCacheNotifier implements PlaylistCacheNotifier {
         if (response.actionId == cancelActionId) _onCancel?.call();
       },
     );
-    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await android?.createNotificationChannel(const AndroidNotificationChannel(
-      'playlist_cache', 'Playlist caching',
-      description: 'Progress of playlist caching',
-      importance: Importance.low,
-      playSound: false,
-    ));
+    final l10n = await _strings();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await android?.createNotificationChannel(
+      AndroidNotificationChannel(
+        'playlist_cache',
+        l10n.cacheChannelName,
+        description: l10n.cacheChannelDescription,
+        importance: Importance.low,
+        playSound: false,
+      ),
+    );
   }
 
   @override
   void attachCancelAction(VoidCallback onCancel) => _onCancel = onCancel;
 
   @override
-  Future<void> showProgress(PlaylistCacheProgress progress, String playlistName) async {
+  Future<void> showProgress(
+    PlaylistCacheProgress progress,
+    String playlistName,
+  ) async {
     if (!Platform.isAndroid) return;
     final now = DateTime.now();
-    if (_lastUpdate != null && now.difference(_lastUpdate!) < const Duration(milliseconds: 500)) return;
+    if (_lastUpdate != null &&
+        now.difference(_lastUpdate!) < const Duration(milliseconds: 500)) {
+      return;
+    }
     _lastUpdate = now;
+    final l10n = await _strings();
     final details = AndroidNotificationDetails(
-      'playlist_cache', 'Playlist caching',
-      channelDescription: 'Progress of playlist caching',
+      'playlist_cache',
+      l10n.cacheChannelName,
+      channelDescription: l10n.cacheChannelDescription,
       importance: Importance.low,
       priority: Priority.low,
       ongoing: true,
@@ -79,18 +115,57 @@ class AndroidPlaylistCacheNotifier implements PlaylistCacheNotifier {
       showProgress: true,
       maxProgress: progress.total,
       progress: progress.completed,
-      actions: const [AndroidNotificationAction(cancelActionId, 'Cancel')],
+      actions: [AndroidNotificationAction(cancelActionId, l10n.cancel)],
     );
-    await _plugin.show(notificationId, 'Caching "$playlistName"', '${progress.completed} / ${progress.total} · ${progress.currentTitle}', NotificationDetails(android: details));
+    await _plugin.show(
+      notificationId,
+      l10n.cacheNotificationTitle(playlistName),
+      l10n.cacheNotificationProgress(
+        progress.completed,
+        progress.total,
+        progress.currentTitle,
+      ),
+      NotificationDetails(android: details),
+    );
   }
 
   @override
-  Future<void> showResult(PlaylistCacheResult result, String playlistName) async {
+  Future<void> showResult(
+    PlaylistCacheResult result,
+    String playlistName,
+  ) async {
     if (!Platform.isAndroid) return;
-    final status = result.cancelled ? 'Caching cancelled' : result.failed == 0 ? 'Playlist cached' : 'Caching finished with errors';
-    final body = '${result.downloaded} downloaded, ${result.skippedCached} already cached${result.failed > 0 ? ', ${result.failed} failed' : ''}';
-    await _plugin.show(notificationId, status, body, const NotificationDetails(android: AndroidNotificationDetails('playlist_cache', 'Playlist caching', importance: Importance.low, priority: Priority.low, onlyAlertOnce: true)));
+    final l10n = await _strings();
+    final status = result.cancelled
+        ? l10n.cacheNotificationCancelled
+        : result.failed == 0
+        ? l10n.cacheNotificationDone
+        : l10n.cacheNotificationErrors;
+    final body = result.failed > 0
+        ? l10n.cacheNotificationBodyWithErrors(
+            result.downloaded,
+            result.skippedCached,
+            result.failed,
+          )
+        : l10n.cacheNotificationBody(result.downloaded, result.skippedCached);
+    await _plugin.show(
+      notificationId,
+      status,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'playlist_cache',
+          l10n.cacheChannelName,
+          channelDescription: l10n.cacheChannelDescription,
+          importance: Importance.low,
+          priority: Priority.low,
+          onlyAlertOnce: true,
+        ),
+      ),
+    );
   }
 }
 
-PlaylistCacheNotifier createPlaylistCacheNotifier() => Platform.isAndroid ? AndroidPlaylistCacheNotifier() : const NoopPlaylistCacheNotifier();
+PlaylistCacheNotifier createPlaylistCacheNotifier() => Platform.isAndroid
+    ? AndroidPlaylistCacheNotifier()
+    : const NoopPlaylistCacheNotifier();

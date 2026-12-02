@@ -19,6 +19,7 @@ import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../core/track_actions.dart';
+import '../../../l10n/l10n.dart';
 import '../../../sources/soulseek_models.dart';
 import '../../widgets/queue_sheet.dart';
 import '../../widgets/track_settings_sheet.dart';
@@ -310,6 +311,7 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
                                     icon: loop == LoopMode.one
                                         ? Icons.repeat_one_rounded
                                         : Icons.repeat_rounded,
+                                    semanticLabel: context.l10n.repeat,
                                     // Первая кнопка пилюли: левая сторона
                                     // скруглена полностью (шапка пилюли).
                                     capLeft: true,
@@ -326,6 +328,7 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
                                 phase: _lyrics,
                                 active: widget.lyricsActive,
                                 icon: Icons.format_quote_rounded,
+                                semanticLabel: context.l10n.lyricsToggle,
                                 onTap: widget.onLyricsToggle == null
                                     ? null
                                     : () {
@@ -364,6 +367,7 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
     required IconData icon,
     required VoidCallback? onTap,
     required bool active,
+    required String semanticLabel,
     bool capLeft = false,
     bool enabled = true,
   }) {
@@ -375,23 +379,30 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
             right: Radius.circular(_kSquareRadius),
           )
         : BorderRadius.circular(_kSquareRadius);
-    return MouseRegion(
-      onEnter: (_) => _setHovered(phase, enabled, true),
-      onExit: (_) => _setHovered(phase, enabled, false),
-      child: Listener(
-        onPointerDown: (_) => _press(phase, enabled),
-        onPointerUp: (_) => _release(phase, enabled),
-        onPointerCancel: (_) => _release(phase, enabled),
-        child: GestureDetector(
-          onTap: onTap,
-          child: SizedBox(
-            width: width,
-            height: _kButtonHeight,
-            child: Material(
-              color: active ? widget.colors.elevatedHi : widget.colors.elevated,
-              borderRadius: borderRadius,
-              child: Center(
-                child: Icon(icon, color: widget.colors.textPrimary),
+    return Semantics(
+      button: true,
+      enabled: enabled && onTap != null,
+      label: semanticLabel,
+      child: MouseRegion(
+        onEnter: (_) => _setHovered(phase, enabled, true),
+        onExit: (_) => _setHovered(phase, enabled, false),
+        child: Listener(
+          onPointerDown: (_) => _press(phase, enabled),
+          onPointerUp: (_) => _release(phase, enabled),
+          onPointerCancel: (_) => _release(phase, enabled),
+          child: GestureDetector(
+            onTap: onTap,
+            child: SizedBox(
+              width: width,
+              height: _kButtonHeight,
+              child: Material(
+                color: active
+                    ? widget.colors.elevatedHi
+                    : widget.colors.elevated,
+                borderRadius: borderRadius,
+                child: Center(
+                  child: Icon(icon, color: widget.colors.textPrimary),
+                ),
               ),
             ),
           ),
@@ -405,66 +416,70 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
   /// растёт и заполняет свою ячейку, кольцо тает; Expanded-пилюля слева
   /// амортизирует ширину.
   Widget _buildMoreButton(double innerSize) {
-    return MouseRegion(
-      onEnter: (_) => _setHovered(_more, true, true),
-      onExit: (_) => _setHovered(_more, true, false),
-      child: Listener(
-        onPointerDown: (_) => _press(_more, true),
-        onPointerUp: (_) => _release(_more, true),
-        onPointerCancel: (_) => _release(_more, true),
-        child: GestureDetector(
-          onTap: () {
-            HapticHelper.tripleTick(ref: ref);
-            _showExtra(context);
-          },
-          child: SizedBox(
-            width: _kSubstrateHeight,
-            height: _kSubstrateHeight,
-            child: Container(
-              decoration: BoxDecoration(
-                color: widget.colors.background,
-                shape: BoxShape.circle,
-              ),
-              padding: EdgeInsets.all(
-                _kSubstratePadding * (1 - _more.anim.value),
-              ),
-              alignment: Alignment.center,
-              child: SizedBox(
-                width: innerSize,
-                height: innerSize,
-                child: Material(
-                  color: widget.colors.elevated,
-                  shape: const CircleBorder(),
-                  child: Stack(
-                    children: [
-                      Center(
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          color: widget.colors.textPrimary,
+    return Semantics(
+      button: true,
+      label: context.l10n.moreActions,
+      child: MouseRegion(
+        onEnter: (_) => _setHovered(_more, true, true),
+        onExit: (_) => _setHovered(_more, true, false),
+        child: Listener(
+          onPointerDown: (_) => _press(_more, true),
+          onPointerUp: (_) => _release(_more, true),
+          onPointerCancel: (_) => _release(_more, true),
+          child: GestureDetector(
+            onTap: () {
+              HapticHelper.tripleTick(ref: ref);
+              _showExtra(context);
+            },
+            child: SizedBox(
+              width: _kSubstrateHeight,
+              height: _kSubstrateHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: widget.colors.background,
+                  shape: BoxShape.circle,
+                ),
+                padding: EdgeInsets.all(
+                  _kSubstratePadding * (1 - _more.anim.value),
+                ),
+                alignment: Alignment.center,
+                child: SizedBox(
+                  width: innerSize,
+                  height: innerSize,
+                  child: Material(
+                    color: widget.colors.elevated,
+                    shape: const CircleBorder(),
+                    child: Stack(
+                      children: [
+                        Center(
+                          child: Icon(
+                            Icons.more_horiz_rounded,
+                            color: widget.colors.textPrimary,
+                          ),
                         ),
-                      ),
-                      if (_downloading)
-                        Positioned(
-                          top: 2,
-                          right: 2,
-                          // Точка поверх кнопки не должна забирать тап у меню.
-                          child: IgnorePointer(
-                            child: Container(
-                              key: const Key('player_menu_badge'),
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.redAccent,
-                                border: Border.all(
-                                  color: widget.colors.background,
-                                  width: 2,
+                        if (_downloading)
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            // Точка поверх кнопки не должна забирать тап у меню.
+                            child: IgnorePointer(
+                              child: Container(
+                                key: const Key('player_menu_badge'),
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.redAccent,
+                                  border: Border.all(
+                                    color: widget.colors.background,
+                                    width: 2,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -480,67 +495,76 @@ class _PlayerBottomActionsState extends ConsumerState<PlayerBottomActions>
   /// Нажатие/hover сжимает repeat/lyrics — queue визуально забирает их
   /// место (Expanded).
   Widget _buildQueueButton() {
-    return MouseRegion(
-      onEnter: (_) => _setHovered(_queue, true, true),
-      onExit: (_) => _setHovered(_queue, true, false),
-      child: Listener(
-        onPointerDown: (_) => _press(_queue, true),
-        onPointerUp: (_) => _release(_queue, true),
-        onPointerCancel: (_) => _release(_queue, true),
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onVerticalDragStart: (d) {
-            _queueDragged = false;
-            _startFingerY = d.globalPosition.dy;
-            _startValue = widget.queueCtrl.value;
-          },
-          onVerticalDragUpdate: (d) {
-            final currentFingerY = d.globalPosition.dy;
-            final rawDy = _startFingerY - currentFingerY;
-
-            final dy = rawDy > 10 ? rawDy - 10 : (rawDy < -10 ? rawDy + 10 : 0);
-
-            if (!_queueDragged && rawDy > 5) {
-              _queueDragged = true;
-            }
-
-            if (_queueDragged && dy != 0) {
-              const dragDistanceForFullOpen = 690.0;
-              final valueShift = dy / dragDistanceForFullOpen;
-              final newValue = (_startValue + valueShift).clamp(0.0, 1.0);
-              widget.queueCtrl.setValue(newValue);
-            }
-          },
-          onVerticalDragEnd: (d) {
-            if (_queueDragged) {
-              widget.queueCtrl.settle(d.primaryVelocity ?? 0, fromButton: true);
+    return Semantics(
+      button: true,
+      label: context.l10n.queue,
+      child: MouseRegion(
+        onEnter: (_) => _setHovered(_queue, true, true),
+        onExit: (_) => _setHovered(_queue, true, false),
+        child: Listener(
+          onPointerDown: (_) => _press(_queue, true),
+          onPointerUp: (_) => _release(_queue, true),
+          onPointerCancel: (_) => _release(_queue, true),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: (d) {
               _queueDragged = false;
-            }
-          },
-          child: Material(
-            color: widget.colors.elevated,
-            // Крайняя кнопка пилюли: правая сторона — полная «шапка»
-            // подложки (половина высоты), левая — мягче (как правый край
-            // repeat), чтобы соседние скругления не спорили.
-            borderRadius: const BorderRadius.horizontal(
-              left: Radius.circular(_kSquareRadius),
-              right: Radius.circular(_kButtonHeight / 2),
-            ),
-            child: InkWell(
+              _startFingerY = d.globalPosition.dy;
+              _startValue = widget.queueCtrl.value;
+            },
+            onVerticalDragUpdate: (d) {
+              final currentFingerY = d.globalPosition.dy;
+              final rawDy = _startFingerY - currentFingerY;
+
+              final dy = rawDy > 10
+                  ? rawDy - 10
+                  : (rawDy < -10 ? rawDy + 10 : 0);
+
+              if (!_queueDragged && rawDy > 5) {
+                _queueDragged = true;
+              }
+
+              if (_queueDragged && dy != 0) {
+                const dragDistanceForFullOpen = 690.0;
+                final valueShift = dy / dragDistanceForFullOpen;
+                final newValue = (_startValue + valueShift).clamp(0.0, 1.0);
+                widget.queueCtrl.setValue(newValue);
+              }
+            },
+            onVerticalDragEnd: (d) {
+              if (_queueDragged) {
+                widget.queueCtrl.settle(
+                  d.primaryVelocity ?? 0,
+                  fromButton: true,
+                );
+                _queueDragged = false;
+              }
+            },
+            child: Material(
+              color: widget.colors.elevated,
+              // Крайняя кнопка пилюли: правая сторона — полная «шапка»
+              // подложки (половина высоты), левая — мягче (как правый край
+              // repeat), чтобы соседние скругления не спорили.
               borderRadius: const BorderRadius.horizontal(
                 left: Radius.circular(_kSquareRadius),
                 right: Radius.circular(_kButtonHeight / 2),
               ),
-              onTap: () {
-                HapticHelper.tripleTick(ref: ref);
-                widget.queueCtrl.openPart();
-              },
-              child: SizedBox(
-                height: _kButtonHeight,
-                child: Center(
-                  child: Icon(
-                    Icons.queue_music_rounded,
-                    color: widget.colors.textPrimary,
+              child: InkWell(
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(_kSquareRadius),
+                  right: Radius.circular(_kButtonHeight / 2),
+                ),
+                onTap: () {
+                  HapticHelper.tripleTick(ref: ref);
+                  widget.queueCtrl.openPart();
+                },
+                child: SizedBox(
+                  height: _kButtonHeight,
+                  child: Center(
+                    child: Icon(
+                      Icons.queue_music_rounded,
+                      color: widget.colors.textPrimary,
+                    ),
                   ),
                 ),
               ),

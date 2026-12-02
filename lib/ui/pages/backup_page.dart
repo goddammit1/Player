@@ -15,7 +15,9 @@ import '../../core/backup/playlist_backup.dart';
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/repositories/playlist_repository.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
+import '../l10n/known_error_l10n.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
 
@@ -57,7 +59,7 @@ class BackupPage extends ConsumerWidget {
                       ),
                     const SizedBox(height: 16),
                     Text(
-                      'Backup',
+                      context.l10n.backupTitle,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 32,
@@ -93,22 +95,32 @@ class BackupPage extends ConsumerWidget {
                           color: colors.textPrimary,
                         ),
                         title: Text(
-                          'Export everything',
+                          context.l10n.backupExport,
                           style: TextStyle(color: colors.textPrimary),
                         ),
                         subtitle: Text(
-                          'Save all data to a file',
+                          context.l10n.backupExportSubtitle,
                           style: TextStyle(color: colors.textSecondary),
                         ),
                         onTap: () async {
+                          final l10n = context.l10n;
                           try {
-                            final saved = await FullBackup.exportAndShare();
+                            final saved = await FullBackup.exportAndShare(
+                              dialogTitle: l10n.backupSaveDialogTitle,
+                              subject: l10n.backupFullSubject,
+                            );
                             if (saved && context.mounted) {
-                              showSuccessSnack(context, 'Backup exported');
+                              showSuccessSnack(context, l10n.backupExported);
                             }
                           } catch (e) {
                             if (context.mounted) {
-                              showErrorSnack(context, 'Export failed: $e');
+                              final error = localizeKnownErrorOrNull(l10n, e);
+                              showErrorSnack(
+                                context,
+                                l10n.backupExportFailed(
+                                  error ?? l10n.unknownError,
+                                ),
+                              );
                             }
                           }
                         },
@@ -119,11 +131,11 @@ class BackupPage extends ConsumerWidget {
                           color: colors.textPrimary,
                         ),
                         title: Text(
-                          'Import everything',
+                          context.l10n.backupImport,
                           style: TextStyle(color: colors.textPrimary),
                         ),
                         subtitle: Text(
-                          'Restore all data from a file',
+                          context.l10n.backupImportSubtitle,
                           style: TextStyle(color: colors.textSecondary),
                         ),
                         onTap: () async {
@@ -158,6 +170,9 @@ class BackupPage extends ConsumerWidget {
                             await ref
                                 .read(searchHistoryProvider.notifier)
                                 .reload();
+                            await ref
+                                .read(appLanguageProvider.notifier)
+                                .reload();
                             // Настройки lyrics тоже лежат в таблице settings
                             // и попадают в бэкап: без reload UI показывает
                             // старые размер/вес и переключатели до перезапуска.
@@ -182,15 +197,33 @@ class BackupPage extends ConsumerWidget {
                             // подхватили новые значения из репозиториев.
                             ref.invalidate(playlistsProvider);
                             ref.invalidate(listenHistoryProvider);
-                            if (context.mounted) {
-                              showSuccessSnack(
-                                context,
-                                'Data restored successfully',
-                              );
-                            }
+                            await ref
+                                .read(appLanguageProvider.notifier)
+                                .reload();
+                            if (!context.mounted) return;
+                            // Сообщение показываем после кадра: MaterialApp
+                            // уже перестроится в язык из восстановленной копии.
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (context.mounted) {
+                                showSuccessSnack(
+                                  context,
+                                  context.l10n.backupRestored,
+                                );
+                              }
+                            });
                           } catch (e) {
                             if (context.mounted) {
-                              showErrorSnack(context, 'Import failed: $e');
+                              final errorL10n = context.l10n;
+                              final error = localizeKnownErrorOrNull(
+                                errorL10n,
+                                e,
+                              );
+                              showErrorSnack(
+                                context,
+                                errorL10n.backupImportFailed(
+                                  error ?? errorL10n.unknownError,
+                                ),
+                              );
                             }
                           }
                         },

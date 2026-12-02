@@ -120,10 +120,19 @@ class TrackMetadataRepository {
   Track apply(Track track) {
     final record = _byGlobalId[track.globalId];
     if (record == null) return track;
-    if (track.title == record.title && track.artist == record.artist) {
+    if (track.title == record.title &&
+        track.artist == record.artist &&
+        !track.artistIsFallback) {
       return track;
     }
-    return track.copyWith(title: record.title, artist: record.artist);
+    final extra = Map<String, dynamic>.of(track.extra)
+      ..remove('artistUnknown')
+      ..remove('artistIsFallback');
+    return track.copyWith(
+      title: record.title,
+      artist: record.artist,
+      extra: extra,
+    );
   }
 
   TrackMetadataOverride? forGlobalId(String globalId) => _byGlobalId[globalId];

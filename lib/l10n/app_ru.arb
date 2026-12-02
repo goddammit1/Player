@@ -1,0 +1,1386 @@
+{
+  "@@locale": "ru",
+  "appTitle": "Player",
+  "settingsTitle": "Настройки",
+  "settingsAppearanceSubtitle": "Тема, режим поиска, вибрация",
+  "settingsCacheTitle": "Кэш",
+  "settingsCacheSubtitle": "Управление данными музыки и обложек",
+  "settingsSourcesTitle": "Источники",
+  "settingsSourcesSubtitle": "Зеркало Muzmo и доступность",
+  "settingsNetworkTitle": "Сеть",
+  "settingsNetworkSubtitle": "HTTP- или SOCKS5-прокси для источников",
+  "settingsBackupTitle": "Резервная копия",
+  "settingsBackupSubtitle": "Сохранить настройки, плейлисты и историю",
+  "settingsAboutTitle": "О приложении",
+  "settingsAboutSubtitle": "Версия, GitHub, обновления",
+  "settingsSoulseekTitle": "Soulseek",
+  "settingsSoulseekSubtitle": "P2P-сеть, аккаунт, загрузки",
+  "appearanceTitle": "Внешний вид",
+  "appearanceTheme": "Тема",
+  "themeFixed": "Фиксированная",
+  "themeFixedDescription": "Стандартная тёмно-серая палитра.",
+  "themeClassic": "Классическая",
+  "themeClassicDescription": "Цвета обложки, исходный алгоритм.",
+  "themePerceptual": "Перцептивная",
+  "themePerceptualDescription": "Цвета обложки с ровной яркостью и контрастом.",
+  "themeBlur": "Размытие",
+  "themeBlurDescription": "Размытая обложка за плеером.",
+  "appearanceColors": "Цвета",
+  "appearanceColorIntensity": "Интенсивность цветов",
+  "intensityVibrant": "Яркие",
+  "intensityVibrantDescription": "Насыщенные цвета обложки (100%).",
+  "intensityNeutral": "Нейтральные",
+  "intensityNeutralDescription": "Слегка приглушённые цвета обложки (80%).",
+  "intensityPastel": "Пастельные",
+  "intensityPastelDescription": "Спокойные, приглушённые цвета обложки (50%).",
+  "appearanceSearch": "Поиск",
+  "appearanceViewMode": "Режим отображения",
+  "viewGrid": "Сетка",
+  "viewList": "Список",
+  "viewGridDescription": "Крупные обложки в цветных рамках.",
+  "viewListDescription": "Компактный список с маленькими обложками.",
+  "appearanceLyrics": "Тексты песен",
+  "lyricsGradient": "Градиентная заливка караоке",
+  "lyricsGradientOn": "Активная строка заполняется сверху вниз по ходу трека.",
+  "lyricsGradientOff": "Активная строка выделена без анимации.",
+  "lyricsBlur": "Размывать дальние строки",
+  "lyricsBlurOn": "Неактивные строки размываются по мере удаления от текущей.",
+  "lyricsBlurOff": "Все строки остаются чёткими.",
+  "lyricsTextSize": "Размер текста",
+  "lyricsSizeSmall": "Малый",
+  "lyricsSizeMedium": "Средний",
+  "lyricsSizeLarge": "Крупный",
+  "lyricsFontWeight": "Насыщенность шрифта",
+  "lyricsWeightLite": "Лёгкая",
+  "lyricsWeightDefault": "Обычная",
+  "lyricsWeightHighlight": "Выразительная",
+  "lyricsTapCompensation": "Компенсация нажатия",
+  "lyricsCompensationValue": "{ms} мс · вычитается из каждой метки. Задержка беспроводного вывода также вычитается.",
+  "@lyricsCompensationValue": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "appearanceAnimation": "Анимация",
+  "appearancePlayerOpening": "Открытие плеера",
+  "animationFade": "Затухание",
+  "animationFadeDescription": "Плавный переход между мини-плеером и полным экраном.",
+  "animationMorphing": "Морфинг",
+  "animationMorphingDescription": "Обложка перелетает из мини-плеера на своё место.",
+  "appearancePlayer": "Плеер",
+  "ambientGlow": "Свечение по громкости",
+  "ambientGlowOn": "Градиент фона становится ярче вместе с громкостью трека.",
+  "ambientGlowOff": "Фон не меняется в зависимости от громкости.",
+  "appearanceHaptics": "Вибрация",
+  "vibrationFeedback": "Вибрация при взаимодействии",
+  "vibrationOn": "Вибрация при управлении плеером, полосой прогресса и очередью.",
+  "vibrationOff": "Вибрация отключена.",
+  "languageSection": "Язык",
+  "languageSystem": "Системный",
+  "languageEnglish": "English",
+  "languageRussian": "Русский",
+  "languageDescription": "Язык интерфейса. «Системный» следует настройкам устройства.",
+  "playlistsTitle": "Плейлисты",
+  "homeSearch": "Поиск",
+  "homeAddNew": "Добавить",
+  "homeCreateEmptyPlaylist": "Создать пустой плейлист",
+  "homeImportFromFile": "Импортировать из файла",
+  "homeImportFromLink": "Импортировать по ссылке",
+  "homeCouldNotLoadPlaylists": "Не удалось загрузить плейлисты",
+  "aboutTitle": "О приложении",
+  "aboutVersion": "Версия",
+  "aboutCheckUpdates": "Проверить обновления",
+  "aboutLatestRelease": "Последний релиз на GitHub",
+  "aboutDiagnosticLogs": "Логи диагностики",
+  "aboutDiagnosticLogsSubtitle": "Последние {count} строк, секреты скрыты",
+  "@aboutDiagnosticLogsSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutDiagnosticReportSubtitle": "Отправьте отчёт разработчику, если что-то пошло не так",
+  "aboutDiagnosticShareSubject": "Player: логи диагностики",
+  "aboutLicenses": "Лицензии открытого кода",
+  "aboutLicensesSubtitle": "Пакеты, исходный код и тексты лицензий",
+  "aboutDisclaimer": "Отказ от ответственности",
+  "aboutDisclaimerSubtitle": "Как обрабатываются источники и контент",
+  "aboutDisclaimerBody": "Player — открытый клиент для общедоступных музыкальных источников и пиринговой сети Soulseek. Он не размещает, не хранит и не транслирует защищённый авторским правом контент со своих серверов: аудио запрашивается напрямую у сторонних сервисов или участников сети.\n\nПриложение не связано с Muzmo, SoundCloud, Soulseek, Genius и их правообладателями. Вы отвечаете за соблюдение законов и условий обслуживания, которые к вам применяются.",
+  "searchPlaceholder": "Поиск...",
+  "searchRecent": "Недавние запросы",
+  "searchClearAll": "Очистить",
+  "searchStartTyping": "Начните вводить запрос",
+  "searchSearchingPeers": "Поиск по пользователям Soulseek…",
+  "searchCantReachAnySource": "Не удалось связаться ни с одним источником{summary}. Проверьте сеть или настройки прокси.",
+  "@searchCantReachAnySource": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSomeSourcesFailed": "Часть источников недоступна. Результаты могут быть неполными.",
+  "searchNoMatches": "Ничего не найдено. Попробуйте другой запрос.",
+  "searchTryAgain": "Повторить",
+  "searchNetworkSettings": "Настройки сети",
+  "searchSourceUnavailable": "{name}, недоступен",
+  "@searchSourceUnavailable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSourceFailedSemantics": "{name}, последний поиск не удался ({reason}). Выберите, чтобы повторить.",
+  "@searchSourceFailedSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSourceFailedTooltip": "Последний поиск не удался. Выберите источник, чтобы повторить.",
+  "sourceTimedOut": "таймаут",
+  "sourceNetworkError": "ошибка сети",
+  "sourceHttpCode": "HTTP {code}",
+  "@sourceHttpCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceInitError": "не удалось инициализировать",
+  "sourceFailureTooltip": "Последний поиск не удался: {reason}. Выберите источник, чтобы повторить.",
+  "@sourceFailureTooltip": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFailureTimeoutEmpty": "Источник не ответил вовремя.",
+  "sourceFailureNetworkEmpty": "Источник недоступен по сети.",
+  "sourceFailureHttpEmpty": "Источник вернул HTTP {code}.",
+  "@sourceFailureHttpEmpty": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFailureInitEmpty": "Источник не смог инициализировать сессию или client_id.",
+  "play": "Играть",
+  "playFolder": "Играть папку",
+  "trackCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
+  "@trackCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSaved": "Порядок сохранён",
+  "rename": "Переименовать",
+  "removeCoverImage": "Удалить обложку",
+  "setCoverImage": "Установить обложку",
+  "exportPlaylist": "Экспортировать плейлист",
+  "shareLink": "Поделиться ссылкой",
+  "cacheAllTracks": "Загрузить все треки в кэш",
+  "deletePlaylist": "Удалить плейлист",
+  "nothingToCache": "Нечего кэшировать",
+  "cachingAlreadyRunning": "Кэширование уже выполняется",
+  "cachingFailed": "Не удалось выполнить кэширование",
+  "cachingCancelled": "Кэширование отменено — сохранено {done} из {total}",
+  "@cachingCancelled": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistCached": "Плейлист в кэше: загружено {downloaded}, уже было в кэше {already}",
+  "@playlistCached": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "already": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistCachedWithUnavailable": "Плейлист в кэше: загружено {downloaded}, уже было в кэше {already}, недоступно {unavailable}",
+  "@playlistCachedWithUnavailable": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "already": {
+        "type": "int"
+      },
+      "unavailable": {
+        "type": "int"
+      }
+    }
+  },
+  "cachedWithErrors": "Кэширование с ошибками: не удалось {failed} из {total}",
+  "@cachedWithErrors": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistExported": "Плейлист экспортирован",
+  "exportFailed": "Не удалось экспортировать",
+  "gotIt": "Понятно",
+  "renamePlaylist": "Переименовать плейлист",
+  "renamePlaylistSubtitle": "Введите новое название плейлиста",
+  "playlistNameHint": "Название плейлиста...",
+  "save": "Сохранить",
+  "sortBy": "Сортировка",
+  "playlistDeleted": "Плейлист удалён",
+  "pause": "Пауза",
+  "shuffle": "Перемешать",
+  "reorderTracks": "Изменить порядок",
+  "nothingFound": "Ничего не найдено",
+  "noTracksYet": "Пока нет треков.\nНайдите их через Поиск 🔍",
+  "removeFromPlaylist": "Удалить из плейлиста",
+  "findReplacement": "Найти замену",
+  "youtubeUnavailable": "{artist} · YouTube недоступен",
+  "@youtubeUnavailable": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceTrackTitle": "Заменить «{title}»",
+  "@replaceTrackTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "replacementHint": "Нажмите для прослушивания · удерживайте для замены",
+  "searchFailed": "Поиск не удался: {error}",
+  "@searchFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noResultsFound": "Ничего не найдено",
+  "useThisTrack": "Использовать этот трек",
+  "sortByDate": "По дате",
+  "sortByTitle": "По названию",
+  "sortByArtist": "По исполнителю",
+  "sortManual": "Вручную",
+  "playlistSearchHint": "Поиск в плейлисте",
+  "noTrack": "Нет трека",
+  "lyricsSearching": "Ищем текст песни…",
+  "lyricsInstrumentalTitle": "Инструментал",
+  "lyricsInstrumentalBody": "У этого трека нет текста.",
+  "lyricsLoadFailedTitle": "Не удалось загрузить текст",
+  "lyricsCheckConnection": "Проверьте соединение и попробуйте ещё раз.",
+  "retry": "Повторить",
+  "lyricsNotFoundTitle": "Не найдено",
+  "lyricsNotFoundBody": "Текст для этого трека не найден.",
+  "lyricsDone": "Готово",
+  "lyricsAdd": "Добавить текст",
+  "lyricsResync": "Синхронизировать заново",
+  "lyricsSync": "Синхронизировать",
+  "undo": "Отменить",
+  "undoStamp": "Отменить метку",
+  "instrumentalBreak": "Инструментальный проигрыш",
+  "lyricsSyncSemantics": "{text}, нажмите, когда начнётся эта строка",
+  "@lyricsSyncSemantics": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsSaveFailed": "Не удалось сохранить текст: {error}",
+  "@lyricsSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "changeAlbum": "Сменить обложку",
+  "restoreOriginal": "Вернуть исходную",
+  "dateEarlier": "Ранее",
+  "dateToday": "Сегодня",
+  "dateYesterday": "Вчера",
+  "dateLong": "{day} {month} {year}",
+  "@dateLong": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "monthJanuary": "января",
+  "monthFebruary": "февраля",
+  "monthMarch": "марта",
+  "monthApril": "апреля",
+  "monthMay": "мая",
+  "monthJune": "июня",
+  "monthJuly": "июля",
+  "monthAugust": "августа",
+  "monthSeptember": "сентября",
+  "monthOctober": "октября",
+  "monthNovember": "ноября",
+  "monthDecember": "декабря",
+  "downloadsTitle": "Загрузки",
+  "downloadsFind": "Поиск в загрузках",
+  "downloadsFailedLoad": "Не удалось загрузить список загрузок",
+  "downloadsFailedPause": "Не удалось приостановить загрузку",
+  "downloadsFailedResume": "Не удалось продолжить загрузку",
+  "downloadsFailedCancel": "Не удалось отменить загрузку",
+  "downloadsFailedRetry": "Не удалось повторить загрузку",
+  "downloadsFailedClearFailed": "Не удалось очистить неудачные загрузки",
+  "downloadsRemove": "Удалить из загрузок",
+  "downloadsRemoved": "Удалено из загрузок",
+  "downloadsFailedRemove": "Не удалось удалить",
+  "downloadsClearTitle": "Очистить загрузки",
+  "downloadsClearBody": "Все загруженные и кэшированные треки, включая загрузки Soulseek, будут удалены.\nЭто действие нельзя отменить.",
+  "clear": "Очистить",
+  "downloadsCleared": "Загрузки очищены",
+  "downloadsFailedClear": "Не удалось очистить загрузки",
+  "downloading": "Загружается",
+  "failed": "Ошибка",
+  "downloadsEmptyTitle": "Загрузок пока нет",
+  "downloadsEmptyBody": "Прослушанные и загруженные треки появятся здесь",
+  "cacheTitle": "Кэш",
+  "cacheAudioSection": "Аудиокэш",
+  "cacheArtworkSection": "Кэш обложек",
+  "cacheLyricsSection": "Кэш текстов",
+  "cacheCachedTracks": "Кэшированные треки",
+  "cacheCachedArtwork": "Кэшированные обложки",
+  "cacheCachedLyrics": "Кэшированные тексты",
+  "cacheClearAll": "Очистить весь кэш",
+  "fileCount": "{count, plural, one{{count} файл} few{{count} файла} many{{count} файлов} other{{count} файла}}",
+  "@fileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unlimited": "Без ограничения",
+  "noLimit": "без ограничения",
+  "sizeLimit": "Лимит размера",
+  "sizeLimitFor": "Лимит размера: {title}",
+  "@sizeLimitFor": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeOf": "из {limit}",
+  "@sizeOf": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheClearAudioTitle": "Очистить аудиокэш?",
+  "cacheClearAudioBody": "Все кэшированные треки из всех источников, включая загрузки Soulseek, будут удалены. Они загрузятся заново при следующем воспроизведении.",
+  "cacheAudioCleared": "Аудиокэш очищен",
+  "cacheClearArtworkTitle": "Очистить кэш обложек?",
+  "cacheClearArtworkBody": "Все кэшированные обложки будут удалены. Они загрузятся заново при следующем просмотре.",
+  "cacheArtworkCleared": "Кэш обложек очищен",
+  "cacheClearLyricsTitle": "Очистить кэш текстов?",
+  "cacheClearLyricsBody": "Загруженные тексты будут удалены. Они загрузятся снова при следующем открытии трека. Ваши изменённые тексты сохранятся.",
+  "cacheLyricsCleared": "Кэш текстов очищен",
+  "cacheClearAllTitle": "Очистить весь кэш?",
+  "cacheClearAllBody": "Все кэшированные треки, обложки и тексты будут удалены. Это действие нельзя отменить.",
+  "cacheAllCleared": "Весь кэш очищен",
+  "cacheFailedClearAudio": "Не удалось очистить аудиокэш",
+  "cancel": "Отмена",
+  "streaming": "Стриминг",
+  "backupTitle": "Резервная копия",
+  "backupExport": "Экспортировать всё",
+  "backupExportSubtitle": "Сохранить плейлисты, историю и настройки",
+  "backupExported": "Резервная копия экспортирована",
+  "backupExportFailed": "Не удалось экспортировать: {error}",
+  "@backupExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImport": "Импортировать всё",
+  "backupImportSubtitle": "Восстановить плейлисты, историю и настройки",
+  "backupRestored": "Данные восстановлены",
+  "backupImportFailed": "Не удалось импортировать: {error}",
+  "@backupImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "networkTitle": "Сеть",
+  "proxySection": "Прокси",
+  "connectionLabel": "Подключение",
+  "proxyDirectDescription": "Использует прямое подключение или системный HTTP-прокси, если он настроен.",
+  "proxyRemoteDescription": "Только поиск и метаданные. Аудио и изображения могут загружаться напрямую.",
+  "hostField": "Хост",
+  "portField": "Порт",
+  "usernameOptional": "Имя пользователя (необязательно)",
+  "passwordOptional": "Пароль (необязательно)",
+  "showPassword": "Показать пароль",
+  "hidePassword": "Скрыть пароль",
+  "saving": "Сохранение…",
+  "resetting": "Сброс…",
+  "resetToDirect": "Сбросить на прямое подключение",
+  "checking": "Проверка…",
+  "check": "Проверить",
+  "proxyKeystoreNote": "Пароль хранится в системном хранилище вместе с профилем прокси и не входит в резервную копию. После импорта копии на другом устройстве введите пароль заново.",
+  "networkSaved": "Настройки сети сохранены",
+  "networkCouldNotLoad": "Не удалось загрузить настройки сети",
+  "networkCouldNotSave": "Не удалось сохранить настройки прокси на этом устройстве",
+  "networkCouldNotReset": "Не удалось сбросить настройки прокси",
+  "resetProxyTitle": "Сбросить прокси?",
+  "resetProxyBody": "Прокси будет отключён, сохранённые адрес, имя пользователя и пароль удалены. Источники будут подключаться напрямую или через системный HTTP-прокси.",
+  "reset": "Сбросить",
+  "directPasswordKeptNotice": "Прямое подключение активно, но старый пароль не удалось удалить из системного хранилища.",
+  "directRestored": "Прокси отключён",
+  "directRestoredPasswordKept": "Прокси отключён; сохранённый пароль остался",
+  "directSaveFirst": "Без прокси: сначала сохраните прокси",
+  "appliedDirect": "Активно: без прокси",
+  "appliedProxy": "Активно: {type}",
+  "@appliedProxy": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyTypeDirect": "Напрямую",
+  "proxyDirectConnection": "Прямое подключение",
+  "validationHost": "Введите хост прокси, например 127.0.0.1",
+  "validationPort": "Порт должен быть от 1 до 65535",
+  "validationUsernameOrClear": "Введите имя пользователя или очистите пароль",
+  "validationHttpColon": "Имя пользователя HTTP Basic не может содержать двоеточие",
+  "validationSocks5Password": "Пароль SOCKS5 не может быть пустым, если указано имя пользователя",
+  "validationLineBreaks": "Имя пользователя и пароль не могут содержать переводы строк",
+  "validationSocks5TooLong": "Имя пользователя и пароль SOCKS5 должны быть не длиннее 255 байт",
+  "checkReachable": "Проверено: прокси и SoundCloud ответили (HTTP {code}).",
+  "@checkReachable": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkTargetHttp": "Проверено: прокси работает, но SoundCloud вернул HTTP {code}.",
+  "@checkTargetHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "check407": "Прокси отклонил учётные данные (HTTP 407).",
+  "checkSocks502": "SOCKS5-прокси не смог связаться с SoundCloud. Проверьте адрес и учётные данные.",
+  "checkProxyHttp": "Прокси вернул HTTP {code}.",
+  "@checkProxyHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkTunnelHttp": "Туннель прокси открылся, но SoundCloud вернул HTTP {code}.",
+  "@checkTunnelHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "checkNoResponse": "Проверка не удалась: через прокси нет ответа.",
+  "sourcesMirrorUrl": "Адрес зеркала",
+  "sourcesInvalidUrl": "Введите корректный http(s)-адрес, например {url}",
+  "@sourcesInvalidUrl": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesSaved": "Зеркало сохранено. Новые поиски используют этот адрес.",
+  "sourcesSaveFailed": "Не удалось сохранить зеркало на этом устройстве",
+  "sourcesResetDone": "Зеркало по умолчанию восстановлено",
+  "sourcesResetFailed": "Не удалось сбросить зеркало",
+  "sourcesDescription": "Используется для поиска и получения ссылок на поток. По умолчанию: {url}. Кэшированные результаты не затрагиваются.",
+  "@sourcesDescription": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTitle": "История",
+  "historyClearTitle": "Очистить историю",
+  "historyClearBody": "Удалить всю историю прослушивания?\nЭто действие нельзя отменить.",
+  "historyEmpty": "История прослушивания пока пуста",
+  "historySearchHint": "Слушали раньше?",
+  "historyLoadFailed": "Не удалось загрузить историю:\n{error}",
+  "@historyLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "historySourceUnavailable": "Источник этого трека недоступен",
+  "historyRemove": "Удалить из истории",
+  "licensesTitle": "Лицензии",
+  "licensesLoadFailed": "Не удалось загрузить лицензии: {error}",
+  "@licensesLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesApplicationLicense": "Лицензия приложения",
+  "licensesApplicationLibraries": "Библиотеки приложения",
+  "licensesTransitive": "Транзитивные зависимости",
+  "licensesPlatform": "Платформа и движок",
+  "licensesNothingMatchesQuery": "Нет совпадений по «{query}».",
+  "@licensesNothingMatchesQuery": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesCouldNotOpen": "Не удалось открыть {url}",
+  "@licensesCouldNotOpen": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesVersion": "Версия {version}",
+  "@licensesVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "licensesVersionUnknown": "Версия …",
+  "licensesSourceCode": "Исходный код",
+  "licensesReportIssue": "Сообщить о проблеме",
+  "licensesSearchHint": "Поиск по пакетам и лицензиям",
+  "licensesNothingMatches": "Нет совпадений.",
+  "licensesNoWarranty": "Поставляется без гарантии.",
+  "licensesNoText": "Для этого пакета не зарегистрирован текст лицензии.",
+  "writeHere": "Введите текст...",
+  "createPlaylist": "Создать плейлист",
+  "evokeNewFeelings": "Новые эмоции",
+  "writeYourMood": "Опишите настроение...",
+  "create": "Создать",
+  "confirm": "Подтвердить",
+  "ok": "ОК",
+  "reportBuildFailed": "Не удалось собрать отчёт: {error}",
+  "@reportBuildFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "close": "Закрыть",
+  "copied": "Скопировано",
+  "copy": "Копировать",
+  "share": "Поделиться",
+  "updateChecking": "Проверка обновлений...",
+  "updateUpToDate": "У вас последняя версия",
+  "updateCurrentVersion": "Текущая версия: {version}",
+  "@updateCurrentVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Не удалось проверить обновления",
+  "updateNoNotes": "Заметки к релизу не указаны.",
+  "updateTitle": "Обновление {version}",
+  "@updateTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateInstalled": "Установлено: {version}",
+  "@updateInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownloadingPercent": "Загрузка {percent}%",
+  "@updateDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "updateStartingDownload": "Начинаем загрузку...",
+  "updateLater": "Позже",
+  "updateBetaBanner": "Это бета-версия: возможны ошибки и нестабильная работа",
+  "updatePermissionRequired": "Разрешите установку из этого источника, затем нажмите «Установить».",
+  "updateActionOpenRelease": "Открыть страницу релиза",
+  "updateActionInstallBeta": "Установить (бета)",
+  "updateActionInstall": "Установить",
+  "updateActionDownloadInstallBeta": "Скачать и установить (бета)",
+  "updateActionDownloadInstall": "Скачать и установить",
+  "updateWindowsReady": "Загружено. Нажмите «Установить» — приложение закроется и перезапустится обновлённым.",
+  "updateAndroidReady": "Загружено. Если установщик не открылся — разрешите установку из этого источника и нажмите «Установить».",
+  "updateUnpacking": "Распаковываю обновление…",
+  "updateOpeningInstaller": "Открываю установщик…",
+  "updateRestarting": "Перезапуск…",
+  "updateManualBody": "Нет прав на запись в папку приложения. Скачайте {asset} со страницы релиза и распакуйте поверх установленной версии.",
+  "@updateManualBody": {
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "trackAddToPlaylist": "Добавить в плейлист",
+  "trackPlayNext": "Играть следующим",
+  "volume": "Громкость",
+  "off": "Выкл.",
+  "downloadFailed": "Не удалось скачать: {error}",
+  "@downloadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "queued": "В очереди",
+  "queuedAtPeer": "В очереди у пользователя Soulseek",
+  "connectingToPeer": "Подключение к пользователю Soulseek…",
+  "paused": "Приостановлено",
+  "deleteFailed": "Не удалось удалить: {error}",
+  "@deleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "endOfSong": "До конца трека",
+  "minutesLeft": "Осталось {minutes} мин",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "lessThanMinuteLeft": "Осталось меньше минуты",
+  "cached": "В кэше",
+  "download": "Скачать",
+  "availableOffline": "Доступно офлайн",
+  "sleepTimer": "Таймер сна",
+  "editInfo": "Изменить данные",
+  "renamed": "Переименовано",
+  "artistAndTitle": "Исполнитель и название",
+  "editLyrics": "Изменить текст",
+  "edited": "Изменено",
+  "text": "Текст",
+  "details": "Подробности",
+  "openFolder": "Открыть папку",
+  "downloadingPercent": "Загрузка… {percent}%",
+  "@downloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadingEllipsis": "Загрузка…",
+  "unknownError": "неизвестная ошибка",
+  "lyricsEditorLoadFailed": "Не удалось загрузить текст. Можно ввести его вручную.",
+  "lyricsEditorNotFound": "Текст не найден. Можно добавить его вручную.",
+  "lyricsEditorSaveFailed": "Не удалось сохранить текст: {error}",
+  "@lyricsEditorSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsUnsyncTitle": "Снять синхронизацию?",
+  "lyricsUnsyncBody": "Все метки времени будут удалены. Текст сохранится.",
+  "lyricsUnsyncAction": "Снять синхронизацию",
+  "lyricsResetTitle": "Сбросить текст?",
+  "lyricsResetBody": "Ваши изменения будут удалены. Текст загрузится заново.",
+  "lyricsResetAction": "Сбросить",
+  "lyricsUnsyncFailed": "Не удалось снять синхронизацию: {error}",
+  "@lyricsUnsyncFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsResetFailed": "Не удалось сбросить: {error}",
+  "@lyricsResetFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsDiscardTitle": "Отменить изменения?",
+  "lyricsDiscardBody": "Изменения текста будут потеряны.",
+  "lyricsDiscardAction": "Отменить",
+  "lyricsKeepEditing": "Продолжить редактирование",
+  "lyricsResetMenu": "Сбросить текст",
+  "lyricsPasteHint": "Вставьте текст сюда: каждая строка станет отдельной строкой текста.",
+  "lyricsLineCount": "Строк размечено: {timed}",
+  "@lyricsLineCount": {
+    "placeholders": {
+      "timed": {
+        "type": "int"
+      }
+    }
+  },
+  "lyricsSaveSync": "Сохранить и синхронизировать",
+  "lyricsUnsyncButton": "Снять синхронизацию",
+  "sleepTimerTitle": "Таймер сна",
+  "minutesShort": "{minutes} мин",
+  "@minutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "set": "Установить",
+  "cachingPlaylist": "Кэширование «{name}»",
+  "@cachingPlaylist": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelling": "Отмена…",
+  "findPlaylist": "Найти плейлист",
+  "failedToLoad": "Не удалось загрузить",
+  "addedToPlaylist": "Добавлено в плейлист",
+  "addedToPlaylists": "Добавлено в плейлисты: {count}",
+  "@addedToPlaylists": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noPlaylistsYet": "Плейлистов пока нет",
+  "newPlaylist": "Новый плейлист",
+  "playlistName": "Название плейлиста",
+  "myPlaylist": "Мой плейлист",
+  "done": "Готово",
+  "queue": "Очередь",
+  "lyricsToggle": "Текст песни",
+  "moreActions": "Дополнительные действия",
+  "songCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
+  "@songCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeat": "Повтор",
+  "queueEmpty": "Очередь пуста",
+  "source": "Источник",
+  "duration": "Длительность",
+  "output": "Вывод",
+  "bitrate": "Битрейт",
+  "unavailable": "недоступно",
+  "wireless": "Беспроводной",
+  "wired": "Проводной",
+  "titleCannotBeEmpty": "Название не может быть пустым",
+  "saveFailed": "Не удалось сохранить: {error}",
+  "@saveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "originalRestored": "Исходные данные восстановлены",
+  "resetFailed": "Не удалось сбросить: {error}",
+  "@resetFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "editTrackInfo": "Изменить данные трека",
+  "artist": "Исполнитель",
+  "titleField": "Название",
+  "fromFilename": "Из имени файла",
+  "use": "Использовать",
+  "resetToOriginal": "Вернуть исходные",
+  "importFailed": "Не удалось импортировать",
+  "importComplete": "Импорт завершён",
+  "importAdded": "Добавлено: {count}",
+  "@importAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importFromLinkTitle": "Импорт по ссылке",
+  "pasteShareLink": "Вставьте ссылку на плейлист",
+  "shareLinkHint": "https://…/p/…",
+  "importAction": "Импортировать",
+  "importPlaylistTitle": "Импортировать плейлист?",
+  "playlistShareSummary": "«{name}» · {count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
+  "@playlistShareSummary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistAdded": "Плейлист «{name}» добавлен",
+  "@playlistAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareFailed": "Не удалось поделиться",
+  "linkCopied": "Ссылка скопирована",
+  "linkCopiedExpires": "Ссылка скопирована — действует до {expiry} (местное время)",
+  "@linkCopiedExpires": {
+    "placeholders": {
+      "expiry": {
+        "type": "String"
+      }
+    }
+  },
+  "linkExpires": "Ссылка действует до {expiry} (местное время)",
+  "@linkExpires": {
+    "placeholders": {
+      "expiry": {
+        "type": "String"
+      }
+    }
+  },
+  "dateShort": "{day} {month} {year}",
+  "@dateShort": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "monthShortJan": "янв.",
+  "monthShortFeb": "февр.",
+  "monthShortMar": "мар.",
+  "monthShortApr": "апр.",
+  "monthShortMay": "мая",
+  "monthShortJun": "июн.",
+  "monthShortJul": "июл.",
+  "monthShortAug": "авг.",
+  "monthShortSep": "сент.",
+  "monthShortOct": "окт.",
+  "monthShortNov": "нояб.",
+  "monthShortDec": "дек.",
+  "downloadingTrack": "Загрузка «{title}»…",
+  "@downloadingTrack": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadStarted": "Загрузка началась",
+  "savedForOffline": "Сохранено офлайн",
+  "playNext": "Играть следующим",
+  "addToQueue": "Добавить в очередь",
+  "addToPlaylistEllipsis": "Добавить в плейлист…",
+  "removeDownload": "Удалить загрузку",
+  "downloadPaused": "Загрузка приостановлена",
+  "downloadStatusUnavailable": "Статус загрузки недоступен",
+  "sleepTimerEllipsis": "Таймер сна…",
+  "willPlayNext": "«{title}» будет играть следующим",
+  "@willPlayNext": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "addedToQueue": "«{title}» добавлен в очередь",
+  "@addedToQueue": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadPlaylistsWithError": "Не удалось загрузить плейлисты: {error}",
+  "@couldNotLoadPlaylistsWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "nameField": "Название",
+  "deletePlaylistConfirm": "Удалить «{name}»?",
+  "@deletePlaylistConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "clearQueue": "Очистить очередь",
+  "clearQueueBody": "Воспроизведение остановится, все треки будут удалены из очереди.",
+  "playNow": "Играть сейчас",
+  "removeFromQueue": "Удалить из очереди",
+  "trackColumn": "Трек",
+  "noTrackPlaying": "Ничего не играет",
+  "boost": "Усиление",
+  "changeCover": "Сменить обложку",
+  "remove": "Удалить",
+  "delete": "Удалить",
+  "lessThanMinuteShort": "<1 мин",
+  "transferIdle": "Ожидание",
+  "transferConnecting": "Подключение",
+  "transferSearching": "Поиск",
+  "transferPrebuffered": "Предзагрузка",
+  "transferCompleted": "Завершено",
+  "transferCancelled": "Отменено",
+  "resume": "Продолжить",
+  "peerOffline": "Пользователь Soulseek офлайн",
+  "peerUnreachable": "Пользователь Soulseek недоступен",
+  "queuedAtPeerNoReply": "В очереди у пользователя Soulseek · нет ответа",
+  "queuedAtPeerPlace": "В очереди у пользователя Soulseek · №{place}",
+  "@queuedAtPeerPlace": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      }
+    }
+  },
+  "pinned": "Закреплён",
+  "unpinned": "Откреплён",
+  "pinFailed": "Не удалось обновить статус закрепления",
+  "cacheFileRemoved": "Файл кэша удалён",
+  "removeCacheFileFailed": "Не удалось удалить файл кэша",
+  "cleanedUpFiles": "{count, plural, =0{Нечего очищать} one{Очищен {count} файл} few{Очищено {count} файла} many{Очищено {count} файлов} other{Очищено {count} файла}}",
+  "@cleanedUpFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cleanupFailed": "Не удалось очистить",
+  "clearSoulseekCacheTitle": "Очистить весь кэш Soulseek?",
+  "clearSoulseekCacheBody": "Все кэшированные файлы Soulseek будут безвозвратно удалены с этого устройства. Закреплённые файлы тоже будут удалены.",
+  "removedFiles": "{count, plural, =0{Файлы не удалены} one{Удалён {count} файл} few{Удалено {count} файла} many{Удалено {count} файлов} other{Удалено {count} файла}}",
+  "@removedFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "soulseekCacheTitle": "Кэш Soulseek",
+  "noCachedFiles": "Нет кэшированных файлов",
+  "downloadedSoulseekHere": "Загруженные файлы Soulseek появятся здесь",
+  "cleanupLru": "Очистка (LRU)",
+  "clearAll": "Очистить всё",
+  "incomplete": "не завершено",
+  "unknown": "Неизвестно",
+  "loadingFullFolder": "Загрузка папки…",
+  "peerUnavailableMatchesOnly": "Пользователь Soulseek недоступен — только совпавшие файлы",
+  "matches": "Совпадения",
+  "restOfFolder": "Остальная папка",
+  "soulseekEnterCredentials": "Введите имя пользователя и пароль",
+  "soulseekRetrying": "Повтор ({attempt}/{max})…",
+  "@soulseekRetrying": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "soulseekConnectedCredsNotSaved": "Подключение установлено, но учётные данные не удалось сохранить на этом устройстве. См. «Дополнительно» → «Диагностика хранилища».",
+  "soulseekConnectFailedDefault": "Не удалось подключиться",
+  "soulseekConnectionFailed": "Ошибка подключения: {message}",
+  "@soulseekConnectionFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekSaved": "Сохранено",
+  "soulseekCredsNotSaved": "Учётные данные не удалось сохранить на этом устройстве. См. «Дополнительно» → «Диагностика хранилища».",
+  "soulseekGenerateTitle": "Создать новый аккаунт?",
+  "soulseekGenerateBody": "Текущие имя пользователя и пароль будут заменены новым случайным аккаунтом Soulseek, приложение переподключится.",
+  "soulseekGenerate": "Создать",
+  "soulseekAccountGeneratedNotSaved": "Аккаунт создан, но учётные данные не удалось сохранить на этом устройстве. См. «Дополнительно» → «Диагностика хранилища».",
+  "soulseekAccountCreated": "Аккаунт {username} создан. Подключение…",
+  "@soulseekAccountCreated": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekDisconnected": "Отключено",
+  "soulseekDisconnectFailed": "Не удалось отключиться",
+  "soulseekClearTitle": "Очистить учётные данные?",
+  "soulseekClearBody": "Имя пользователя и пароль Soulseek будут безвозвратно удалены с этого устройства. Чтобы подключиться снова, их придётся ввести заново.",
+  "soulseekCredsCleared": "Учётные данные очищены",
+  "soulseekClearFailed": "Не удалось очистить учётные данные",
+  "listenerPort": "Порт прослушивания",
+  "listenerPortSubtitle": "Порт входящих подключений (1–65535)",
+  "soulseekUnavailableWindowsTitle": "Компоненты Soulseek отсутствуют",
+  "soulseekUnavailableAndroidTitle": "Soulseek недоступен на этой платформе",
+  "soulseekUnavailableWindowsBody": "Папка soulseek не найдена рядом с приложением. Соберите приложение через tools/build_windows.ps1.",
+  "soulseekUnavailableAndroidBody": "Для этой функции нужен нативный плагин Soulseek, который работает только на Android и Windows.",
+  "accountSection": "Аккаунт",
+  "soulseekNoSignup": "Регистрация не нужна: Soulseek регистрирует любой свободный логин и пароль при первом подключении. Создайте готовый аккаунт ниже или введите свой.",
+  "soulseekLargerHidden": "Файлы больше лимита скрыты из результатов поиска",
+  "advancedSection": "Дополнительно",
+  "soulseekOnline": "В сети",
+  "soulseekAsAccount": "как {name}",
+  "@soulseekAsAccount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "soulseekSigningIn": "Вход…",
+  "soulseekOffline": "Не в сети",
+  "soulseekDisconnect": "Отключиться",
+  "soulseekConnect": "Подключиться",
+  "soulseekStateDisconnected": "Отключено",
+  "soulseekStateConnecting": "Подключение…",
+  "soulseekStateConnected": "Подключено",
+  "soulseekStateReconnecting": "Переподключение…",
+  "soulseekStateFailed": "Ошибка подключения",
+  "soulseekP2PBody": "Soulseek — пиринговая сеть: вы скачиваете напрямую у других пользователей, а ваша общая папка видна им.",
+  "soulseekNoticeBody": "Поддержка Soulseek включает изменённую версию Soulseek.NET. Она не поддерживается, не одобрена и не связана с проектом Soulseek.NET или его авторами.",
+  "username": "Имя пользователя",
+  "password": "Пароль",
+  "generateAccount": "Создать аккаунт",
+  "saveAndReconnect": "Сохранить и переподключиться",
+  "losslessOnly": "Только без потерь",
+  "losslessFormats": "FLAC, WAV, ALAC, APE, WV",
+  "formats": "Форматы",
+  "searchTimeout": "Таймаут поиска",
+  "searchTimeoutSemantics": "Таймаут поиска, секунды",
+  "maxFileSize": "Максимальный размер файла",
+  "playWhileDownloading": "Играть во время загрузки",
+  "playWhileDownloadingSubtitle": "Начинать до окончания загрузки",
+  "parallelDownloads": "Параллельные загрузки",
+  "activeCount": "активно: {count}",
+  "@activeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "internalStorageDefault": "Внутреннее хранилище (по умолчанию)",
+  "showLess": "Свернуть",
+  "showMore": "Показать ещё",
+  "sharedFolder": "Общая папка",
+  "sharedFolderBody": "Soulseek раздаёт файлы из внутреннего каталога приложения. На Android это приватная область приложения. Загруженные файлы кэшируются здесь и доступны другим пользователям Soulseek.",
+  "storageDiagnostics": "Диагностика хранилища",
+  "storageDiagnosticsSubtitle": "Отчёт для разработчика, если учётные данные не сохраняются. Паролей не содержит.",
+  "diagnosticsTitle": "Диагностика",
+  "diagnosticsSubtitle": "Отправьте отчёт разработчику",
+  "diagnosticsShareSubject": "Player: диагностика хранилища",
+  "clearAccountData": "Очистить данные аккаунта",
+  "soulseekDownloadsSemantics": "{count, plural, one{{count} загрузка Soulseek} few{{count} загрузки Soulseek} many{{count} загрузок Soulseek} other{{count} загрузки Soulseek}}",
+  "@soulseekDownloadsSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playbackError": "Ошибка воспроизведения: {error}",
+  "@playbackError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "proxySemantics": "Прокси {label}",
+  "@proxySemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "languageSaveFailed": "Не удалось сохранить язык на этом устройстве",
+  "peerCount": "{count, plural, =0{0 пользователей Soulseek} one{{count} пользователь Soulseek} few{{count} пользователя Soulseek} many{{count} пользователей Soulseek} other{{count} пользователя Soulseek}}",
+  "@peerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownArtist": "Неизвестный исполнитель",
+  "betaBadge": "БЕТА",
+  "licenseThirdPartyNotices": "Уведомления третьих сторон",
+  "licenseModifiedNotice": "Уведомление об изменённой версии",
+  "licenseUnknown": "Неизвестно",
+  "proxyDirectSemantics": "Прямое подключение",
+  "errorNotValidJson": "Некорректный JSON-файл",
+  "errorUnexpectedJson": "Неожиданная структура JSON",
+  "errorNotPlaylistBackup": "Это не резервная копия плейлиста",
+  "errorNoPlaylistsInFile": "В файле не найдено плейлистов",
+  "errorNoValidPlaylists": "В файле нет корректных плейлистов (пропущено: {skipped})",
+  "@errorNoValidPlaylists": {
+    "placeholders": {
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "errorUnsupportedBackupVersion": "Неподдерживаемая версия копии: {version} (максимум: {max})",
+  "@errorUnsupportedBackupVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "errorNotFullBackup": "Это не файл полной резервной копии",
+  "errorShareEmpty": "Плейлист пуст — нечем поделиться",
+  "errorShareTooMany": "В плейлисте слишком много треков для публикации (максимум {max})",
+  "@errorShareTooMany": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "errorShareTooLarge": "Плейлист слишком большой для публикации",
+  "errorShareInvalidResponse": "Сервер публикации вернул некорректный ответ",
+  "errorShareEmptyResponse": "Сервер публикации вернул пустой ответ",
+  "errorShareNotLink": "Это не ссылка на плейлист",
+  "errorShareNotConfigured": "Публикация по ссылке не настроена",
+  "errorShareNotFound": "Плейлист не найден — возможно, ссылка повреждена или истекла",
+  "errorShareRateLimited": "Слишком много публикаций — попробуйте через минуту",
+  "errorShareUnavailable": "Сервер публикации временно недоступен — попробуйте позже",
+  "errorShareServerStatus": "Ошибка сервера публикации ({status})",
+  "@errorShareServerStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "errorShareReach": "Не удалось связаться с сервером публикации",
+  "errorUpdateHttp": "Сервер обновлений вернул HTTP {code}",
+  "@errorUpdateHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateNoReleases": "Сервер обновлений не вернул опубликованных релизов",
+  "errorUpdateNoAsset": "В последнем релизе нет файла {asset}",
+  "@errorUpdateNoAsset": {
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateNoTag": "У последнего релиза нет тега версии",
+  "errorUpdateManifestHttp": "version.json вернул HTTP {code}",
+  "@errorUpdateManifestHttp": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateSchema": "Неподдерживаемая схема version.json: {schema}",
+  "@errorUpdateSchema": {
+    "placeholders": {
+      "schema": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateManifestNoVersion": "В version.json нет версии",
+  "errorUpdateEmptyPackage": "Скачанный пакет обновления пуст",
+  "errorUpdateMissingExe": "В пакете обновления нет {file}",
+  "@errorUpdateMissingExe": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "errorUpdateUnpack": "Не удалось распаковать пакет обновления",
+  "errorUpdateUnsupported": "Установка из приложения доступна только на Android и Windows",
+  "errorUpdateActionFailed": "Не удалось скачать или установить обновление",
+  "errorProxyRead": "Не удалось прочитать настройки сети",
+  "errorProxyPasswordUnavailable": "Сохранённый пароль прокси недоступен",
+  "errorProxyPasswordMissing": "Пароль прокси отсутствует; введите его заново",
+  "errorProxyPasswordOther": "Сохранённый пароль относится к другому прокси; введите его заново",
+  "errorProxySocks5Password": "Пароль SOCKS5 не может быть пустым; введите его заново",
+  "errorProxyStart": "Не удалось запустить прокси; используется прямое подключение",
+  "errorSearchNoResponse": "{source}: нет ответа за {seconds} с",
+  "@errorSearchNoResponse": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorSoulseekKicked": "Подключение прервано: этот аккаунт вошёл с другого устройства",
+  "backupSaveDialogTitle": "Сохранить резервную копию",
+  "backupPlaylistSubject": "Резервная копия плейлистов Player",
+  "backupFullSubject": "Полная резервная копия Player",
+  "previousTrack": "Предыдущий трек",
+  "nextTrack": "Следующий трек",
+  "rewind5": "Назад на 5 секунд",
+  "forward5": "Вперёд на 5 секунд",
+  "mute": "Выключить звук",
+  "unmute": "Включить звук",
+  "cacheChannelName": "Кэширование плейлиста",
+  "cacheChannelDescription": "Прогресс кэширования плейлиста",
+  "cacheNotificationTitle": "Кэширование «{name}»",
+  "@cacheNotificationTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheNotificationProgress": "{completed} / {total} · {title}",
+  "@cacheNotificationProgress": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheNotificationCancelled": "Кэширование отменено",
+  "cacheNotificationDone": "Плейлист в кэше",
+  "cacheNotificationErrors": "Кэширование завершилось с ошибками",
+  "cacheNotificationBody": "Загружено {downloaded}, уже было в кэше {cached}",
+  "@cacheNotificationBody": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "cached": {
+        "type": "int"
+      }
+    }
+  },
+  "cacheNotificationBodyWithErrors": "Загружено {downloaded}, уже было в кэше {cached}, ошибок: {failed}",
+  "@cacheNotificationBodyWithErrors": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "cached": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "trackMenu": "Меню трека",
+  "secondsShort": "с",
+  "millisecondsShort": "мс"
+}

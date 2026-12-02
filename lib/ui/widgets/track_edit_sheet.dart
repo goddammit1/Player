@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/providers.dart';
 import '../../core/repositories/track_metadata_repository.dart';
 import '../../models/track.dart';
@@ -81,9 +82,10 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
   }
 
   Future<void> _save() async {
+    final l10n = context.l10n;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      setState(() => _titleError = 'Title cannot be empty');
+      setState(() => _titleError = l10n.titleCannotBeEmpty);
       return;
     }
     setState(() {
@@ -100,11 +102,12 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to save: $e')));
+      ).showSnackBar(SnackBar(content: Text(l10n.saveFailed('$e'))));
     }
   }
 
   Future<void> _reset() async {
+    final l10n = context.l10n;
     setState(() => _saving = true);
     try {
       final restored = await ref
@@ -126,13 +129,13 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
       });
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Original info restored')));
+      ).showSnackBar(SnackBar(content: Text(l10n.originalRestored)));
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to reset: $e')));
+      ).showSnackBar(SnackBar(content: Text(l10n.resetFailed('$e'))));
     }
   }
 
@@ -194,7 +197,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                 ),
               ),
               Text(
-                'Edit track info',
+                context.l10n.editTrackInfo,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 18,
@@ -247,7 +250,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                 key: const Key('track_edit_artist_field'),
                 controller: _artistController,
                 enabled: !_saving,
-                decoration: _fieldDecoration('Artist', colors),
+                decoration: _fieldDecoration(context.l10n.artist, colors),
                 style: TextStyle(color: colors.textPrimary, fontSize: 14),
               ),
               const SizedBox(height: 12),
@@ -256,7 +259,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                 controller: _titleController,
                 enabled: !_saving,
                 decoration: _fieldDecoration(
-                  'Title',
+                  context.l10n.titleField,
                   colors,
                 ).copyWith(errorText: _titleError),
                 style: TextStyle(color: colors.textPrimary, fontSize: 14),
@@ -282,7 +285,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'From filename',
+                              context.l10n.fromFilename,
                               style: TextStyle(
                                 color: colors.textSecondary,
                                 fontSize: 11,
@@ -309,7 +312,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                                 _titleError = null;
                               }),
                         child: Text(
-                          'Use',
+                          context.l10n.use,
                           style: TextStyle(color: colors.accent),
                         ),
                       ),
@@ -325,7 +328,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                     key: const Key('track_edit_reset'),
                     onPressed: _saving ? null : _reset,
                     child: Text(
-                      'Reset to original',
+                      context.l10n.resetToOriginal,
                       style: TextStyle(color: colors.textSecondary),
                     ),
                   ),
@@ -347,7 +350,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: Text(
-                        'Cancel',
+                        context.l10n.cancel,
                         style: TextStyle(color: colors.textPrimary),
                       ),
                     ),
@@ -371,7 +374,7 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Save'),
+                          : Text(context.l10n.save),
                     ),
                   ),
                 ],

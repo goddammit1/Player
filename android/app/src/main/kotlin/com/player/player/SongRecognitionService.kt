@@ -117,7 +117,9 @@ class SongRecognitionService : Service() {
         } catch (e: Exception) {
             // Запуск не из видимой activity: Android не даёт микрофон в фоне.
             Log.w(TAG, "startForeground failed", e)
-            notifications.failed("Couldn't access the microphone")
+            notifications.failed(
+                appString(R.string.song_recognition_mic_access_failed)
+            )
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -128,7 +130,9 @@ class SongRecognitionService : Service() {
             val outcome = try {
                 recognize()
             } catch (e: RecognitionException) {
-                Outcome.Failed(e.message ?: "Recognition failed")
+                Outcome.Failed(
+                    e.message ?: appString(R.string.song_recognition_failed_generic)
+                )
             }
             withContext(Dispatchers.Main) {
                 when (outcome) {
@@ -179,14 +183,22 @@ class SongRecognitionService : Service() {
         // Не дочерняя корутина: при ошибке записи не ждём зависший HEAD.
         scope.launch { prewarmConnection() }
         val pcm = record()
-        if (pcm.size < SAMPLE_RATE * 2 * 3) throw RecognitionException("Couldn't record audio")
+        if (pcm.size < SAMPLE_RATE * 2 * 3) {
+            throw RecognitionException(
+                appString(R.string.song_recognition_record_failed)
+            )
+        }
         // Сплошные нули — микрофон занят другим приложением (Android глушит
         // вторую запись) или выключен в быстрых настройках.
         if (pcm.all { it == 0.toByte() }) {
-            throw RecognitionException("Microphone is busy or turned off")
+            throw RecognitionException(
+                appString(R.string.song_recognition_mic_busy)
+            )
         }
         val signature = Vibra.fingerprint(pcm, SAMPLE_RATE)
-            ?: throw RecognitionException("Couldn't process the recording")
+            ?: throw RecognitionException(
+                appString(R.string.song_recognition_process_failed)
+            )
         coroutineContext.ensureActive()
         return lookup(signature)
     }
@@ -224,11 +236,15 @@ class SongRecognitionService : Service() {
                 maxOf(minBuffer, SAMPLE_RATE * 2)
             )
         } catch (e: Exception) {
-            throw RecognitionException("Microphone is unavailable")
+            throw RecognitionException(
+                appString(R.string.song_recognition_mic_unavailable)
+            )
         }
         try {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                throw RecognitionException("Microphone is unavailable")
+                throw RecognitionException(
+                    appString(R.string.song_recognition_mic_unavailable)
+                )
             }
             val pcm = ByteArray(SAMPLE_RATE * 2 * RECORD_SECONDS)
             var offset = 0

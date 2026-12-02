@@ -55,7 +55,11 @@ class SongRecognitionActivity : Activity() {
             startRecognition()
             return
         }
-        Toast.makeText(this, "Song recognition needs microphone access", Toast.LENGTH_LONG)
+        Toast.makeText(
+            this,
+            appString(R.string.song_recognition_microphone_required),
+            Toast.LENGTH_LONG
+        )
             .show()
         // «Больше не спрашивать» — системный диалог не появится, остаются настройки.
         if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {

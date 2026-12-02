@@ -11,9 +11,11 @@ import '../../../models/track.dart';
 import '../../../sources/soulseek_source.dart';
 import '../../widgets/add_to_playlist_sheet.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/byte_format.dart';
 import '../../widgets/track_settings_sheet.dart';
 import '../../desktop/desktop_layout.dart';
 import '../../desktop/track_context_menu.dart';
+import '../../l10n/display_text.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  LIST TRACK TILE
@@ -50,10 +52,10 @@ class SearchTrackTileList extends StatelessWidget {
           onLongPress: () => showTrackSettingsSheet(context, track: track),
           onSecondaryTapDown: isDesktop
               ? (d) => showTrackContextMenu(
-                    context,
-                    track: track,
-                    position: d.globalPosition,
-                  )
+                  context,
+                  track: track,
+                  position: d.globalPosition,
+                )
               : null,
           borderRadius: BorderRadius.circular(14),
           child: Padding(
@@ -106,7 +108,11 @@ class SearchTrackTileList extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        track.artist,
+                        displayArtist(
+                          context,
+                          track.artist,
+                          fallback: track.artistIsFallback,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -119,10 +125,7 @@ class SearchTrackTileList extends StatelessWidget {
                       if (track.sourceId == SoulseekSource.sourceId)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: _QualityBadge(
-                            track: track,
-                            colors: colors,
-                          ),
+                          child: _QualityBadge(track: track, colors: colors),
                         ),
                     ],
                   ),
@@ -191,10 +194,10 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
       onLongPress: () => showTrackSettingsSheet(context, track: track),
       onSecondaryTapDown: isDesktop
           ? (d) => showTrackContextMenu(
-                context,
-                track: track,
-                position: d.globalPosition,
-              )
+              context,
+              track: track,
+              position: d.globalPosition,
+            )
           : null,
       child: SizedBox(
         width: 160,
@@ -315,8 +318,10 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
                 top: 8,
                 left: 8,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(6),
@@ -327,7 +332,8 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
                       Icon(
                         Icons.hub_rounded,
                         size: 9,
-                        color: (track.qualityLabel!.contains('FLAC') ||
+                        color:
+                            (track.qualityLabel!.contains('FLAC') ||
                                 track.qualityLabel!.contains('WAV') ||
                                 track.qualityLabel!.contains('ALAC'))
                             ? Colors.greenAccent
@@ -335,9 +341,10 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        track.qualityLabel!,
+                        context.localizedDecimal(track.qualityLabel!),
                         style: TextStyle(
-                          color: (track.qualityLabel!.contains('FLAC') ||
+                          color:
+                              (track.qualityLabel!.contains('FLAC') ||
                                   track.qualityLabel!.contains('WAV') ||
                                   track.qualityLabel!.contains('ALAC'))
                               ? Colors.greenAccent
@@ -407,7 +414,11 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
               bottom: 12,
               right: duration != null ? 48 : 16,
               child: Text(
-                track.artist,
+                displayArtist(
+                  context,
+                  track.artist,
+                  fallback: track.artistIsFallback,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -508,18 +519,18 @@ class _QualityBadge extends StatelessWidget {
     final peerCount = (track.extra['peerCount'] as int?) ?? 1;
 
     // Цвет бейджа: lossless → зелёный, high quality → акцент, иначе — серый
-    final isLossless = label.contains('FLAC') ||
+    final isLossless =
+        label.contains('FLAC') ||
         label.contains('WAV') ||
         label.contains('ALAC');
-    final isHighQuality = label.contains('320') ||
-        label.contains('256') ||
-        label.contains('V0');
+    final isHighQuality =
+        label.contains('320') || label.contains('256') || label.contains('V0');
 
     final badgeColor = isLossless
         ? Colors.greenAccent
         : isHighQuality
-            ? colors.accent as Color
-            : colors.textTertiary as Color;
+        ? colors.accent as Color
+        : colors.textTertiary as Color;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -543,7 +554,7 @@ class _QualityBadge extends StatelessWidget {
             ),
           ),
           child: Text(
-            label,
+            context.localizedDecimal(label),
             style: TextStyle(
               color: badgeColor,
               fontSize: 10,

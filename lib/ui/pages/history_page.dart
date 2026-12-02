@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/artwork_helper.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../core/repositories/history_repository.dart';
 import '../../models/track.dart';
 import '../../sources/source_registry.dart';
 import '../desktop/desktop_layout.dart';
 import '../desktop/track_context_menu.dart';
+import '../l10n/display_text.dart';
 import '../widgets/artwork.dart';
 import '../widgets/wave_bars.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -112,19 +114,29 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
   // ---- Форматирование дат ----
 
-  static const _monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ];
-
   String _dayLabel(DateTime dt) {
+    final l10n = context.l10n;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(dt.year, dt.month, dt.day);
     final diff = today.difference(day).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
-    return '${_monthNames[day.month - 1]} ${day.day}, ${day.year}';
+    if (diff == 0) return l10n.dateToday;
+    if (diff == 1) return l10n.dateYesterday;
+    final month = switch (day.month) {
+      1 => l10n.monthJanuary,
+      2 => l10n.monthFebruary,
+      3 => l10n.monthMarch,
+      4 => l10n.monthApril,
+      5 => l10n.monthMay,
+      6 => l10n.monthJune,
+      7 => l10n.monthJuly,
+      8 => l10n.monthAugust,
+      9 => l10n.monthSeptember,
+      10 => l10n.monthOctober,
+      11 => l10n.monthNovember,
+      _ => l10n.monthDecember,
+    };
+    return l10n.dateLong(month, day.day, day.year);
   }
 
   String _hourLabel(DateTime dt) {
@@ -146,12 +158,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   // ---- Очистка истории ----
 
   Future<void> _confirmClear(AppColors colors) async {
+    final l10n = context.l10n;
     final confirmed = await showAppConfirmDialog(
       context: context,
-      title: 'Clear History',
-      subtitle: 'Remove all listening history?\nThis action cannot be undone.',
-      confirmLabel: 'Clear',
-      isDestructive: true, // Включит красный фон кнопки и мягкое красное свечение шапки
+      title: l10n.historyClearTitle,
+      subtitle: l10n.historyClearBody,
+      confirmLabel: l10n.clear,
+      isDestructive:
+          true, // Включит красный фон кнопки и мягкое красное свечение шапки
     );
 
     if (confirmed == true) {
@@ -167,11 +181,12 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         .where((t) => !SourceRegistry.instance.isDisabled(t.sourceId))
         .toList();
 
-    final idx = playableTracks.indexWhere((t) => t.globalId == entry.track.globalId);
-    ref.read(playerServiceProvider).setQueue(
-      playableTracks,
-      startIndex: idx >= 0 ? idx : 0,
+    final idx = playableTracks.indexWhere(
+      (t) => t.globalId == entry.track.globalId,
     );
+    ref
+        .read(playerServiceProvider)
+        .setQueue(playableTracks, startIndex: idx >= 0 ? idx : 0);
   }
 
   void _remove(HistoryEntry entry) {
@@ -197,7 +212,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Failed to load history:\n${async.error}',
+            context.l10n.historyLoadFailed('${async.error}'),
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.textSecondary, fontSize: 16),
           ),
@@ -206,7 +221,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     } else if (allHistory.isEmpty) {
       body = Center(
         child: Text(
-          'No listening history yet',
+          context.l10n.historyEmpty,
           style: TextStyle(color: colors.textSecondary, fontSize: 16),
         ),
       );
@@ -255,7 +270,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                       colors: colors,
                       controller: _searchCtl,
                       focusNode: _searchFocus,
-                      hint: 'Played before?',
+                      hint: context.l10n.historySearchHint,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -472,7 +487,7 @@ class _HistoryBody extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'History',
+                    context.l10n.historyTitle,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 32,
@@ -489,7 +504,7 @@ class _HistoryBody extends StatelessWidget {
                       size: 20,
                     ),
                     label: Text(
-                      'Clear',
+                      context.l10n.clear,
                       style: TextStyle(
                         color: colors.textSecondary,
                         fontSize: 16,
@@ -513,7 +528,7 @@ class _HistoryBody extends StatelessWidget {
             hasScrollBody: false,
             child: Center(
               child: Text(
-                'Nothing found',
+                context.l10n.nothingFound,
                 style: TextStyle(color: colors.textSecondary, fontSize: 16),
               ),
             ),
@@ -580,23 +595,23 @@ class _HistoryBody extends StatelessWidget {
 
 class _RowItem {
   const _RowItem.forHeader(this.header)
-      : hourHeader = null,
-        entry = null,
-        isFirst = false,
-        isLast = false;
+    : hourHeader = null,
+      entry = null,
+      isFirst = false,
+      isLast = false;
 
   const _RowItem.forHourHeader(this.hourHeader)
-      : header = null,
-        entry = null,
-        isFirst = false,
-        isLast = false;
+    : header = null,
+      entry = null,
+      isFirst = false,
+      isLast = false;
 
   const _RowItem.forEntry(
     this.entry, {
     required this.isFirst,
     required this.isLast,
-  })  : header = null,
-        hourHeader = null;
+  }) : header = null,
+       hourHeader = null;
 
   final String? header;
   final String? hourHeader;
@@ -666,7 +681,7 @@ class _HistoryTile extends ConsumerWidget {
           onTap: () {
             if (isDisabled) {
               HapticHelper.error(ref: ref);
-              showSnack(context, 'Source unavailable for this track');
+              showSnack(context, context.l10n.historySourceUnavailable);
             } else {
               HapticHelper.light(ref: ref);
               onTap();
@@ -678,18 +693,18 @@ class _HistoryTile extends ConsumerWidget {
           },
           onSecondaryTapDown: isDesktop
               ? (d) => showTrackContextMenu(
-                    context,
-                    track: track,
-                    position: d.globalPosition,
-                    trailing: [
-                      TrackMenuAction(
-                        icon: Icons.delete_outline_rounded,
-                        label: 'Remove from history',
-                        destructive: true,
-                        onSelected: onDismissed,
-                      ),
-                    ],
-                  )
+                  context,
+                  track: track,
+                  position: d.globalPosition,
+                  trailing: [
+                    TrackMenuAction(
+                      icon: Icons.delete_outline_rounded,
+                      label: context.l10n.historyRemove,
+                      destructive: true,
+                      onSelected: onDismissed,
+                    ),
+                  ],
+                )
               : null,
           borderRadius: borderRadius,
           child: Container(
@@ -733,8 +748,12 @@ class _HistoryTile extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           isDisabled
-                              ? '${track.artist} · Source unavailable'
-                              : track.artist,
+                              ? '${displayArtist(context, track.artist, fallback: track.artistIsFallback)} · ${context.l10n.historySourceUnavailable}'
+                              : displayArtist(
+                                  context,
+                                  track.artist,
+                                  fallback: track.artistIsFallback,
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

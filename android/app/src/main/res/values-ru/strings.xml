@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Плитка распознавания музыки (SongRecognitionTileService). -->
+    <string name="song_recognition_tile">Распознать песню</string>
+
+    <!-- Soulseek foreground service notification. -->
+    <string name="soulseek_channel_name">Передачи Soulseek</string>
+    <string name="soulseek_channel_description">Состояние P2P-передач Soulseek</string>
+    <string name="soulseek_connected">Soulseek: подключено</string>
+    <string name="soulseek_connecting">Soulseek: подключение…</string>
+    <string name="soulseek_reconnecting">Soulseek: переподключение…</string>
+    <string name="soulseek_connection_failed">Soulseek: ошибка подключения</string>
+    <string name="soulseek_disconnected">Soulseek: отключено</string>
+    <string name="soulseek_no_active_transfers">Нет активных передач</string>
+    <string name="soulseek_downloading_item">%1$s — %2$d%%</string>
+    <string name="soulseek_more_downloading">Ещё %1$d загружается</string>
+    <string name="soulseek_queued_transfers">В очереди: %1$d</string>
+    <string name="soulseek_pause_all">Приостановить все</string>
+    <string name="soulseek_cancel">Отмена</string>
+
+    <!-- Song recognition notifications. -->
+    <string name="song_recognition_progress_channel">Распознавание: запись</string>
+    <string name="song_recognition_result_channel">Распознанные песни</string>
+    <string name="song_recognition_listening_title">Слушаю…</string>
+    <string name="song_recognition_listening_text">Распознаю песню, которая играет рядом</string>
+    <string name="song_recognition_cancel">Отмена</string>
+    <string name="song_recognition_not_found_title">Песня не распознана</string>
+    <string name="song_recognition_not_found_text">Попробуйте ближе к источнику звука</string>
+    <string name="song_recognition_failed_title">Не удалось распознать песню</string>
+    <string name="song_recognition_find_in">Найти в %1$s</string>
+    <string name="song_recognition_recognized_with_artist">Распознано: %1$s — %2$s</string>
+    <string name="song_recognition_recognized">Распознано: %1$s</string>
+    <string name="song_recognition_try_again">Повторить</string>
+    <string name="song_recognition_microphone_required">Для распознавания нужен доступ к микрофону</string>
+    <string name="song_recognition_mic_access_failed">Не удалось получить доступ к микрофону</string>
+    <string name="song_recognition_record_failed">Не удалось записать звук</string>
+    <string name="song_recognition_mic_busy">Микрофон занят или выключен</string>
+    <string name="song_recognition_process_failed">Не удалось обработать запись</string>
+    <string name="song_recognition_mic_unavailable">Микрофон недоступен</string>
+    <string name="song_recognition_failed_generic">Не удалось распознать</string>
+    <string name="song_recognition_listening_subtitle">Слушаю…</string>
+</resources>

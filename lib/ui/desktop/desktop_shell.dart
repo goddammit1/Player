@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../pages/history_page.dart';
 import '../pages/playlist_page.dart';
 import '../pages/search_page.dart';
@@ -16,13 +18,20 @@ import 'desktop_ui_state.dart';
 import 'queue_panel.dart';
 
 enum DesktopSection {
-  playlists('Playlists', Icons.library_music_rounded),
-  history('History', Icons.history_rounded),
-  settings('Settings', Icons.settings_rounded);
+  playlists(Icons.library_music_rounded),
+  history(Icons.history_rounded),
+  settings(Icons.settings_rounded);
 
-  const DesktopSection(this.label, this.icon);
-  final String label;
+  const DesktopSection(this.icon);
   final IconData icon;
+
+  String label(AppLocalizations l10n) {
+    return switch (this) {
+      DesktopSection.playlists => l10n.playlistsTitle,
+      DesktopSection.history => l10n.historyTitle,
+      DesktopSection.settings => l10n.settingsTitle,
+    };
+  }
 }
 
 class DesktopShell extends ConsumerStatefulWidget {
@@ -397,7 +406,7 @@ class _CompactNavItemState extends State<_CompactNavItem>
               const SizedBox(height: 6),
               // Подпись под иконкой
               Text(
-                widget.section.label,
+                widget.section.label(context.l10n),
                 style: TextStyle(
                   color: foregroundColor,
                   fontSize: 12,

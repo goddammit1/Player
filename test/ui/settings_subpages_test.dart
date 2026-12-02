@@ -568,7 +568,7 @@ void main() {
 
       expect(repo.resets, 1);
       expect(find.text('Host'), findsNothing);
-      expect(find.text('Direct connection restored'), findsOneWidget);
+      expect(find.text('Proxy disabled'), findsOneWidget);
     });
 
     testWidgets('layout stays readable at 360x800 and 200% text', (
@@ -735,7 +735,7 @@ void main() {
       repo.resetGate.complete();
       await tester.pumpAndSettle();
       expect(find.text('Reset to direct connection'), findsOneWidget);
-      expect(find.text('Direct connection restored'), findsOneWidget);
+      expect(find.text('Proxy disabled'), findsOneWidget);
     });
 
     testWidgets('invalid field error is attached to the field', (tester) async {
@@ -788,7 +788,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Applied: Direct connection'), findsOneWidget);
+      expect(find.textContaining('Applied: no proxy'), findsOneWidget);
       expect(
         find.text('Proxy password is missing; enter it again'),
         findsOneWidget,

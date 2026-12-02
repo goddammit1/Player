@@ -285,7 +285,8 @@ class MuzmoSource implements TrackSource {
       }
 
       if (title.isEmpty) continue;
-      if (artist.isEmpty) artist = 'Unknown';
+      final artistMissing = artist.isEmpty;
+      if (artistMissing) artist = 'Unknown';
 
       final timeCell = item.querySelector('td.song-time small');
       if (timeCell != null) {
@@ -300,7 +301,10 @@ class MuzmoSource implements TrackSource {
           artist: artist,
           duration: duration,
           artworkUrl: null,
-          extra: {'streamUrl': streamUrl},
+          extra: {
+            'streamUrl': streamUrl,
+            if (artistMissing) 'artistUnknown': true,
+          },
         ),
       );
     }

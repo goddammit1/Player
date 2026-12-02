@@ -17,9 +17,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_licenses.dart';
 import '../../core/license_catalog.dart';
+import '../../l10n/l10n.dart';
 import '../../core/license_kind.dart';
 import '../../core/providers.dart';
 import '../desktop/desktop_layout.dart';
+import '../l10n/license_l10n.dart';
 import '../widgets/back_button.dart';
 import '../widgets/now_playing_overlay.dart';
 
@@ -44,15 +46,17 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   void initState() {
     super.initState();
     _load();
-    PackageInfo.fromPlatform().then((info) {
-      if (!mounted) return;
-      setState(() {
-        _version = info.version;
-        _appVersion = info.buildNumber.isEmpty
-            ? info.version
-            : '${info.version} (${info.buildNumber})';
-      });
-    }).catchError((_) {});
+    PackageInfo.fromPlatform()
+        .then((info) {
+          if (!mounted) return;
+          setState(() {
+            _version = info.version;
+            _appVersion = info.buildNumber.isEmpty
+                ? info.version
+                : '${info.version} (${info.buildNumber})';
+          });
+        })
+        .catchError((_) {});
   }
 
   /// Исходники именно этой сборки (тег vX.Y.Z), а не ветка main.
@@ -81,7 +85,10 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     final q = query.toLowerCase();
     if (package.name.toLowerCase().contains(q)) return true;
     if (package.version.toLowerCase().contains(q)) return true;
-    return package.kinds.any((k) => k.label.toLowerCase().contains(q));
+    final l10n = context.l10n;
+    return package.kinds.any(
+      (k) => k.localizedLabel(l10n).toLowerCase().contains(q),
+    );
   }
 
   List<LicensePackage> _filtered(List<LicensePackage> packages) {
@@ -143,7 +150,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
                     CircleBackButton(colors: colors),
                   const SizedBox(height: 16),
                   Text(
-                    'Licenses',
+                    context.l10n.licensesTitle,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 32,
@@ -201,7 +208,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            'Could not load licenses: $_error',
+            context.l10n.licensesLoadFailed('$_error'),
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
@@ -219,8 +226,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     }
 
     final project = catalog.project;
-    final projectMatches =
-        !_searching || _matches(project, _query.trim());
+    final projectMatches = !_searching || _matches(project, _query.trim());
     final appLibraries = _filtered(catalog.appLibraries);
     final transitive = _filtered(catalog.transitive);
     final platform = _filtered(catalog.platform);
@@ -229,7 +235,8 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     return ListView(
       padding: EdgeInsets.only(
         top: 0,
-        bottom: 24 +
+        bottom:
+            24 +
             NowPlayingOverlay.miniHeight +
             MediaQuery.of(context).padding.bottom,
       ),
@@ -256,7 +263,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
         if (projectMatches)
           _Section(
             colors: colors,
-            title: 'Application license',
+            title: context.l10n.licensesApplicationLicense,
             count: 1,
             children: [
               _PackageTile(
@@ -270,7 +277,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
         if (appLibraries.isNotEmpty)
           _Section(
             colors: colors,
-            title: 'Application libraries',
+            title: context.l10n.licensesApplicationLibraries,
             count: appLibraries.length,
             children: [
               for (final p in appLibraries)
@@ -285,20 +292,18 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
             (!_searching || transitive.isNotEmpty))
           _CollapsibleSection(
             colors: colors,
-            title: 'Transitive dependencies',
+            title: context.l10n.licensesTransitive,
             count: catalog.transitive.length,
             open: _searching || _transitiveOpen,
-            onToggle: () =>
-                setState(() => _transitiveOpen = !_transitiveOpen),
+            onToggle: () => setState(() => _transitiveOpen = !_transitiveOpen),
             packages: transitive,
             searching: _searching,
             onTapPackage: _openPackage,
           ),
-        if (catalog.platform.isNotEmpty &&
-            (!_searching || platform.isNotEmpty))
+        if (catalog.platform.isNotEmpty && (!_searching || platform.isNotEmpty))
           _CollapsibleSection(
             colors: colors,
-            title: 'Platform & engine',
+            title: context.l10n.licensesPlatform,
             count: catalog.platform.length,
             open: _searching || _platformOpen,
             onToggle: () => setState(() => _platformOpen = !_platformOpen),
@@ -314,7 +319,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
             child: Text(
-              'Nothing matches "$q".',
+              context.l10n.licensesNothingMatchesQuery(q),
               style: TextStyle(color: colors.textTertiary, fontSize: 13),
             ),
           ),
@@ -327,6 +332,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
 
 Future<void> _launchExternal(BuildContext context, String url) async {
   final messenger = ScaffoldMessenger.of(context);
+  final failed = context.l10n.licensesCouldNotOpen(url);
   try {
     final opened = await launchUrl(
       Uri.parse(url),
@@ -335,10 +341,7 @@ Future<void> _launchExternal(BuildContext context, String url) async {
     if (!opened) throw StateError('No handler for $url');
   } catch (_) {
     messenger.showSnackBar(
-      SnackBar(
-        content: Text('Could not open $url'),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(failed), behavior: SnackBarBehavior.floating),
     );
   }
 }
@@ -411,7 +414,9 @@ class _HeaderCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          version.isEmpty ? 'Version …' : 'Version $version',
+                          version.isEmpty
+                              ? context.l10n.licensesVersionUnknown
+                              : context.l10n.licensesVersion(version),
                           style: TextStyle(
                             color: colors.textSecondary,
                             fontSize: 13,
@@ -437,7 +442,7 @@ class _HeaderCard extends StatelessWidget {
                     child: _HeaderAction(
                       colors: colors,
                       icon: Icons.code_rounded,
-                      label: 'Source code',
+                      label: context.l10n.licensesSourceCode,
                       onTap: onSource,
                     ),
                   ),
@@ -455,7 +460,7 @@ class _HeaderCard extends StatelessWidget {
                     child: _HeaderAction(
                       colors: colors,
                       icon: Icons.bug_report_outlined,
-                      label: 'Report issue',
+                      label: context.l10n.licensesReportIssue,
                       onTap: onIssues,
                     ),
                   ),
@@ -544,7 +549,7 @@ class _SearchField extends StatelessWidget {
         style: TextStyle(color: colors.textPrimary, fontSize: 15),
         cursorColor: colors.textPrimary,
         decoration: InputDecoration(
-          hintText: 'Search packages or licenses',
+          hintText: context.l10n.licensesSearchHint,
           hintStyle: TextStyle(color: colors.textTertiary, fontSize: 14),
           prefixIcon: Icon(
             Icons.search_rounded,
@@ -554,7 +559,7 @@ class _SearchField extends StatelessWidget {
           suffixIcon: value.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: 'Clear',
+                  tooltip: context.l10n.clear,
                   onPressed: onClear,
                   icon: Icon(
                     Icons.close_rounded,
@@ -720,7 +725,7 @@ class _CollapsibleSection extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'Nothing matches.',
+                    context.l10n.licensesNothingMatches,
                     style: TextStyle(color: colors.textTertiary, fontSize: 13),
                   ),
                 )
@@ -815,12 +820,12 @@ class _KindChip extends StatelessWidget {
   final AppColors colors;
 
   Color get _color => switch (kind) {
-        LicenseKind.gpl3 => Colors.amberAccent,
-        LicenseKind.gpl2 || LicenseKind.agpl => Colors.orangeAccent,
-        LicenseKind.lgpl || LicenseKind.mpl2 => Colors.lightBlueAccent,
-        LicenseKind.other => Colors.redAccent,
-        _ => Colors.greenAccent,
-      };
+    LicenseKind.gpl3 => Colors.amberAccent,
+    LicenseKind.gpl2 || LicenseKind.agpl => Colors.orangeAccent,
+    LicenseKind.lgpl || LicenseKind.mpl2 => Colors.lightBlueAccent,
+    LicenseKind.other => Colors.redAccent,
+    _ => Colors.greenAccent,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -833,7 +838,7 @@ class _KindChip extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.35), width: 0.7),
       ),
       child: Text(
-        kind.label,
+        kind.localizedLabel(context.l10n),
         style: TextStyle(
           color: color,
           fontSize: 10.5,
@@ -849,11 +854,7 @@ class _KindChip extends StatelessWidget {
 // ---------------------------------------------------------------------
 
 class LicenseDetailPage extends ConsumerWidget {
-  const LicenseDetailPage({
-    super.key,
-    required this.package,
-    this.sourceUrl,
-  });
+  const LicenseDetailPage({super.key, required this.package, this.sourceUrl});
 
   final LicensePackage package;
   final String? sourceUrl;
@@ -942,17 +943,11 @@ class LicenseDetailPage extends ConsumerWidget {
                 children: [
                   Text(
                     AppLicenses.copyright,
-                    style: TextStyle(
-                      color: colors.textTertiary,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
                   ),
                   Text(
                     '·',
-                    style: TextStyle(
-                      color: colors.textTertiary,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
                   ),
                   InkWell(
                     onTap: () => _launchExternal(context, source),
@@ -973,7 +968,7 @@ class LicenseDetailPage extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
               child: Text(
-                'Comes with no warranty.',
+                context.l10n.licensesNoWarranty,
                 style: TextStyle(
                   color: colors.textTertiary,
                   fontSize: 12,
@@ -985,7 +980,7 @@ class LicenseDetailPage extends ConsumerWidget {
             _LicenseCard(
               colors: colors,
               title: null,
-              text: 'No license text is registered for this package.',
+              text: context.l10n.licensesNoText,
             )
           else
             for (final license in package.licenses) ...[
@@ -993,7 +988,7 @@ class LicenseDetailPage extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
                   child: Text(
-                    license.title!,
+                    localizedLicenseTitle(context.l10n, license.title!),
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 14,
@@ -1001,11 +996,7 @@ class LicenseDetailPage extends ConsumerWidget {
                     ),
                   ),
                 ),
-              _LicenseCard(
-                colors: colors,
-                title: null,
-                text: license.text,
-              ),
+              _LicenseCard(colors: colors, title: null, text: license.text),
               const SizedBox(height: 12),
             ],
         ],

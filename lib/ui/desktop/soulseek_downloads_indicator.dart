@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import '../../sources/soulseek_desktop/soulseek_desktop_channel.dart';
 import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
@@ -54,7 +56,7 @@ class _SoulseekDownloadsIndicatorState
     if (message == DesktopSoulseekChannel.kickedMessage &&
         _lastConnectionMessage != message &&
         mounted) {
-      showSnack(context, message!);
+      showSnack(context, localizeKnownError(context.l10n, message));
     }
     _lastConnectionMessage = message;
   }
@@ -96,7 +98,7 @@ class _SoulseekDownloadsIndicatorState
     return Padding(
       padding: const EdgeInsets.only(left: Dimens.gap),
       child: Tooltip(
-        message: count == 1 ? '1 Soulseek download' : '$count Soulseek downloads',
+        message: context.l10n.soulseekDownloadsSemantics(count),
         child: Material(
           key: const Key('soulseek_downloads_indicator'),
           color: colors.elevated,
@@ -118,15 +120,20 @@ class _SoulseekDownloadsIndicatorState
                       backgroundColor: colors.outline,
                     ),
                   ),
-                  Icon(Icons.download_rounded,
-                      color: colors.textPrimary, size: 20),
+                  Icon(
+                    Icons.download_rounded,
+                    color: colors.textPrimary,
+                    size: 20,
+                  ),
                   if (count > 1)
                     Positioned(
                       right: 8,
                       top: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 1),
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           color: colors.elevatedHi,
                           borderRadius: BorderRadius.circular(8),

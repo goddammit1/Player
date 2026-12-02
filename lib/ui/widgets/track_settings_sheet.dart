@@ -12,6 +12,9 @@ import '../../core/providers.dart';
 import '../../core/track_actions.dart';
 import '../../core/repositories/track_metadata_repository.dart';
 import '../../models/track.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
+import '../l10n/known_error_l10n.dart';
 import 'add_to_playlist_sheet.dart';
 import 'lyrics_editor_sheet.dart';
 import 'track_edit_sheet.dart';
@@ -194,28 +197,46 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
               // ── Action buttons ──
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ActionButton(
-                        icon: Icons.playlist_add_rounded,
-                        label: 'Add to playlist',
-                        onTap: () => _showAddToPlaylist(context, t),
-                        colors: colors,
-                        position: _ButtonPosition.left,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: _ActionButton(
-                        icon: Icons.queue_play_next_rounded,
-                        label: 'Play Next',
-                        onTap: () => _addToQueueNext(context, player, t),
-                        colors: colors,
-                        position: _ButtonPosition.right,
-                      ),
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale = MediaQuery.textScalerOf(context).scale(1);
+                    final stacked = constraints.maxWidth < 420 || scale > 1.25;
+                    final addToPlaylist = _ActionButton(
+                      icon: Icons.playlist_add_rounded,
+                      label: context.l10n.trackAddToPlaylist,
+                      onTap: () => _showAddToPlaylist(context, t),
+                      colors: colors,
+                      position: stacked
+                          ? _ButtonPosition.single
+                          : _ButtonPosition.left,
+                    );
+                    final playNext = _ActionButton(
+                      icon: Icons.queue_play_next_rounded,
+                      label: context.l10n.trackPlayNext,
+                      onTap: () => _addToQueueNext(context, player, t),
+                      colors: colors,
+                      position: stacked
+                          ? _ButtonPosition.single
+                          : _ButtonPosition.right,
+                    );
+                    if (!stacked) {
+                      return Row(
+                        children: [
+                          Expanded(child: addToPlaylist),
+                          const SizedBox(width: 5),
+                          Expanded(child: playNext),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        addToPlaylist,
+                        const SizedBox(height: 5),
+                        playNext,
+                      ],
+                    );
+                  },
                 ),
               ),
 
@@ -234,7 +255,7 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
-                  'Settings',
+                  context.l10n.settingsTitle,
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 16,
@@ -283,7 +304,7 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
     ScaffoldMessenger.of(ctx).showSnackBar(
       SnackBar(
         content: Text(
-          '"${track.title}" added to queue',
+          ctx.l10n.addedToQueue(track.title),
           style: TextStyle(
             color: ref.read(animatedPaletteProvider).textPrimary,
           ),
@@ -350,7 +371,11 @@ class _TrackHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  track.artist,
+                  displayArtist(
+                    context,
+                    track.artist,
+                    fallback: track.artistIsFallback,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: colors.textSecondary, fontSize: 13),
@@ -378,7 +403,7 @@ class _TrackHeader extends StatelessWidget {
 // ACTION BUTTON
 // =============================================================================
 
-enum _ButtonPosition { left, right }
+enum _ButtonPosition { left, right, single }
 
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
@@ -397,19 +422,21 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderRadius = position == _ButtonPosition.left
-        ? const BorderRadius.only(
-            topLeft: Radius.circular(32),
-            bottomLeft: Radius.circular(32),
-            topRight: Radius.circular(5),
-            bottomRight: Radius.circular(5),
-          )
-        : const BorderRadius.only(
-            topLeft: Radius.circular(5),
-            bottomLeft: Radius.circular(5),
-            topRight: Radius.circular(32),
-            bottomRight: Radius.circular(32),
-          );
+    final borderRadius = switch (position) {
+      _ButtonPosition.left => const BorderRadius.only(
+        topLeft: Radius.circular(32),
+        bottomLeft: Radius.circular(32),
+        topRight: Radius.circular(5),
+        bottomRight: Radius.circular(5),
+      ),
+      _ButtonPosition.right => const BorderRadius.only(
+        topLeft: Radius.circular(5),
+        bottomLeft: Radius.circular(5),
+        topRight: Radius.circular(32),
+        bottomRight: Radius.circular(32),
+      ),
+      _ButtonPosition.single => BorderRadius.circular(32),
+    };
 
     return Material(
       color: colors.elevated,
@@ -418,18 +445,21 @@ class _ActionButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: borderRadius,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 15),
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, color: colors.textPrimary, size: 24),
               const SizedBox(width: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -450,12 +480,12 @@ class BoostSlider extends ConsumerStatefulWidget {
     super.key,
     required this.player,
     required this.colors,
-    this.label = 'Volume',
+    this.label,
   });
 
   final PlayerServiceInterface player;
   final AppColors colors;
-  final String label;
+  final String? label;
 
   @override
   ConsumerState<BoostSlider> createState() => _BoostSliderState();
@@ -497,18 +527,22 @@ class _BoostSliderState extends ConsumerState<BoostSlider>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    color: widget.colors.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+                Expanded(
+                  child: Text(
+                    widget.label ?? context.l10n.volume,
+                    style: TextStyle(
+                      color: widget.colors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 12),
                 Text(
-                  db < 0.05 ? 'Off' : '+${db.toStringAsFixed(1)} dB',
+                  db < 0.05
+                      ? context.l10n.off
+                      : '+${context.localizedDecimal(db.toStringAsFixed(1))} dB',
                   style: TextStyle(
                     color: widget.colors.textPrimary,
                     fontSize: 14,
@@ -846,7 +880,12 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
               _resetTransferInfo();
             });
             _showSnack(
-              'Download failed: ${event.message ?? event.errorCode ?? 'unknown error'}',
+              context.l10n.downloadFailed(
+                localizeKnownError(
+                  context.l10n,
+                  event.message ?? event.errorCode ?? context.l10n.unknownError,
+                ),
+              ),
             );
           default:
             // Нетерминальные состояния (включая паузу) — загрузка жива:
@@ -876,13 +915,15 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
   /// Подпись под прогрессом Soulseek-загрузки: скорость, пока данные идут,
   /// иначе — чего ждём от пира.
   String? get _transferSubtitle {
-    if (_bytesPerSecond > 0) return formatSpeed(_bytesPerSecond);
+    if (_bytesPerSecond > 0) return context.formatSpeed(_bytesPerSecond);
     return switch (_transferState) {
-      SoulseekTransferState.queued => 'Queued',
+      SoulseekTransferState.queued => context.l10n.queued,
       SoulseekTransferState.queuedRemotely =>
-        _transfer == null ? 'Queued at peer' : soulseekQueueLabel(_transfer!),
-      SoulseekTransferState.connecting => 'Connecting to peer…',
-      SoulseekTransferState.paused => 'Paused',
+        _transfer == null
+            ? context.l10n.queuedAtPeer
+            : soulseekQueueLabel(_transfer!, l10n: context.l10n),
+      SoulseekTransferState.connecting => context.l10n.connectingToPeer,
+      SoulseekTransferState.paused => context.l10n.paused,
       _ => null,
     };
   }
@@ -944,18 +985,21 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
           _resetTransferInfo();
         });
         if (isSoulseek) _transferSub?.cancel();
-        _showSnack('Download failed: $e');
+        _showSnack(
+          context.l10n.downloadFailed(localizeKnownError(context.l10n, e)),
+        );
       }
     }
   }
 
   Future<void> _deleteCache() async {
+    final l10n = context.l10n;
     setState(() => _checking = true);
     try {
       await TrackActions.deleteCache(widget.track);
       if (mounted) setState(() => _isCached = false);
     } catch (e) {
-      _showSnack('Failed to delete: $e', duration: const Duration(seconds: 2));
+      _showSnack(l10n.deleteFailed('$e'), duration: const Duration(seconds: 2));
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -1006,12 +1050,14 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
           builder: (context, endSnap) {
             String? sleepSub;
             if (mode == SleepTimerMode.endOfTrack) {
-              sleepSub = 'End of song';
+              sleepSub = context.l10n.endOfSong;
             } else if (mode == SleepTimerMode.time) {
               final end = endSnap.data;
               if (end != null) {
                 final diff = end.difference(DateTime.now()).inMinutes;
-                sleepSub = diff > 0 ? '$diff min left' : '<1 min left';
+                sleepSub = diff > 0
+                    ? context.l10n.minutesLeft(diff)
+                    : context.l10n.lessThanMinuteLeft;
               }
             }
 
@@ -1023,8 +1069,8 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
                     ? Icons.download_done_rounded
                     : Icons.download_rounded,
                 iconColor: _isCached ? colors.accent : colors.textPrimary,
-                title: _isCached ? 'Cached' : 'Download',
-                subtitle: _isCached ? 'Available offline' : null,
+                title: _isCached ? context.l10n.cached : context.l10n.download,
+                subtitle: _isCached ? context.l10n.availableOffline : null,
                 trailing: _isCached
                     ? Icon(
                         Icons.check_circle_rounded,
@@ -1045,42 +1091,42 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
               ),
               _SettingsTileData(
                 icon: Icons.bedtime_outlined,
-                title: 'Sleep timer',
+                title: context.l10n.sleepTimer,
                 subtitle: sleepSub,
                 onTap: () => showSleepTimerSheet(context),
               ),
               _SettingsTileData(
                 icon: Icons.edit_rounded,
-                title: 'Edit info',
+                title: context.l10n.editInfo,
                 subtitle:
                     TrackMetadataRepository.instance.hasOverride(
                       widget.track.globalId,
                     )
-                    ? 'Renamed'
-                    : 'Artist and title',
+                    ? context.l10n.renamed
+                    : context.l10n.artistAndTitle,
                 onTap: () => _editInfo(context),
               ),
               _SettingsTileData(
                 icon: Icons.format_quote_rounded,
-                title: 'Edit lyrics',
+                title: context.l10n.editLyrics,
                 subtitle:
                     ref
                         .read(lyricsOverridesProvider)
                         .hasOverride(widget.track.globalId)
-                    ? 'Edited'
-                    : 'Text',
+                    ? context.l10n.edited
+                    : context.l10n.text,
                 onTap: () => _editLyrics(context),
               ),
               _SettingsTileData(
                 icon: Icons.info_outline_rounded,
-                title: 'Details',
+                title: context.l10n.details,
                 onTap: () => _showDetails(context),
               ),
               // Вся папка пира, в которой лежит Soulseek-трек.
               if (TrackActions.soulseekFolderAvailable(widget.track))
                 _SettingsTileData(
                   icon: Icons.folder_open_rounded,
-                  title: 'Open folder',
+                  title: context.l10n.openFolder,
                   subtitle: widget.track.extra['peerUsername'] as String?,
                   onTap: () {
                     if (!widget.insideSheet) {
@@ -1199,10 +1245,10 @@ class _SettingsTile extends StatelessWidget {
         key: const Key('track_download_progress'),
         onTap: data.onLoadingTap,
         borderRadius: _borderRadius,
-        child: SizedBox(
-          height: 50,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
                 SizedBox(
@@ -1224,8 +1270,10 @@ class _SettingsTile extends StatelessWidget {
                     children: [
                       Text(
                         progress != null
-                            ? 'Downloading… ${(progress * 100).round()}%'
-                            : 'Downloading…',
+                            ? context.l10n.downloadingPercent(
+                                (progress * 100).round(),
+                              )
+                            : context.l10n.downloadingEllipsis,
                         style: TextStyle(
                           color: colors.textPrimary,
                           fontSize: 14,
@@ -1272,10 +1320,10 @@ class _SettingsTile extends StatelessWidget {
     return InkWell(
       onTap: data.onTap,
       borderRadius: _borderRadius,
-      child: SizedBox(
-        height: 50,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 50),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
               Icon(

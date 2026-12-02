@@ -12,6 +12,9 @@ import '../../core/platform/haptic_helper.dart';
 import '../../core/share/playlist_share_service.dart';
 import '../../models/playlist.dart';
 import '../desktop/desktop_layout.dart' show isDesktop;
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import 'app_dialogs.dart';
 import 'snack.dart';
 
@@ -20,6 +23,7 @@ Future<void> sharePlaylistLink(
   WidgetRef ref,
   Playlist playlist,
 ) async {
+  final l10n = context.l10n;
   final SharedPlaylistLink link;
   try {
     link = await runWithProgress(
@@ -31,16 +35,16 @@ Future<void> sharePlaylistLink(
     HapticHelper.error(ref: ref);
     showAppInfoDialog(
       context: context,
-      title: 'Share failed',
-      subtitle: e is PlaylistShareException ? e.message : e.toString(),
-      okLabel: 'OK',
+      title: l10n.shareFailed,
+      subtitle: localizeKnownError(l10n, e),
+      okLabel: l10n.ok,
     );
     return;
   }
 
   HapticHelper.success(ref: ref);
   final url = link.url;
-  final expiry = _formatExpiry(link.expiresAt);
+  final expiry = _formatExpiry(l10n, link.expiresAt);
   if (isDesktop) {
     // На Windows системное окно «Поделиться» неудобно — ссылку проще вставить.
     await Clipboard.setData(ClipboardData(text: url.toString()));
@@ -48,36 +52,36 @@ Future<void> sharePlaylistLink(
       showSuccessSnack(
         context,
         expiry == null
-            ? 'Link copied to clipboard'
-            : 'Link copied — expires $expiry',
+            ? context.l10n.linkCopied
+            : context.l10n.linkCopiedExpires(expiry),
       );
     }
     return;
   }
   await Share.share(url.toString(), subject: playlist.name);
   if (context.mounted && expiry != null) {
-    showSuccessSnack(context, 'Link expires $expiry');
+    showSuccessSnack(context, context.l10n.linkExpires(expiry));
   }
 }
 
-String? _formatExpiry(DateTime? date) {
+String? _formatExpiry(AppLocalizations l10n, DateTime? date) {
   if (date == null) return null;
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  final utc = date.toUtc();
-  return '${utc.day} ${months[utc.month - 1]} ${utc.year}';
+  final local = date.toLocal();
+  final month = switch (local.month) {
+    1 => l10n.monthShortJan,
+    2 => l10n.monthShortFeb,
+    3 => l10n.monthShortMar,
+    4 => l10n.monthShortApr,
+    5 => l10n.monthShortMay,
+    6 => l10n.monthShortJun,
+    7 => l10n.monthShortJul,
+    8 => l10n.monthShortAug,
+    9 => l10n.monthShortSep,
+    10 => l10n.monthShortOct,
+    11 => l10n.monthShortNov,
+    _ => l10n.monthShortDec,
+  };
+  return l10n.dateShort(local.day, month, local.year);
 }
 
 /// Модальный спиннер на время [action]: сетевые операции шаринга занимают

@@ -38,6 +38,7 @@ import '../../../core/player_conversions.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../core/providers/appearance_provider.dart';
 import '../../../core/providers/global_theme_provider.dart';
+import '../../../l10n/l10n.dart';
 import '../../lyrics_constants.dart';
 import '../../widgets/lyrics_editor_sheet.dart';
 
@@ -615,7 +616,9 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
       debugPrint('Lyrics: sync save failed: $error');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save lyrics: $error')),
+          SnackBar(
+            content: Text(context.l10n.lyricsSaveFailed(error.toString())),
+          ),
         );
       }
     }
@@ -841,10 +844,12 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
                   colors: colors,
                   keyValue: 'lyrics_action_button',
                   label: _syncMode
-                      ? 'Done'
+                      ? context.l10n.lyricsDone
                       : (_status != LyricsFetchStatus.ok || _lyrics == null)
-                      ? 'Add lyrics'
-                      : (_lyrics!.synced ? 'Resync' : 'Sync'),
+                      ? context.l10n.lyricsAdd
+                      : (_lyrics!.synced
+                            ? context.l10n.lyricsResync
+                            : context.l10n.lyricsSync),
                   icon: _syncMode
                       ? Icons.check_rounded
                       : (_status != LyricsFetchStatus.ok || _lyrics == null)
@@ -862,9 +867,9 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
             child: _PillButton(
               colors: colors,
               keyValue: 'lyrics_sync_undo_button',
-              label: 'Undo',
+              label: context.l10n.undo,
               icon: Icons.undo_rounded,
-              semanticsLabel: 'Undo stamp',
+              semanticsLabel: context.l10n.undoStamp,
               enabled: _syncUndo.isNotEmpty,
               onTap: _syncUndoStamp,
             ),
@@ -1036,7 +1041,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Searching for lyrics…',
+            context.l10n.lyricsSearching,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
@@ -1049,21 +1054,24 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
     }
 
     if (_lyrics?.instrumental == true) {
-      return _message(title: 'Instrumental', text: 'This track has no lyrics.');
+      return _message(
+        title: context.l10n.lyricsInstrumentalTitle,
+        text: context.l10n.lyricsInstrumentalBody,
+      );
     }
 
     if (_status == LyricsFetchStatus.error) {
       return _message(
-        title: "Couldn't load lyrics",
-        text: 'Check your connection and try again.',
-        action: 'Retry',
+        title: context.l10n.lyricsLoadFailedTitle,
+        text: context.l10n.lyricsCheckConnection,
+        action: context.l10n.retry,
         onAction: () => _loadLyrics(initial: false, force: true),
       );
     }
 
     return _message(
-      title: 'Not found',
-      text: 'No lyrics found for this track.',
+      title: context.l10n.lyricsNotFoundTitle,
+      text: context.l10n.lyricsNotFoundBody,
     );
   }
 
@@ -1577,10 +1585,13 @@ class _LyricsLineViewState extends State<_LyricsLineView>
       // Пустая synced-строка — интерлюдия. Без подписи скринридер
       // announce'ит пустой узел, чего пользователь не поймёт.
       label: widget.target
-          ? '${widget.text.isEmpty ? 'Instrumental break' : widget.text}, '
-                'tap when this line starts'
+          ? context.l10n.lyricsSyncSemantics(
+              widget.text.isEmpty
+                  ? context.l10n.instrumentalBreak
+                  : widget.text,
+            )
           : widget.text.isEmpty && !widget.plain
-          ? 'Instrumental break'
+          ? context.l10n.instrumentalBreak
           : widget.text,
       selected: widget.active,
       button: widget.onTap != null,

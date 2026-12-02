@@ -11,8 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
+import '../widgets/snack.dart';
 
 class AppearancePage extends ConsumerWidget {
   const AppearancePage({super.key});
@@ -53,7 +56,7 @@ class AppearancePage extends ConsumerWidget {
                       ),
                     const SizedBox(height: 16),
                     Text(
-                      'Appearance',
+                      context.l10n.appearanceTitle,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 32,
@@ -88,6 +91,7 @@ class AppearancePage extends ConsumerWidget {
                         children: [
                           _AppearanceSection(colors: colors),
                           const SizedBox(height: 8),
+                          _LanguageSection(colors: colors),
                           // Ползунок действует только на темы, выводящие
                           // цвета из обложки, — на Fixed его не показываем.
                           if (themeMode.paletteAlgorithm != null) ...[
@@ -134,9 +138,10 @@ class _AppearanceSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(appThemeModeProvider);
+    final options = _themeOptions(context.l10n);
 
     return _Section(
-      title: 'Appearance',
+      title: context.l10n.appearanceTitle,
       colors: colors,
       children: [
         Padding(
@@ -145,7 +150,7 @@ class _AppearanceSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Theme',
+                context.l10n.appearanceTheme,
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 13,
@@ -162,7 +167,7 @@ class _AppearanceSection extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    for (final (i, option) in _themeOptions.indexed) ...[
+                    for (final (i, option) in options.indexed) ...[
                       if (i > 0)
                         Divider(
                           height: 1,
@@ -198,29 +203,29 @@ typedef _ThemeOptionData = ({
   IconData icon,
 });
 
-const List<_ThemeOptionData> _themeOptions = [
+List<_ThemeOptionData> _themeOptions(AppLocalizations l10n) => [
   (
     mode: AppThemeMode.fixed,
-    label: 'Fixed',
-    description: 'Default dark grey palette.',
+    label: l10n.themeFixed,
+    description: l10n.themeFixedDescription,
     icon: Icons.palette_outlined,
   ),
   (
     mode: AppThemeMode.dynamic,
-    label: 'Classic',
-    description: 'Artwork colors, original algorithm.',
+    label: l10n.themeClassic,
+    description: l10n.themeClassicDescription,
     icon: Icons.auto_awesome_outlined,
   ),
   (
     mode: AppThemeMode.perceptual,
-    label: 'Perceptual',
-    description: 'Artwork colors with even brightness and contrast.',
+    label: l10n.themePerceptual,
+    description: l10n.themePerceptualDescription,
     icon: Icons.contrast_rounded,
   ),
   (
     mode: AppThemeMode.blur,
-    label: 'Blur',
-    description: 'Blurred artwork behind the player.',
+    label: l10n.themeBlur,
+    description: l10n.themeBlurDescription,
     icon: Icons.blur_on_rounded,
   ),
 ];
@@ -294,6 +299,167 @@ class _ThemeOption extends StatelessWidget {
 }
 
 // =====================================================================
+//  LANGUAGE SECTION (System / English / Русский)
+// =====================================================================
+
+typedef _LanguageOptionData = ({
+  AppLanguage value,
+  String label,
+  IconData icon,
+});
+
+class _LanguageSection extends ConsumerWidget {
+  const _LanguageSection({required this.colors});
+  final dynamic colors;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final language = ref.watch(appLanguageProvider);
+    final options = <_LanguageOptionData>[
+      (
+        value: AppLanguage.system,
+        label: context.l10n.languageSystem,
+        icon: Icons.settings_suggest_outlined,
+      ),
+      (
+        value: AppLanguage.english,
+        label: context.l10n.languageEnglish,
+        icon: Icons.language_rounded,
+      ),
+      (
+        value: AppLanguage.russian,
+        label: context.l10n.languageRussian,
+        icon: Icons.translate_rounded,
+      ),
+    ];
+
+    return _Section(
+      title: context.l10n.languageSection,
+      colors: colors,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.languageDescription,
+                style: TextStyle(
+                  color: colors.textTertiary,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: colors.elevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.outline, width: 1),
+                ),
+                child: Column(
+                  children: [
+                    for (final (i, option) in options.indexed) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colors.outline,
+                          indent: 52,
+                        ),
+                      _LanguageOption(
+                        option: option,
+                        isSelected: language == option.value,
+                        onTap: () async {
+                          try {
+                            await ref
+                                .read(appLanguageProvider.notifier)
+                                .set(option.value);
+                          } catch (_) {
+                            if (context.mounted) {
+                              showSnack(
+                                context,
+                                context.l10n.languageSaveFailed,
+                              );
+                            }
+                          }
+                        },
+                        colors: colors,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+class _LanguageOption extends StatelessWidget {
+  const _LanguageOption({
+    required this.option,
+    required this.isSelected,
+    required this.onTap,
+    required this.colors,
+  });
+
+  final _LanguageOptionData option;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final dynamic colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color foreground = isSelected
+        ? colors.textPrimary
+        : colors.textSecondary;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: option.label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
+              children: [
+                Icon(option.icon, size: 20, color: foreground),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    option.label,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 14,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  Icons.check_rounded,
+                  size: 20,
+                  color: isSelected ? colors.textPrimary : Colors.transparent,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// =====================================================================
 //  ANIMATION SECTION (Fade / Morphing)
 // =====================================================================
 
@@ -304,17 +470,17 @@ typedef _AnimationOptionData = ({
   IconData icon,
 });
 
-const List<_AnimationOptionData> _animationOptions = [
+List<_AnimationOptionData> _animationOptions(AppLocalizations l10n) => [
   (
     style: PlayerOverlayAnimation.fade,
-    label: 'Fade',
-    description: 'Cross-fade between mini player and full screen.',
+    label: l10n.animationFade,
+    description: l10n.animationFadeDescription,
     icon: Icons.opacity_outlined,
   ),
   (
     style: PlayerOverlayAnimation.morphing,
-    label: 'Morphing',
-    description: 'Artwork flies from the mini player to its place.',
+    label: l10n.animationMorphing,
+    description: l10n.animationMorphingDescription,
     icon: Icons.open_in_full_rounded,
   ),
 ];
@@ -326,10 +492,11 @@ class _AnimationSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(playerOverlayAnimationProvider);
-    final selected = _animationOptions.firstWhere((o) => o.style == style);
+    final options = _animationOptions(context.l10n);
+    final selected = options.firstWhere((o) => o.style == style);
 
     return _Section(
-      title: 'Animation',
+      title: context.l10n.appearanceAnimation,
       colors: colors,
       children: [
         Padding(
@@ -338,7 +505,7 @@ class _AnimationSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Player opening',
+                context.l10n.appearancePlayerOpening,
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 13,
@@ -358,12 +525,12 @@ class _AnimationSection extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _ViewModeOption(
-                        label: _animationOptions[0].label,
-                        icon: _animationOptions[0].icon,
-                        isSelected: style == _animationOptions[0].style,
+                        label: options[0].label,
+                        icon: options[0].icon,
+                        isSelected: style == options[0].style,
                         onTap: () => ref
                             .read(playerOverlayAnimationProvider.notifier)
-                            .set(_animationOptions[0].style),
+                            .set(options[0].style),
                         colors: colors,
                       ),
                     ),
@@ -376,12 +543,12 @@ class _AnimationSection extends ConsumerWidget {
                     ),
                     Expanded(
                       child: _ViewModeOption(
-                        label: _animationOptions[1].label,
-                        icon: _animationOptions[1].icon,
-                        isSelected: style == _animationOptions[1].style,
+                        label: options[1].label,
+                        icon: options[1].icon,
+                        isSelected: style == options[1].style,
                         onTap: () => ref
                             .read(playerOverlayAnimationProvider.notifier)
-                            .set(_animationOptions[1].style),
+                            .set(options[1].style),
                         colors: colors,
                       ),
                     ),
@@ -419,23 +586,23 @@ typedef _IntensityOptionData = ({
 
 /// Пресеты ползунка «Color intensity»: 1.0 — без приглушения,
 /// 0.8/0.5 — ступени спокойных цветов (шкала провайдера 0..1).
-const List<_IntensityOptionData> _intensityOptions = [
+List<_IntensityOptionData> _intensityOptions(AppLocalizations l10n) => [
   (
-    label: 'Vibrant',
+    label: l10n.intensityVibrant,
     value: 1.0,
-    description: 'Strong artwork colors (100%).',
+    description: l10n.intensityVibrantDescription,
     icon: Icons.bolt_rounded,
   ),
   (
-    label: 'Neutral',
+    label: l10n.intensityNeutral,
     value: 0.8,
-    description: 'Slightly muted artwork colors (80%).',
+    description: l10n.intensityNeutralDescription,
     icon: Icons.tonality_rounded,
   ),
   (
-    label: 'Pastel',
+    label: l10n.intensityPastel,
     value: 0.5,
-    description: 'Calm, washed-out artwork colors (50%).',
+    description: l10n.intensityPastelDescription,
     icon: Icons.opacity_rounded,
   ),
 ];
@@ -447,15 +614,16 @@ class _ColorIntensitySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final intensity = ref.watch(colorIntensityProvider);
+    final options = _intensityOptions(context.l10n);
     // Значение из настроек (раньше был непрерывный ползунок) подсвечиваем
     // ближайшим пресетом, чтобы интерфейс всегда показывал состояние.
-    final selected = _intensityOptions.reduce(
+    final selected = options.reduce(
       (a, b) =>
           (a.value - intensity).abs() <= (b.value - intensity).abs() ? a : b,
     );
 
     return _Section(
-      title: 'Colors',
+      title: context.l10n.appearanceColors,
       colors: colors,
       children: [
         Padding(
@@ -464,7 +632,7 @@ class _ColorIntensitySection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Color intensity',
+                context.l10n.appearanceColorIntensity,
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 13,
@@ -482,7 +650,7 @@ class _ColorIntensitySection extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    for (final (i, option) in _intensityOptions.indexed) ...[
+                    for (final (i, option) in options.indexed) ...[
                       if (i > 0)
                         VerticalDivider(
                           width: 1,
@@ -537,7 +705,7 @@ class _SearchViewSection extends ConsumerWidget {
     final viewMode = ref.watch(searchViewModeProvider);
 
     return _Section(
-      title: 'Search',
+      title: context.l10n.appearanceSearch,
       colors: colors,
       children: [
         Padding(
@@ -546,7 +714,7 @@ class _SearchViewSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'View mode',
+                context.l10n.appearanceViewMode,
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 13,
@@ -565,7 +733,7 @@ class _SearchViewSection extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _ViewModeOption(
-                        label: 'Grid',
+                        label: context.l10n.viewGrid,
                         icon: Icons.grid_view_rounded,
                         isSelected: viewMode == SearchViewMode.grid,
                         onTap: () => ref
@@ -583,7 +751,7 @@ class _SearchViewSection extends ConsumerWidget {
                     ),
                     Expanded(
                       child: _ViewModeOption(
-                        label: 'List',
+                        label: context.l10n.viewList,
                         icon: Icons.view_list_rounded,
                         isSelected: viewMode == SearchViewMode.list,
                         onTap: () => ref
@@ -598,8 +766,8 @@ class _SearchViewSection extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 viewMode == SearchViewMode.grid
-                    ? 'Large artwork tiles with color frames.'
-                    : 'Compact list with small artwork.',
+                    ? context.l10n.viewGridDescription
+                    : context.l10n.viewListDescription,
                 style: TextStyle(
                   color: colors.textTertiary,
                   fontSize: 12,
@@ -677,7 +845,7 @@ class _PlayerEffectsSection extends ConsumerWidget {
     final enabled = ref.watch(ambientGlowEnabledProvider);
 
     return _Section(
-      title: 'Player',
+      title: context.l10n.appearancePlayer,
       colors: colors,
       children: [
         ListTile(
@@ -686,13 +854,11 @@ class _PlayerEffectsSection extends ConsumerWidget {
             color: colors.textPrimary,
           ),
           title: Text(
-            'Ambient loudness glow',
+            context.l10n.ambientGlow,
             style: TextStyle(color: colors.textPrimary),
           ),
           subtitle: Text(
-            enabled
-                ? 'Background gradient brightens with the track loudness.'
-                : 'Background stays static regardless of loudness.',
+            enabled ? context.l10n.ambientGlowOn : context.l10n.ambientGlowOff,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: Switch.adaptive(
@@ -727,19 +893,19 @@ class _LyricsSection extends ConsumerWidget {
     final reaction = ref.watch(lyricsSyncReactionProvider);
 
     return _Section(
-      title: 'Lyrics',
+      title: context.l10n.appearanceLyrics,
       colors: colors,
       children: [
         ListTile(
           leading: Icon(Icons.gradient_rounded, color: colors.textPrimary),
           title: Text(
-            'Gradient karaoke fill',
+            context.l10n.lyricsGradient,
             style: TextStyle(color: colors.textPrimary),
           ),
           subtitle: Text(
             gradient
-                ? 'The active line fills top to bottom as the track plays.'
-                : 'The active line is highlighted without animation.',
+                ? context.l10n.lyricsGradientOn
+                : context.l10n.lyricsGradientOff,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: Switch.adaptive(
@@ -755,13 +921,11 @@ class _LyricsSection extends ConsumerWidget {
         ListTile(
           leading: Icon(Icons.blur_on_rounded, color: colors.textPrimary),
           title: Text(
-            'Blur distant lines',
+            context.l10n.lyricsBlur,
             style: TextStyle(color: colors.textPrimary),
           ),
           subtitle: Text(
-            blur
-                ? 'Inactive lines fade into blur away from the current line.'
-                : 'All lines stay sharp.',
+            blur ? context.l10n.lyricsBlurOn : context.l10n.lyricsBlurOff,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: Switch.adaptive(
@@ -775,8 +939,12 @@ class _LyricsSection extends ConsumerWidget {
           ),
         ),
         _LyricsChoiceRow(
-          title: 'Text size',
-          labels: const ['Small', 'Medium', 'Large'],
+          title: context.l10n.lyricsTextSize,
+          labels: [
+            context.l10n.lyricsSizeSmall,
+            context.l10n.lyricsSizeMedium,
+            context.l10n.lyricsSizeLarge,
+          ],
           selected: size.index,
           onSelected: (index) => ref
               .read(lyricsTextSizeProvider.notifier)
@@ -784,8 +952,12 @@ class _LyricsSection extends ConsumerWidget {
           colors: colors,
         ),
         _LyricsChoiceRow(
-          title: 'Font weight',
-          labels: const ['Lite', 'Default', 'Highlight'],
+          title: context.l10n.lyricsFontWeight,
+          labels: [
+            context.l10n.lyricsWeightLite,
+            context.l10n.lyricsWeightDefault,
+            context.l10n.lyricsWeightHighlight,
+          ],
           selected: weight.index,
           onSelected: (index) => ref
               .read(lyricsTextWeightProvider.notifier)
@@ -795,12 +967,11 @@ class _LyricsSection extends ConsumerWidget {
         ListTile(
           leading: Icon(Icons.timer_outlined, color: colors.textPrimary),
           title: Text(
-            'Tap compensation',
+            context.l10n.lyricsTapCompensation,
             style: TextStyle(color: colors.textPrimary),
           ),
           subtitle: Text(
-            '$reaction ms · subtracted from every stamp. '
-            'Wireless output delay is also subtracted.',
+            context.l10n.lyricsCompensationValue(reaction),
             style: TextStyle(color: colors.textSecondary),
           ),
         ),
@@ -813,7 +984,7 @@ class _LyricsSection extends ConsumerWidget {
             divisions:
                 (kLyricsSyncReactionMaxMs - kLyricsSyncReactionMinMs) ~/
                 kLyricsSyncReactionStepMs,
-            label: '$reaction ms',
+            label: '$reaction ${context.l10n.millisecondsShort}',
             activeColor: colors.accent,
             thumbColor: colors.accent,
             inactiveColor: colors.elevated,
@@ -923,19 +1094,17 @@ class _HapticsSection extends ConsumerWidget {
     final enabled = ref.watch(vibrationEnabledProvider);
 
     return _Section(
-      title: 'Haptics',
+      title: context.l10n.appearanceHaptics,
       colors: colors,
       children: [
         ListTile(
           leading: Icon(Icons.vibration_rounded, color: colors.textPrimary),
           title: Text(
-            'Vibration feedback',
+            context.l10n.vibrationFeedback,
             style: TextStyle(color: colors.textPrimary),
           ),
           subtitle: Text(
-            enabled
-                ? 'Haptic feedback on playback controls, progress bar and queue interactions.'
-                : 'Haptic feedback is disabled.',
+            enabled ? context.l10n.vibrationOn : context.l10n.vibrationOff,
             style: TextStyle(color: colors.textSecondary),
           ),
           trailing: Switch.adaptive(

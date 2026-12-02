@@ -2,16 +2,19 @@ import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/track.dart';
+import '../../../l10n/l10n.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/byte_format.dart';
 import '../../widgets/soulseek_folder_sheet.dart';
+import '../../l10n/display_text.dart';
 
 /// Элемент выдачи поиска: трек или папка Soulseek (треки с общим
 /// `extra.folderKey`, см. SoulseekSource) — как карточки папок в Seeker.
 class SearchEntry {
   SearchEntry.track(Track track)
-      : tracks = [track],
-        isFolder = false,
-        targets = const [];
+    : tracks = [track],
+      isFolder = false,
+      targets = const [];
 
   SearchEntry.folder(this.tracks, {this.targets = const []}) : isFolder = true;
 
@@ -54,8 +57,10 @@ List<SearchEntry> groupSearchEntries(List<Track> tracks, {String query = ''}) {
   return [
     for (final e in entries)
       e.isFolder
-          ? SearchEntry.folder(e.tracks,
-              targets: folderTargetIndexes(e.tracks, query))
+          ? SearchEntry.folder(
+              e.tracks,
+              targets: folderTargetIndexes(e.tracks, query),
+            )
           : e,
   ];
 }
@@ -79,8 +84,9 @@ List<int> folderTargetIndexes(List<Track> tracks, String query) {
     final extra = _titleWords(title).where((w) => !q.contains(w)).length;
     scored.add((i, core.length * 100 - extra));
   }
-  scored.sort((a, b) =>
-      a.$2 != b.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1));
+  scored.sort(
+    (a, b) => a.$2 != b.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1),
+  );
   return [for (final (i, _) in scored) i];
 }
 
@@ -105,15 +111,27 @@ List<String> _titleWords(String title) =>
 
 /// Заголовки карточки: искомый трек и «исполнитель · папка» или, без
 /// [focus], папка и исполнитель.
-(String, String) _folderTitles(SoulseekFolderInfo info, Track? focus) =>
-    focus == null
-        ? (info.name, info.artist)
-        : (focus.title, '${info.artist} · ${info.name}');
+(String, String) _folderTitles(
+  BuildContext context,
+  SoulseekFolderInfo info,
+  Track? focus,
+) {
+  final artist = displayArtist(
+    context,
+    info.artist,
+    fallback: info.artistFallback,
+  );
+  return focus == null
+      ? (info.name, artist)
+      : (focus.title, '$artist · ${info.name}');
+}
 
 /// Строка «пользователь · N tracks · FLAC · ×2» под названием папки.
-String _folderMeta(SoulseekFolderInfo info, int count) => [
-      '$count tracks',
-      ?info.qualityLabel,
+String _folderMeta(BuildContext context, SoulseekFolderInfo info, int count) =>
+    [
+      context.l10n.trackCount(count),
+      if (info.qualityLabel != null)
+        context.localizedDecimal(info.qualityLabel!),
       if (info.peers > 1) '×${info.peers}',
     ].join(' · ');
 
@@ -148,7 +166,7 @@ class SearchFolderTileList extends StatelessWidget {
     final info = SoulseekFolderInfo.of(tracks);
     final focus = targets.firstOrNull;
     final first = focus ?? tracks.first;
-    final (title, subtitle) = _folderTitles(info, focus);
+    final (title, subtitle) = _folderTitles(context, info, focus);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 3),
       decoration: BoxDecoration(
@@ -158,7 +176,8 @@ class SearchFolderTileList extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => showSoulseekFolderSheet(context, tracks, targets: targets),
+          onTap: () =>
+              showSoulseekFolderSheet(context, tracks, targets: targets),
           borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -230,7 +249,7 @@ class SearchFolderTileList extends StatelessWidget {
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              _folderMeta(info, tracks.length),
+                              _folderMeta(context, info, tracks.length),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -252,7 +271,9 @@ class SearchFolderTileList extends StatelessWidget {
                     color: colors.textPrimary,
                   ),
                   iconSize: 30,
-                  tooltip: focus == null ? 'Play folder' : 'Play',
+                  tooltip: focus == null
+                      ? context.l10n.playFolder
+                      : context.l10n.play,
                 ),
               ],
             ),
@@ -288,7 +309,7 @@ class SearchFolderTileGrid extends StatelessWidget {
     final info = SoulseekFolderInfo.of(tracks);
     final focus = targets.firstOrNull;
     final first = focus ?? tracks.first;
-    final (title, subtitle) = _folderTitles(info, focus);
+    final (title, subtitle) = _folderTitles(context, info, focus);
     final radius = SmoothBorderRadius(cornerRadius: 40, cornerSmoothing: 1.0);
     return GestureDetector(
       onTap: () => showSoulseekFolderSheet(context, tracks, targets: targets),
@@ -344,7 +365,9 @@ class SearchFolderTileGrid extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(6),
@@ -360,7 +383,7 @@ class SearchFolderTileGrid extends StatelessWidget {
                           const SizedBox(width: 3),
                           Flexible(
                             child: Text(
-                              _folderMeta(info, tracks.length),
+                              _folderMeta(context, info, tracks.length),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

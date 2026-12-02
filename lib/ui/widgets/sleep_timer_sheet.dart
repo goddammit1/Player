@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 
 Future<void> showSleepTimerSheet(BuildContext context) {
@@ -169,7 +170,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
 
             // ── Title ──
             Text(
-              'Sleep Timer',
+              context.l10n.sleepTimerTitle,
               style: TextStyle(
                 color: colors.textPrimary,
                 fontSize: 20,
@@ -181,7 +182,9 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
 
             // ── Time Display ──
             Text(
-              minutes == 0 ? 'Off' : '$minutes min',
+              minutes == 0
+                  ? context.l10n.off
+                  : context.l10n.minutesShort(minutes),
               style: TextStyle(
                 color: colors.textPrimary,
                 fontSize: 48,
@@ -303,7 +306,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'End of song',
+                    context.l10n.endOfSong,
                     style: TextStyle(color: colors.textSecondary, fontSize: 16),
                   ),
                   const SizedBox(width: 4),
@@ -332,7 +335,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     alignment: Alignment.center,
                     child: Text(
-                      'Set',
+                      context.l10n.set,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 16,

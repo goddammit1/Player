@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../core/share/playlist_share_service.dart';
 import '../../models/playlist.dart';
 import '../widgets/artwork.dart';
@@ -27,7 +28,7 @@ class DesktopHomePage extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, _) => Center(
         child: Text(
-          'Could not load playlists: $err',
+          context.l10n.couldNotLoadPlaylistsWithError('$err'),
           style: TextStyle(color: colors.textSecondary),
         ),
       ),
@@ -46,7 +47,7 @@ class DesktopHomePage extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(36, 28, 36, 16),
           child: Text(
-            'Playlists',
+            context.l10n.playlistsTitle,
             style: TextStyle(
               color: colors.textPrimary,
               fontSize: 64,
@@ -114,9 +115,7 @@ class DesktopHomePage extends ConsumerWidget {
     final v = await showMenu<String>(
       context: context,
       color: colors.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       position: RelativeRect.fromLTRB(
         position.dx,
         position.dy,
@@ -130,7 +129,10 @@ class DesktopHomePage extends ConsumerWidget {
             children: [
               Icon(Icons.add_rounded, size: 18, color: colors.textPrimary),
               const SizedBox(width: 10),
-              Text('New playlist', style: TextStyle(color: colors.textPrimary)),
+              Text(
+                context.l10n.newPlaylist,
+                style: TextStyle(color: colors.textPrimary),
+              ),
             ],
           ),
         ),
@@ -145,7 +147,7 @@ class DesktopHomePage extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                'Import from file',
+                context.l10n.homeImportFromFile,
                 style: TextStyle(color: colors.textPrimary),
               ),
             ],
@@ -163,7 +165,7 @@ class DesktopHomePage extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  'Import from link',
+                  context.l10n.homeImportFromLink,
                   style: TextStyle(color: colors.textPrimary),
                 ),
               ],
@@ -195,8 +197,11 @@ class DesktopHomePage extends ConsumerWidget {
           borderRadius: BorderRadius.circular(Dimens.radiusCard),
         ),
         title: Text(
-          'New playlist',
-          style: TextStyle(color: colors.textPrimary, fontWeight: FontWeight.w600),
+          ctx.l10n.newPlaylist,
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         content: TextField(
           controller: controller,
@@ -204,7 +209,7 @@ class DesktopHomePage extends ConsumerWidget {
           style: TextStyle(color: colors.textPrimary),
           cursorColor: colors.elevatedHi,
           decoration: InputDecoration(
-            hintText: 'Name',
+            hintText: ctx.l10n.nameField,
             hintStyle: TextStyle(color: colors.textTertiary),
             filled: true,
             fillColor: colors.background,
@@ -222,7 +227,10 @@ class DesktopHomePage extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            child: Text(
+              ctx.l10n.cancel,
+              style: TextStyle(color: colors.textSecondary),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -230,7 +238,7 @@ class DesktopHomePage extends ConsumerWidget {
               foregroundColor: colors.textPrimary,
             ),
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('Create'),
+            child: Text(ctx.l10n.create),
           ),
         ],
       ),
@@ -265,9 +273,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     showMenu<String>(
       context: context,
       color: widget.colors.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       position: RelativeRect.fromLTRB(
         position.dx,
         position.dy,
@@ -279,19 +285,33 @@ class _PlaylistCardState extends State<_PlaylistCard> {
           value: 'rename',
           child: Row(
             children: [
-              Icon(Icons.edit_rounded, size: 18, color: widget.colors.textPrimary),
+              Icon(
+                Icons.edit_rounded,
+                size: 18,
+                color: widget.colors.textPrimary,
+              ),
               const SizedBox(width: 10),
-              Text('Rename', style: TextStyle(color: widget.colors.textPrimary)),
+              Text(
+                context.l10n.rename,
+                style: TextStyle(color: widget.colors.textPrimary),
+              ),
             ],
           ),
         ),
         PopupMenuItem(
           value: 'delete',
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
-              SizedBox(width: 10),
-              Text('Delete', style: TextStyle(color: Colors.redAccent)),
+              const Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: Colors.redAccent,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                context.l10n.delete,
+                style: const TextStyle(color: Colors.redAccent),
+              ),
             ],
           ),
         ),
@@ -344,8 +364,8 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                             duration: const Duration(milliseconds: 140),
                             opacity: _isHovered ? 1.0 : 0.0,
                             child: GestureDetector(
-                              onTapDown: (d) => _showContextMenu(
-                                  context, d.globalPosition),
+                              onTapDown: (d) =>
+                                  _showContextMenu(context, d.globalPosition),
                               child: Container(
                                 width: 30,
                                 height: 30,
@@ -533,10 +553,7 @@ class _NewPlaylistCardState extends State<_NewPlaylistCard> {
                         ? widget.colors.elevatedHi.withValues(alpha: 0.08)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(Dimens.radiusCard),
-                    border: Border.all(
-                      color: borderColor,
-                      width: 3.0,
-                    ),
+                    border: Border.all(color: borderColor, width: 3.0),
                   ),
                   child: Center(
                     child: AnimatedScale(
@@ -557,7 +574,7 @@ class _NewPlaylistCardState extends State<_NewPlaylistCard> {
             ),
             const SizedBox(height: 10),
             Text(
-              'new playlist',
+              context.l10n.newPlaylist,
               maxLines: 1,
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -599,8 +616,11 @@ Future<void> _showRenameDialog(
         borderRadius: BorderRadius.circular(Dimens.radiusCard),
       ),
       title: Text(
-        'Rename playlist',
-        style: TextStyle(color: colors.textPrimary, fontWeight: FontWeight.w600),
+        ctx.l10n.renamePlaylist,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       content: TextField(
         controller: controller,
@@ -608,7 +628,7 @@ Future<void> _showRenameDialog(
         style: TextStyle(color: colors.textPrimary),
         cursorColor: colors.elevatedHi,
         decoration: InputDecoration(
-          hintText: 'Name',
+          hintText: ctx.l10n.nameField,
           hintStyle: TextStyle(color: colors.textTertiary),
           filled: true,
           fillColor: colors.background,
@@ -626,7 +646,10 @@ Future<void> _showRenameDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+          child: Text(
+            ctx.l10n.cancel,
+            style: TextStyle(color: colors.textSecondary),
+          ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -634,7 +657,7 @@ Future<void> _showRenameDialog(
             foregroundColor: colors.textPrimary,
           ),
           onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-          child: const Text('Save'),
+          child: Text(ctx.l10n.save),
         ),
       ],
     ),
@@ -658,17 +681,23 @@ Future<void> _confirmDelete(
         borderRadius: BorderRadius.circular(Dimens.radiusCard),
       ),
       title: Text(
-        'Delete playlist',
-        style: TextStyle(color: colors.textPrimary, fontWeight: FontWeight.w600),
+        ctx.l10n.deletePlaylist,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       content: Text(
-        'Delete "${playlist.name}"?',
+        ctx.l10n.deletePlaylistConfirm(playlist.name),
         style: TextStyle(color: colors.textSecondary),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+          child: Text(
+            ctx.l10n.cancel,
+            style: TextStyle(color: colors.textSecondary),
+          ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -676,7 +705,7 @@ Future<void> _confirmDelete(
             foregroundColor: Colors.white,
           ),
           onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('Delete'),
+          child: Text(ctx.l10n.delete),
         ),
       ],
     ),
@@ -684,4 +713,3 @@ Future<void> _confirmDelete(
   if (ok != true) return;
   ref.read(playlistRepositoryProvider).delete(playlist.id);
 }
-

@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/track_actions.dart';
 import '../../models/track.dart';
+import '../../l10n/l10n.dart';
 import '../../sources/soulseek_models.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
@@ -124,29 +125,33 @@ Future<void> showTrackContextMenu(
   }
 
   Future<void> download() async {
+    final l10n = navCtx.l10n;
     final isSoulseek = TrackActions.soulseekDownloadId(track) != null;
-    showSnack(navCtx, 'Downloading "${track.title}"…');
+    showSnack(navCtx, l10n.downloadingTrack(track.title));
     try {
       await TrackActions.download(track);
       if (!navCtx.mounted) return;
       showSuccessSnack(
         navCtx,
-        isSoulseek ? 'Download started' : 'Saved for offline',
+        isSoulseek ? l10n.downloadStarted : l10n.savedForOffline,
       );
       onCacheChanged?.call();
     } catch (e) {
-      if (navCtx.mounted) showErrorSnack(navCtx, 'Download failed: $e');
+      if (navCtx.mounted) {
+        showErrorSnack(navCtx, l10n.downloadFailed('$e'));
+      }
     }
   }
 
   Future<void> deleteCache() async {
+    final l10n = navCtx.l10n;
     try {
       await TrackActions.deleteCache(track);
       if (!navCtx.mounted) return;
-      showSnack(navCtx, 'Removed from downloads');
+      showSnack(navCtx, l10n.downloadsRemoved);
       onCacheChanged?.call();
     } catch (e) {
-      if (navCtx.mounted) showErrorSnack(navCtx, 'Failed to delete: $e');
+      if (navCtx.mounted) showErrorSnack(navCtx, l10n.deleteFailed('$e'));
     }
   }
 
@@ -156,26 +161,26 @@ Future<void> showTrackContextMenu(
     if (!isCurrent && showQueueActions) ...[
       item(
         Icons.queue_play_next_rounded,
-        'Play next',
+        navCtx.l10n.playNext,
         () {
           TrackActions.playNext(player, track);
-          showSnack(navCtx, '"${track.title}" will play next');
+          showSnack(navCtx, navCtx.l10n.willPlayNext(track.title));
         },
         key: const Key('track_menu_play_next'),
       ),
       item(
         Icons.add_to_queue_rounded,
-        'Add to queue',
+        navCtx.l10n.addToQueue,
         () {
           player.addToQueue(track);
-          showSnack(navCtx, '"${track.title}" added to queue');
+          showSnack(navCtx, navCtx.l10n.addedToQueue(track.title));
         },
         key: const Key('track_menu_add_to_queue'),
       ),
     ],
     item(
       Icons.playlist_add_rounded,
-      'Add to playlist…',
+      navCtx.l10n.addToPlaylistEllipsis,
       () => showAddToPlaylistSheet(navCtx, track),
       key: const Key('track_menu_add_to_playlist'),
     ),
@@ -184,23 +189,23 @@ Future<void> showTrackContextMenu(
       switch (status.state) {
         TrackCacheState.cached => item(
           Icons.download_done_rounded,
-          'Remove download',
+          navCtx.l10n.removeDownload,
           deleteCache,
           key: const Key('track_menu_remove_download'),
         ),
         TrackCacheState.downloading => item(
           Icons.downloading_rounded,
           status.transfer?.state == SoulseekTransferState.paused
-              ? 'Download paused'
+              ? navCtx.l10n.downloadPaused
               : status.progress != null
-                  ? 'Downloading… ${(status.progress! * 100).round()}%'
-                  : 'Downloading…',
+              ? navCtx.l10n.downloadingPercent((status.progress! * 100).round())
+              : navCtx.l10n.downloadingEllipsis,
           null,
           key: const Key('track_menu_downloading'),
         ),
         TrackCacheState.notCached => item(
           Icons.download_rounded,
-          'Download',
+          navCtx.l10n.download,
           download,
           key: const Key('track_menu_download'),
         ),
@@ -210,27 +215,27 @@ Future<void> showTrackContextMenu(
       // но неактивен, чтобы меню не «прыгало» между открытиями.
       item(
         Icons.download_rounded,
-        'Download status unavailable',
+        navCtx.l10n.downloadStatusUnavailable,
         null,
         key: const Key('track_menu_download_unknown'),
       ),
     if (TrackActions.soulseekFolderAvailable(track))
       item(
         Icons.folder_open_rounded,
-        'Open folder',
+        navCtx.l10n.openFolder,
         () => showSoulseekFolderSheet(navCtx, [track]),
         key: const Key('track_menu_open_folder'),
       ),
     if (isCurrent)
       item(
         Icons.bedtime_outlined,
-        'Sleep timer…',
+        navCtx.l10n.sleepTimerEllipsis,
         () => showSleepTimerSheet(navCtx),
         key: const Key('track_menu_sleep_timer'),
       ),
     item(
       Icons.info_outline_rounded,
-      'Details',
+      navCtx.l10n.details,
       () => showTrackDetailsSheet(navCtx, track),
       key: const Key('track_menu_details'),
     ),

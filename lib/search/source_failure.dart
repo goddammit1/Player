@@ -26,29 +26,6 @@ class SourceFailure {
   final SourceFailureKind kind;
   final int? statusCode;
 
-  /// Короткая подпись для чипа и семантики.
-  String get shortLabel => switch (kind) {
-    SourceFailureKind.timeout => 'timed out',
-    SourceFailureKind.network => 'network error',
-    SourceFailureKind.http => 'HTTP ${statusCode ?? 'error'}',
-    SourceFailureKind.init => 'could not initialize',
-  };
-
-  /// Объяснение для tooltip чипа.
-  String get tooltip =>
-      'Last search failed: $shortLabel. Select the source to retry.';
-
-  /// Текст пустого экрана выбранного источника.
-  String get emptyMessage => switch (kind) {
-    SourceFailureKind.timeout => 'The source did not respond in time.',
-    SourceFailureKind.network =>
-      'The source could not be reached over the network.',
-    SourceFailureKind.http =>
-      'The source returned HTTP ${statusCode ?? 'error'}.',
-    SourceFailureKind.init =>
-      'The source could not initialize its session or client ID.',
-  };
-
   /// `null` для ошибок, которые нельзя выдавать за недоступность сети.
   static SourceFailure? fromError(Object error) {
     // Страховка для источника, который не обернул Dio-ошибку сам.
@@ -86,5 +63,5 @@ class SourceFailure {
   int get hashCode => Object.hash(kind, statusCode);
 
   @override
-  String toString() => 'SourceFailure($shortLabel)';
+  String toString() => 'SourceFailure(${kind.name}, $statusCode)';
 }

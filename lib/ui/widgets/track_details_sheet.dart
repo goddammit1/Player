@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/lyrics/lyrics_timing.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../models/track.dart';
 import '../../sources/source_registry.dart';
+import '../l10n/display_text.dart';
 import 'artwork.dart';
+import 'byte_format.dart';
 import '../desktop/desktop_layout.dart';
 
 Future<void> showTrackDetailsSheet(BuildContext context, Track track) {
@@ -67,8 +70,8 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
     if (bitDepth != null && sampleRate != null) {
       final khz = sampleRate >= 1000
           ? (sampleRate % 1000 == 0
-              ? '${sampleRate ~/ 1000}'
-              : (sampleRate / 1000).toStringAsFixed(1))
+                ? '${sampleRate ~/ 1000}'
+                : (sampleRate / 1000).toStringAsFixed(1))
           : '$sampleRate';
       return '${ext.toUpperCase()} $bitDepth/$khz';
     }
@@ -107,11 +110,12 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
     final sourceName =
         SourceRegistry.instance.get(t.sourceId)?.displayName ?? t.sourceId;
 
-    final outputLabel =
-        timing.output == AudioOutputKind.wireless ? 'Wireless' : 'Wired';
+    final outputLabel = timing.output == AudioOutputKind.wireless
+        ? context.l10n.wireless
+        : context.l10n.wired;
     final delay = timing.offset;
     final outputValue = delay > Duration.zero
-        ? '$outputLabel · +${delay.inMilliseconds} ms'
+        ? '$outputLabel · +${delay.inMilliseconds} ${context.l10n.millisecondsShort}'
         : outputLabel;
 
     return SafeArea(
@@ -168,7 +172,11 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          t.artist,
+                          displayArtist(
+                            context,
+                            t.artist,
+                            fallback: t.artistIsFallback,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -186,9 +194,13 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
               Divider(color: colors.outline, height: 1),
               const SizedBox(height: 8),
 
-              _DetailRow(label: 'Source', value: sourceName, colors: colors),
               _DetailRow(
-                label: 'Duration',
+                label: context.l10n.source,
+                value: sourceName,
+                colors: colors,
+              ),
+              _DetailRow(
+                label: context.l10n.duration,
                 value: t.duration != null ? _fmt(t.duration!) : '—',
                 colors: colors,
               ),
@@ -200,7 +212,11 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
                 qualityLabel: _qualityLabel,
                 colors: colors,
               ),
-              _DetailRow(label: 'Output', value: outputValue, colors: colors),
+              _DetailRow(
+                label: context.l10n.output,
+                value: outputValue,
+                colors: colors,
+              ),
             ],
           ),
         ),
@@ -278,7 +294,7 @@ class _BitrateRow extends StatelessWidget {
     } else if ((bitrate == null || bitrate! <= 0) &&
         (qualityLabel == null || qualityLabel!.isEmpty)) {
       trailing = Text(
-        'unavailable',
+        context.l10n.unavailable,
         style: TextStyle(
           color: colors.textTertiary,
           fontSize: 14,
@@ -296,7 +312,7 @@ class _BitrateRow extends StatelessWidget {
       );
     } else {
       trailing = Text(
-        qualityLabel!,
+        context.localizedDecimal(qualityLabel!),
         style: TextStyle(
           color: colors.textPrimary,
           fontSize: 14,
@@ -310,7 +326,7 @@ class _BitrateRow extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            'Bitrate',
+            context.l10n.bitrate,
             style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
           const Spacer(),

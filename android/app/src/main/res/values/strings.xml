@@ -1,5 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Плитка распознавания песен в шторке (SongRecognitionTileService). -->
+    <!-- Плитка распознавания музыки (SongRecognitionTileService). -->
     <string name="song_recognition_tile">Recognize song</string>
+
+    <!-- Soulseek foreground service notification. -->
+    <string name="soulseek_channel_name">Soulseek Transfers</string>
+    <string name="soulseek_channel_description">Soulseek P2P file transfer status</string>
+    <string name="soulseek_connected">Soulseek: Connected</string>
+    <string name="soulseek_connecting">Soulseek: Connecting…</string>
+    <string name="soulseek_reconnecting">Soulseek: Reconnecting…</string>
+    <string name="soulseek_connection_failed">Soulseek: Connection failed</string>
+    <string name="soulseek_disconnected">Soulseek: Disconnected</string>
+    <string name="soulseek_no_active_transfers">No active transfers</string>
+    <string name="soulseek_downloading_item">%1$s — %2$d%%</string>
+    <string name="soulseek_more_downloading">+%1$d more downloading</string>
+    <string name="soulseek_queued_transfers">%1$d transfer(s) queued</string>
+    <string name="soulseek_pause_all">Pause All</string>
+    <string name="soulseek_cancel">Cancel</string>
+
+    <!-- Song recognition notifications. -->
+    <string name="song_recognition_progress_channel">Song recognition: listening</string>
+    <string name="song_recognition_result_channel">Recognized songs</string>
+    <string name="song_recognition_listening_title">Listening…</string>
+    <string name="song_recognition_listening_text">Recognizing the song playing nearby</string>
+    <string name="song_recognition_cancel">Cancel</string>
+    <string name="song_recognition_not_found_title">Song not recognized</string>
+    <string name="song_recognition_not_found_text">Try again closer to the sound source</string>
+    <string name="song_recognition_failed_title">Couldn’t recognize the song</string>
+    <string name="song_recognition_find_in">Find in %1$s</string>
+    <string name="song_recognition_recognized_with_artist">Recognized: %1$s — %2$s</string>
+    <string name="song_recognition_recognized">Recognized: %1$s</string>
+    <string name="song_recognition_try_again">Try again</string>
+    <string name="song_recognition_microphone_required">Song recognition needs microphone access</string>
+    <string name="song_recognition_mic_access_failed">Couldn’t access the microphone</string>
+    <string name="song_recognition_record_failed">Couldn’t record audio</string>
+    <string name="song_recognition_mic_busy">Microphone is busy or turned off</string>
+    <string name="song_recognition_process_failed">Couldn’t process the recording</string>
+    <string name="song_recognition_mic_unavailable">Microphone is unavailable</string>
+    <string name="song_recognition_failed_generic">Recognition failed</string>
+    <string name="song_recognition_listening_subtitle">Listening…</string>
 </resources>

@@ -13,6 +13,8 @@ import '../../core/artwork_image_provider.dart';
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/player_service_interface.dart';
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/queue_sheet.dart';
 
@@ -312,7 +314,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
           if (snap.hasError) {
             return Center(
               child: Text(
-                'Ошибка загрузки: ${snap.error}',
+                context.l10n.playbackError('${snap.error}'),
                 style: const TextStyle(color: Colors.white),
               ),
             );
@@ -337,7 +339,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
               Widget content = item == null
                   ? Center(
                       child: Text(
-                        'No track',
+                        context.l10n.noTrack,
                         style: TextStyle(color: colors.textSecondary),
                       ),
                     )
@@ -518,12 +520,12 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   }
 
   Widget _artistText(
-    String? artist,
+    MediaItem? item,
     AppColors colors, {
     bool centered = false,
   }) {
     return Text(
-      artist ?? '',
+      displayMediaArtist(context, item),
       textAlign: centered ? TextAlign.center : null,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -722,7 +724,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         PlayerTitleScroller(text: item.title, colors: colors),
-                        _artistText(item.artist, colors, centered: true),
+                        _artistText(item, colors, centered: true),
                       ],
                     ),
                   ),
@@ -920,7 +922,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
             children: [
               PlayerTitleScroller(text: item.title, colors: colors),
               const SizedBox(height: _hTitleToArtist),
-              _artistText(item.artist, colors),
+              _artistText(item, colors),
               const SizedBox(height: _hArtistToControls),
               Center(
                 child: PlayerControls(player: player, colors: colors),

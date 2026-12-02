@@ -14,6 +14,7 @@ import '../../../core/lyrics/lyrics_providers.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
+import '../../../l10n/l10n.dart';
 import 'play_pause_icon.dart';
 
 class PlayerControls extends ConsumerStatefulWidget {
@@ -200,27 +201,32 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   Widget _buildSideButton({
     required double width,
     required IconData icon,
+    required String semanticLabel,
     required VoidCallback onTap,
     required PointerDownEventListener onPointerDown,
     required PointerUpEventListener onPointerUp,
     required PointerCancelEventListener onPointerCancel,
   }) {
-    return Listener(
-      onPointerDown: onPointerDown,
-      onPointerUp: onPointerUp,
-      onPointerCancel: onPointerCancel,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Material(
-          color: widget.colors.elevated,
-          borderRadius: BorderRadius.circular(32), // всегда 32
-          child: SizedBox(
-            width: width,
-            height: _buttonHeight,
-            child: Icon(
-              icon,
-              color: widget.colors.textPrimary,
-              size: _iconSizeSide,
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: Listener(
+        onPointerDown: onPointerDown,
+        onPointerUp: onPointerUp,
+        onPointerCancel: onPointerCancel,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Material(
+            color: widget.colors.elevated,
+            borderRadius: BorderRadius.circular(32), // всегда 32
+            child: SizedBox(
+              width: width,
+              height: _buttonHeight,
+              child: Icon(
+                icon,
+                color: widget.colors.textPrimary,
+                size: _iconSizeSide,
+              ),
             ),
           ),
         ),
@@ -284,6 +290,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                   icon: syncMode
                       ? Icons.replay_5_rounded
                       : Icons.skip_previous_rounded,
+                  semanticLabel: syncMode
+                      ? context.l10n.rewind5
+                      : context.l10n.previousTrack,
                   onTap: syncMode
                       ? () => _seekBy(const Duration(seconds: -5))
                       : () {
@@ -295,40 +304,44 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                   onPointerCancel: _onPrevPointerCancel,
                 ),
                 const SizedBox(width: _gapMedium),
-                Listener(
-                  onPointerDown: _onPlayPointerDown,
-                  onPointerUp: _onPlayPointerUp,
-                  onPointerCancel: _onPlayPointerCancel,
-                  child: GestureDetector(
-                    onTap: () {
-                      playing ? widget.player.pause() : widget.player.play();
-                      HapticHelper.medium(ref: ref);
-                    },
-                    child: Material(
-                      color: widget.colors.elevatedHi,
-                      // Радиус меняется мгновенно вместе со статусом — без
-                      // задержки морфа, как и было изначально.
-                      borderRadius: BorderRadius.circular(
-                        playing ? _playRadiusPlaying : _playRadiusPaused,
-                      ),
-                      child: SizedBox(
-                        width: playWidth,
-                        height: _buttonHeight,
-                        child: Center(
-                          child: loading
-                              ? SizedBox(
-                                  width: _progressIndicatorSize,
-                                  height: _progressIndicatorSize,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
+                Semantics(
+                  button: true,
+                  label: playing ? context.l10n.pause : context.l10n.play,
+                  child: Listener(
+                    onPointerDown: _onPlayPointerDown,
+                    onPointerUp: _onPlayPointerUp,
+                    onPointerCancel: _onPlayPointerCancel,
+                    child: GestureDetector(
+                      onTap: () {
+                        playing ? widget.player.pause() : widget.player.play();
+                        HapticHelper.medium(ref: ref);
+                      },
+                      child: Material(
+                        color: widget.colors.elevatedHi,
+                        // Радиус меняется мгновенно вместе со статусом — без
+                        // задержки морфа, как и было изначально.
+                        borderRadius: BorderRadius.circular(
+                          playing ? _playRadiusPlaying : _playRadiusPaused,
+                        ),
+                        child: SizedBox(
+                          width: playWidth,
+                          height: _buttonHeight,
+                          child: Center(
+                            child: loading
+                                ? SizedBox(
+                                    width: _progressIndicatorSize,
+                                    height: _progressIndicatorSize,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: widget.colors.textPrimary,
+                                    ),
+                                  )
+                                : PlayPauseIcon(
+                                    playing: playing,
                                     color: widget.colors.textPrimary,
+                                    size: _morphIconSize,
                                   ),
-                                )
-                              : PlayPauseIcon(
-                                  playing: playing,
-                                  color: widget.colors.textPrimary,
-                                  size: _morphIconSize,
-                                ),
+                          ),
                         ),
                       ),
                     ),
@@ -340,6 +353,9 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                   icon: syncMode
                       ? Icons.forward_5_rounded
                       : Icons.skip_next_rounded,
+                  semanticLabel: syncMode
+                      ? context.l10n.forward5
+                      : context.l10n.nextTrack,
                   onTap: syncMode
                       ? () => _seekBy(const Duration(seconds: 5))
                       : () {

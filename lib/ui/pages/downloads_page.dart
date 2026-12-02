@@ -21,6 +21,10 @@ import '../../core/artwork_helper.dart';
 import '../../core/cached_tracks_service.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
+import '../l10n/known_error_l10n.dart';
 import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../sources/soulseek_session_transfers.dart';
@@ -60,7 +64,6 @@ abstract final class _Dimens {
   static const double radiusArtwork = 12;
 }
 
-
 String _fmtDuration(Duration d) {
   final h = d.inHours;
   final m = d.inMinutes % 60;
@@ -69,21 +72,31 @@ String _fmtDuration(Duration d) {
   return '${m.toString().padLeft(2, '0')}:$s';
 }
 
-const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
+String _monthName(AppLocalizations l10n, int month) => switch (month) {
+  1 => l10n.monthJanuary,
+  2 => l10n.monthFebruary,
+  3 => l10n.monthMarch,
+  4 => l10n.monthApril,
+  5 => l10n.monthMay,
+  6 => l10n.monthJune,
+  7 => l10n.monthJuly,
+  8 => l10n.monthAugust,
+  9 => l10n.monthSeptember,
+  10 => l10n.monthOctober,
+  11 => l10n.monthNovember,
+  _ => l10n.monthDecember,
+};
 
 /// Заголовок группы по дате кэширования (как в истории).
-String _dayLabel(DateTime? dt) {
-  if (dt == null) return 'Earlier';
+String _dayLabel(AppLocalizations l10n, DateTime? dt) {
+  if (dt == null) return l10n.dateEarlier;
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(dt.year, dt.month, dt.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  return '${_monthNames[day.month - 1]} ${day.day}, ${day.year}';
+  if (diff == 0) return l10n.dateToday;
+  if (diff == 1) return l10n.dateYesterday;
+  return l10n.dateLong(_monthName(l10n, day.month), day.day, day.year);
 }
 
 final _currentTrackIdProvider = StreamProvider<String?>((ref) {
@@ -209,7 +222,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     } catch (_) {
       if (!mounted || gen != _loadGeneration) return;
       setState(() => _loading = false);
-      showSnack(context, 'Failed to load downloads');
+      showSnack(context, context.l10n.downloadsFailedLoad);
       return;
     }
     if (!mounted || gen != _loadGeneration) return;
@@ -247,7 +260,8 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     // Первое, что страница узнала о загрузке этой сессии, — уже
     // «completed» (событие обогнало снимок): кэш тоже перечитываем.
     // Завершённые в прошлых запусках давно в кэше — их не трогаем.
-    final justCompleted = completed &&
+    final justCompleted =
+        completed &&
         (previous == null
             ? _session.contains(info.downloadId)
             : previous.state != SoulseekTransferState.completed);
@@ -363,9 +377,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
   List<SoulseekTransferInfo> _visibleTransfers(
     bool Function(SoulseekTransferInfo) test,
   ) {
-    return _transfers.values
-        .where((t) => test(t) && _matchesQuery(t))
-        .toList()
+    return _transfers.values.where((t) => test(t) && _matchesQuery(t)).toList()
       ..sort(
         (a, b) => _statePriority(a.state).compareTo(_statePriority(b.state)),
       );
@@ -375,7 +387,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     try {
       await _channel.pauseDownload(id);
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to pause download');
+      if (mounted) showSnack(context, context.l10n.downloadsFailedPause);
     }
     await _refreshTransfers();
   }
@@ -384,7 +396,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     try {
       await _channel.resumeDownload(id);
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to resume download');
+      if (mounted) showSnack(context, context.l10n.downloadsFailedResume);
     }
     await _refreshTransfers();
   }
@@ -393,7 +405,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     try {
       await _channel.cancelDownload(id);
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to cancel download');
+      if (mounted) showSnack(context, context.l10n.downloadsFailedCancel);
     }
     await _refreshTransfers();
   }
@@ -402,10 +414,10 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     try {
       final restarted = await _channel.retryDownload(id);
       if (!restarted && mounted) {
-        showSnack(context, "Couldn't retry this download");
+        showSnack(context, context.l10n.downloadsFailedRetry);
       }
     } catch (_) {
-      if (mounted) showSnack(context, "Couldn't retry this download");
+      if (mounted) showSnack(context, context.l10n.downloadsFailedRetry);
     }
     await _refreshTransfers();
   }
@@ -416,7 +428,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     try {
       await _channel.clearFinishedTransfers();
     } catch (_) {
-      if (mounted) showSnack(context, "Couldn't clear failed downloads");
+      if (mounted) showSnack(context, context.l10n.downloadsFailedClearFailed);
     }
     await _refreshTransfers();
   }
@@ -441,10 +453,9 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
   void _play(CachedTrack item, List<CachedTrack> visible) {
     final tracks = visible.map((i) => i.track).toList();
     final idx = tracks.indexWhere((t) => t.globalId == item.track.globalId);
-    ref.read(playerServiceProvider).setQueue(
-      tracks,
-      startIndex: idx >= 0 ? idx : 0,
-    );
+    ref
+        .read(playerServiceProvider)
+        .setQueue(tracks, startIndex: idx >= 0 ? idx : 0);
   }
 
   Future<void> _showTrackMenu(CachedTrack item) async {
@@ -464,7 +475,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       trailing: [
         TrackMenuAction(
           icon: Icons.delete_outline_rounded,
-          label: 'Remove from downloads',
+          label: context.l10n.downloadsRemove,
           destructive: true,
           onSelected: () => _remove(item),
         ),
@@ -482,33 +493,33 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     });
     try {
       await _service.remove(item);
-      if (mounted) showSnack(context, 'Removed from downloads');
+      if (mounted) showSnack(context, context.l10n.downloadsRemoved);
     } on CacheActionException catch (e) {
-      if (mounted) showSnack(context, e.message);
+      if (mounted) showSnack(context, localizeKnownError(context.l10n, e));
       await _refresh();
     } catch (_) {
-      if (mounted) showSnack(context, 'Failed to remove');
+      if (mounted) showSnack(context, context.l10n.downloadsFailedRemove);
       await _refresh();
     }
   }
 
   Future<void> _confirmClear() async {
+    final l10n = context.l10n;
     final confirmed = await showAppConfirmDialog(
       context: context,
-      title: 'Clear downloads',
-      subtitle: 'All downloaded and cached tracks, including Soulseek '
-          'downloads, will be deleted.\nThis action cannot be undone.',
-      confirmLabel: 'Clear',
+      title: l10n.downloadsClearTitle,
+      subtitle: l10n.downloadsClearBody,
+      confirmLabel: l10n.clear,
       isDestructive: true,
     );
     if (confirmed != true) return;
-    String message = 'Downloads cleared';
+    String message = l10n.downloadsCleared;
     try {
       await _service.clearAudio();
     } on CacheActionException catch (e) {
-      message = e.message;
+      message = localizeKnownError(l10n, e);
     } catch (_) {
-      message = 'Failed to clear downloads';
+      message = l10n.downloadsFailedClear;
     }
     if (!mounted) return;
     showSnack(context, message);
@@ -596,7 +607,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                   colors: colors,
                   controller: _searchCtl,
                   focusNode: _searchFocus,
-                  hint: 'Find in downloads',
+                  hint: context.l10n.downloadsFind,
                 ),
               ),
             ],
@@ -620,11 +631,12 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
 //  ТЕЛО СПИСКА
 // ═══════════════════════════════════════════════════════════════════════════
 
-typedef _TransferTileBuilder = Widget Function(
-  SoulseekTransferInfo transfer, {
-  required bool isFirst,
-  required bool isLast,
-});
+typedef _TransferTileBuilder =
+    Widget Function(
+      SoulseekTransferInfo transfer, {
+      required bool isFirst,
+      required bool isLast,
+    });
 
 class _DownloadsBody extends StatelessWidget {
   const _DownloadsBody({
@@ -659,7 +671,8 @@ class _DownloadsBody extends StatelessWidget {
 
   /// Группы загрузок, затем заголовки дней + треки с флагами
   /// первого/последнего в группе.
-  List<_RowItem> _buildItems() {
+  List<_RowItem> _buildItems(BuildContext context) {
+    final l10n = context.l10n;
     final items = <_RowItem>[];
 
     void addTransfers(
@@ -669,41 +682,42 @@ class _DownloadsBody extends StatelessWidget {
       VoidCallback? onTrailing,
     }) {
       if (list.isEmpty) return;
-      items.add(_RowItem.header(
-        title,
-        trailing: trailing,
-        onTrailing: onTrailing,
-      ));
+      items.add(
+        _RowItem.header(title, trailing: trailing, onTrailing: onTrailing),
+      );
       for (var i = 0; i < list.length; i++) {
-        items.add(_RowItem.transfer(
-          list[i],
-          isFirst: i == 0,
-          isLast: i == list.length - 1,
-        ));
+        items.add(
+          _RowItem.transfer(
+            list[i],
+            isFirst: i == 0,
+            isLast: i == list.length - 1,
+          ),
+        );
       }
     }
 
     final speed = inProgress.fold<int>(0, (s, t) => s + t.bytesPerSecond);
     addTransfers(
-      'Downloading',
+      l10n.downloading,
       inProgress,
-      trailing: speed > 0 ? formatSpeed(speed) : null,
+      trailing: speed > 0 ? context.formatSpeed(speed) : null,
     );
     addTransfers(
-      'Failed',
+      l10n.failed,
       failed,
-      trailing: 'Clear',
+      trailing: l10n.clear,
       onTrailing: onClearFailed,
     );
 
     String? currentDay;
     for (var i = 0; i < visible.length; i++) {
-      final day = _dayLabel(visible[i].cachedAt);
+      final day = _dayLabel(l10n, visible[i].cachedAt);
       final isFirst = day != currentDay;
       if (isFirst) items.add(_RowItem.header(day));
       currentDay = day;
-      final isLast = i == visible.length - 1 ||
-          _dayLabel(visible[i + 1].cachedAt) != day;
+      final isLast =
+          i == visible.length - 1 ||
+          _dayLabel(l10n, visible[i + 1].cachedAt) != day;
       items.add(_RowItem.track(visible[i], isFirst: isFirst, isLast: isLast));
     }
     return items;
@@ -711,10 +725,10 @@ class _DownloadsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = _buildItems();
-    final summary = '${usage.trackCount} '
-        '${usage.trackCount == 1 ? 'track' : 'tracks'} · '
-        '${formatBytes(usage.totalBytes)}';
+    final items = _buildItems(context);
+    final summary =
+        '${context.l10n.trackCount(usage.trackCount)} · '
+        '${context.formatBytes(usage.totalBytes)}';
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
@@ -731,7 +745,7 @@ class _DownloadsBody extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Downloads',
+                        context.l10n.downloadsTitle,
                         style: TextStyle(
                           color: colors.textPrimary,
                           fontSize: 32,
@@ -758,7 +772,7 @@ class _DownloadsBody extends StatelessWidget {
                       size: 20,
                     ),
                     label: Text(
-                      'Clear',
+                      context.l10n.clear,
                       style: TextStyle(
                         color: colors.textSecondary,
                         fontSize: 16,
@@ -782,7 +796,7 @@ class _DownloadsBody extends StatelessWidget {
             hasScrollBody: false,
             child: Center(
               child: Text(
-                'Nothing found',
+                context.l10n.nothingFound,
                 style: TextStyle(color: colors.textSecondary, fontSize: 16),
               ),
             ),
@@ -836,28 +850,28 @@ class _DownloadsBody extends StatelessWidget {
 
 class _RowItem {
   const _RowItem.header(this.header, {this.trailing, this.onTrailing})
-      : cached = null,
-        transfer = null,
-        isFirst = false,
-        isLast = false;
+    : cached = null,
+      transfer = null,
+      isFirst = false,
+      isLast = false;
 
   const _RowItem.track(
     this.cached, {
     required this.isFirst,
     required this.isLast,
-  })  : header = null,
-        transfer = null,
-        trailing = null,
-        onTrailing = null;
+  }) : header = null,
+       transfer = null,
+       trailing = null,
+       onTrailing = null;
 
   const _RowItem.transfer(
     this.transfer, {
     required this.isFirst,
     required this.isLast,
-  })  : header = null,
-        cached = null,
-        trailing = null,
-        onTrailing = null;
+  }) : header = null,
+       cached = null,
+       trailing = null,
+       onTrailing = null;
 
   final String? header;
 
@@ -955,12 +969,16 @@ class _CachedTile extends ConsumerWidget {
   final VoidCallback onDismissed;
   final ValueChanged<Offset> onContextMenu;
 
-  String _subtitle() {
+  String _subtitle(BuildContext context) {
     final source = SourceRegistry.instance.get(item.track.sourceId);
     final parts = [
-      item.track.artist,
+      displayArtist(
+        context,
+        item.track.artist,
+        fallback: item.track.artistIsFallback,
+      ),
       source?.displayName ?? item.track.sourceId,
-      formatBytes(item.sizeBytes),
+      context.formatBytes(item.sizeBytes),
     ];
     return parts.where((p) => p.isNotEmpty).join(' · ');
   }
@@ -986,7 +1004,10 @@ class _CachedTile extends ConsumerWidget {
             color: Colors.red.withValues(alpha: 0.2),
             borderRadius: borderRadius,
           ),
-          child: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+          child: const Icon(
+            Icons.delete_outline_rounded,
+            color: Colors.redAccent,
+          ),
         ),
         onDismissed: (_) {
           HapticHelper.confirmDelete(ref: ref);
@@ -1001,8 +1022,9 @@ class _CachedTile extends ConsumerWidget {
             HapticHelper.medium(ref: ref);
             onLongPress();
           },
-          onSecondaryTapDown:
-              isDesktop ? (d) => onContextMenu(d.globalPosition) : null,
+          onSecondaryTapDown: isDesktop
+              ? (d) => onContextMenu(d.globalPosition)
+              : null,
           borderRadius: borderRadius,
           child: Container(
             decoration: BoxDecoration(
@@ -1041,7 +1063,7 @@ class _CachedTile extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _subtitle(),
+                          _subtitle(context),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1147,15 +1169,19 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.download_done_rounded, size: 40, color: colors.textTertiary),
+            Icon(
+              Icons.download_done_rounded,
+              size: 40,
+              color: colors.textTertiary,
+            ),
             const SizedBox(height: 12),
             Text(
-              'No downloads yet',
+              context.l10n.downloadsEmptyTitle,
               style: TextStyle(color: colors.textSecondary, fontSize: 16),
             ),
             const SizedBox(height: 4),
             Text(
-              'Played and downloaded tracks will appear here',
+              context.l10n.downloadsEmptyBody,
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.textTertiary, fontSize: 13),
             ),

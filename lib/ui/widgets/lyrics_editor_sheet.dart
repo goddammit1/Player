@@ -16,10 +16,14 @@ import '../../core/lyrics/lyrics_query.dart';
 import '../../core/lyrics/lyrics_service.dart';
 import '../../core/providers.dart';
 import '../../models/track.dart';
+import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 
 /// Результат работы редактора.
 enum LyricsEditorResult { cancelled, saved, savedAndSync, unsynced, reset }
+
+/// Почему редактор открылся без готового текста.
+enum _LoadNotice { failed, notFound }
 
 /// Открывает шторку редактирования текста песни.
 Future<LyricsEditorResult> showLyricsEditorSheet(
@@ -39,16 +43,22 @@ Future<LyricsEditorResult> showLyricsEditorSheet(
     enableDrag: false,
     builder: (sheetCtx) => LayoutBuilder(
       builder: (context, constraints) {
+        final media = MediaQuery.of(context);
+        final keyboard = media.viewInsets.bottom;
         final maxHeight = constraints.maxHeight.isFinite
             ? constraints.maxHeight
-            : MediaQuery.sizeOf(context).height;
-        return SizedBox(
-          height: math.min(maxHeight * 0.94, 760),
-          child: _LyricsEditorSheet(
-            track: track,
-            globalId: globalId,
-            canSync: canSync,
-            initialLyrics: initialLyrics,
+            : media.size.height;
+        final availableHeight = math.max(0.0, maxHeight - keyboard);
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: SizedBox(
+            height: math.min(availableHeight * 0.94, 760),
+            child: _LyricsEditorSheet(
+              track: track,
+              globalId: globalId,
+              canSync: canSync,
+              initialLyrics: initialLyrics,
+            ),
           ),
         );
       },
@@ -81,7 +91,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   bool _loading = true;
   bool _saving = false;
   bool _hadOverride = false;
-  String? _loadNotice;
+  _LoadNotice? _loadNotice;
 
   @override
   void initState() {
@@ -131,16 +141,16 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                 !lyrics.isEmpty) {
               draft = LyricsDraft.fromLyrics(lyrics);
             } else if (result.status == LyricsFetchStatus.error) {
-              _loadNotice = "Couldn't load lyrics. You can add text manually.";
+              _loadNotice = _LoadNotice.failed;
             }
           } catch (error) {
             debugPrint('Lyrics editor: fetch failed: $error');
-            _loadNotice = "Couldn't load lyrics. You can add text manually.";
+            _loadNotice = _LoadNotice.failed;
           }
         }
       }
       if (draft == null && _loadNotice == null) {
-        _loadNotice = 'No lyrics found. You can add text manually.';
+        _loadNotice = _LoadNotice.notFound;
       }
     }
 
@@ -155,6 +165,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     FocusScope.of(context).unfocus();
     if (!_hasText || _saving) return;
 
+    final l10n = context.l10n;
     setState(() => _saving = true);
     try {
       final draft = LyricsDraft.mergeText(
@@ -172,9 +183,9 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to save lyrics: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.lyricsEditorSaveFailed('$error'))),
+      );
     }
   }
 
@@ -182,11 +193,12 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   Future<void> _unsync() async {
     final old = _oldDraft;
     if (old == null || !_hasTimings) return;
+    final l10n = context.l10n;
     final confirmed = await _confirm(
-      title: 'Unsync lyrics?',
-      body: 'All line timings will be cleared. The text will be kept.',
-      action: 'Unsync',
-      cancelLabel: 'Cancel',
+      title: l10n.lyricsUnsyncTitle,
+      body: l10n.lyricsUnsyncBody,
+      action: l10n.lyricsUnsyncAction,
+      cancelLabel: l10n.cancel,
     );
     if (confirmed != true || !mounted) return;
 
@@ -205,18 +217,19 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to unsync: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.lyricsUnsyncFailed('$error'))),
+      );
     }
   }
 
   Future<void> _reset() async {
+    final l10n = context.l10n;
     final confirmed = await _confirm(
-      title: 'Reset lyrics?',
-      body: 'Your edits will be deleted. Lyrics will be downloaded again.',
-      action: 'Reset',
-      cancelLabel: 'Cancel',
+      title: l10n.lyricsResetTitle,
+      body: l10n.lyricsResetBody,
+      action: l10n.lyricsResetAction,
+      cancelLabel: l10n.cancel,
     );
     if (confirmed != true || !mounted) return;
 
@@ -230,7 +243,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to reset: $error')));
+      ).showSnackBar(SnackBar(content: Text(l10n.lyricsResetFailed('$error'))));
     }
   }
 
@@ -277,10 +290,10 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   Future<bool> _confirmDiscard() async {
     if (_controller.text == _initialText) return true;
     final result = await _confirm(
-      title: 'Discard changes?',
-      body: 'Your lyrics edits will be lost.',
-      action: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: context.l10n.lyricsDiscardTitle,
+      body: context.l10n.lyricsDiscardBody,
+      action: context.l10n.lyricsDiscardAction,
+      cancelLabel: context.l10n.lyricsKeepEditing,
     );
     return result == true;
   }
@@ -289,6 +302,215 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   Widget build(BuildContext context) {
     final colors = ref.watch(animatedPaletteProvider);
     final canSave = !_loading && !_saving && _hasText;
+    // При открытой клавиатуре высота шторки уменьшается: убираем drag handle
+    // (перетаскивание отключено), сведения о треке и счётчик строк, а заголовок
+    // держим в одну строку, чтобы все действия остались над клавиатурой.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final loadNotice = switch (_loadNotice) {
+      _LoadNotice.failed => context.l10n.lyricsEditorLoadFailed,
+      _LoadNotice.notFound => context.l10n.lyricsEditorNotFound,
+      null => null,
+    };
+    final saveButton = TextButton(
+      key: const Key('lyrics_save_button'),
+      onPressed: canSave ? () => _save(sync: false) : null,
+      child: Text(
+        context.l10n.save,
+        style: TextStyle(
+          color: canSave ? colors.accent : colors.textTertiary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final unsyncButton = TextButton(
+      key: const Key('lyrics_unsync_button'),
+      onPressed: _hasTimings ? _unsync : null,
+      child: Text(
+        context.l10n.lyricsUnsyncButton,
+        style: TextStyle(color: colors.textSecondary),
+      ),
+    );
+    final saveSyncButton = widget.canSync
+        ? FilledButton.icon(
+            key: const Key('lyrics_save_sync_button'),
+            onPressed: canSave ? () => _save(sync: true) : null,
+            icon: const Icon(Icons.sync_rounded, size: 18),
+            label: Text(context.l10n.lyricsSaveSync),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.accent,
+              foregroundColor: colors.background,
+            ),
+          )
+        : null;
+
+    final dragHandle = Center(
+      child: Container(
+        margin: const EdgeInsets.only(top: 10, bottom: 14),
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(
+          color: colors.elevatedHi,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.l10n.editLyrics,
+                  maxLines: keyboardOpen ? 1 : null,
+                  overflow: keyboardOpen ? TextOverflow.ellipsis : null,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              PopupMenuButton<String>(
+                color: colors.elevated,
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  color: colors.textSecondary,
+                ),
+                onSelected: (value) {
+                  if (value == 'reset') _reset();
+                },
+                itemBuilder: (_) => [
+                  if (_hadOverride ||
+                      ref
+                          .read(lyricsOverridesProvider)
+                          .hasOverride(widget.globalId))
+                    PopupMenuItem<String>(
+                      value: 'reset',
+                      child: Text(context.l10n.lyricsResetMenu),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          if (!keyboardOpen) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${widget.track.artist} — ${widget.track.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: colors.textSecondary, fontSize: 12),
+            ),
+            if (loadNotice != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                loadNotice,
+                style: TextStyle(color: colors.textSecondary, fontSize: 11),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+
+    final editor = _loading
+        ? Center(child: CircularProgressIndicator(color: colors.accent))
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: TextField(
+              key: const Key('lyrics_text_field'),
+              controller: _controller,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: TextStyle(color: colors.textPrimary, fontSize: 15),
+              decoration: InputDecoration(
+                hintText: context.l10n.lyricsPasteHint,
+                filled: true,
+                fillColor: colors.elevated,
+                contentPadding: const EdgeInsets.all(12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          );
+
+    final actions = Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outline)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!keyboardOpen) ...[
+            Text(
+              context.l10n.lyricsLineCount(_oldDraft?.timedCount ?? 0),
+              style: TextStyle(color: colors.textSecondary, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+          ],
+          // В русском три действия не помещаются в одну строку
+          // уже на 600 px, поэтому переносим по фактической ширине.
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [saveButton, unsyncButton, ?saveSyncButton],
+          ),
+        ],
+      ),
+    );
+
+    // Для низкой шторки (телефон с клавиатурой, альбомная ориентация)
+    // подписи кнопок не помещаются: оставляем компактные действия-иконки,
+    // чтобы поле ввода не сжималось до нуля.
+    final compactActions = Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outline)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          IconButton(
+            key: const Key('lyrics_save_button'),
+            tooltip: context.l10n.save,
+            onPressed: canSave ? () => _save(sync: false) : null,
+            icon: Icon(
+              Icons.save_rounded,
+              color: canSave ? colors.accent : colors.textTertiary,
+            ),
+          ),
+          IconButton(
+            key: const Key('lyrics_unsync_button'),
+            tooltip: context.l10n.lyricsUnsyncButton,
+            onPressed: _hasTimings ? _unsync : null,
+            icon: Icon(
+              Icons.sync_disabled_rounded,
+              color: colors.textSecondary,
+            ),
+          ),
+          if (widget.canSync)
+            IconButton(
+              key: const Key('lyrics_save_sync_button'),
+              tooltip: context.l10n.lyricsSaveSync,
+              onPressed: canSave ? () => _save(sync: true) : null,
+              style: IconButton.styleFrom(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.background,
+              ),
+              icon: const Icon(Icons.sync_rounded),
+            ),
+        ],
+      ),
+    );
 
     return PopScope(
       canPop: !_saving,
@@ -304,173 +526,24 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
             color: colors.background,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 14),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.elevatedHi,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Edit lyrics',
-                            style: TextStyle(
-                              color: colors.textPrimary,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        PopupMenuButton<String>(
-                          color: colors.elevated,
-                          icon: Icon(
-                            Icons.more_vert_rounded,
-                            color: colors.textSecondary,
-                          ),
-                          onSelected: (value) {
-                            if (value == 'reset') _reset();
-                          },
-                          itemBuilder: (_) => [
-                            if (_hadOverride ||
-                                ref
-                                    .read(lyricsOverridesProvider)
-                                    .hasOverride(widget.globalId))
-                              const PopupMenuItem<String>(
-                                value: 'reset',
-                                child: Text('Reset lyrics'),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${widget.track.artist} — ${widget.track.title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                    if (_loadNotice != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _loadNotice!,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _loading
-                    ? Center(
-                        child: CircularProgressIndicator(color: colors.accent),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: TextField(
-                          key: const Key('lyrics_text_field'),
-                          controller: _controller,
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 15,
-                          ),
-                          decoration: InputDecoration(
-                            hintText:
-                                'Paste lyrics here. One line per lyric line.',
-                            filled: true,
-                            fillColor: colors.elevated,
-                            contentPadding: const EdgeInsets.all(12),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.outline)),
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'One line per lyric line · ${_oldDraft?.timedCount ?? 0} timed',
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        TextButton(
-                          key: const Key('lyrics_save_button'),
-                          onPressed: canSave ? () => _save(sync: false) : null,
-                          child: Text(
-                            'Save',
-                            style: TextStyle(
-                              color: canSave
-                                  ? colors.accent
-                                  : colors.textTertiary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          key: const Key('lyrics_unsync_button'),
-                          onPressed: _hasTimings ? _unsync : null,
-                          child: Text(
-                            'Unsync lyrics',
-                            style: TextStyle(color: colors.textSecondary),
-                          ),
-                        ),
-                        const Spacer(),
-                        if (widget.canSync)
-                          FilledButton.icon(
-                            key: const Key('lyrics_save_sync_button'),
-                            onPressed: canSave ? () => _save(sync: true) : null,
-                            icon: const Icon(Icons.sync_rounded, size: 18),
-                            label: const Text('Save & sync'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: colors.accent,
-                              foregroundColor: colors.background,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 380;
+              // На низкой шторке с клавиатурой заголовок не нужен: место
+              // важнее полю ввода и действиям.
+              final showHeader = !(compact && keyboardOpen);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!keyboardOpen) dragHandle,
+                  if (showHeader) header,
+                  SizedBox(height: showHeader ? 12 : 8),
+                  Expanded(child: editor),
+                  if (compact) compactActions else actions,
+                ],
+              );
+            },
           ),
         ),
       ),

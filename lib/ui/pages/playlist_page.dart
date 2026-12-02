@@ -26,6 +26,9 @@ import '../widgets/track_settings_sheet.dart';
 import 'settings_page.dart';
 import '../widgets/app_dialogs.dart';
 import '../../core/platform/haptic_helper.dart';
+import '../../l10n/l10n.dart';
+import '../l10n/display_text.dart';
+import '../l10n/playlist_sort_mode_l10n.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  CONSTANTS
@@ -171,7 +174,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     if (!_isEditingOrder) return;
     setState(() => _isEditingOrder = false);
     await ref.read(playlistRepositoryProvider).flush();
-    if (mounted) showSnack(context, 'Order saved');
+    if (mounted) showSnack(context, context.l10n.orderSaved);
   }
 
   void _scrollToFilters() async {
@@ -201,10 +204,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   List<Track> _tracksForMode(Playlist p, PlaylistSortMode sortMode) =>
       sortMode == PlaylistSortMode.manual ? p.applyManualOrder() : p.tracks;
 
-  List<Track> _filterAndSort(
-    Playlist p,
-    PlaylistSortMode sortMode,
-  ) {
+  List<Track> _filterAndSort(Playlist p, PlaylistSortMode sortMode) {
     var result = _tracksForMode(p, sortMode);
 
     if (_query.trim().isNotEmpty) {
@@ -267,7 +267,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: colors.textPrimary),
                 title: Text(
-                  'Rename',
+                  context.l10n.rename,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -283,7 +283,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     color: colors.textSecondary,
                   ),
                   title: Text(
-                    'Remove cover image',
+                    context.l10n.removeCoverImage,
                     style: TextStyle(color: colors.textSecondary),
                   ),
                   onTap: () async {
@@ -298,7 +298,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   color: colors.textPrimary,
                 ),
                 title: Text(
-                  'Set cover image',
+                  context.l10n.setCoverImage,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -313,7 +313,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   color: colors.textPrimary,
                 ),
                 title: Text(
-                  'Export playlist',
+                  context.l10n.exportPlaylist,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -324,12 +324,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               ),
               if (PlaylistShareService.instance.isEnabled)
                 ListTile(
-                  leading: Icon(
-                    Icons.link_rounded,
-                    color: colors.textPrimary,
-                  ),
+                  leading: Icon(Icons.link_rounded, color: colors.textPrimary),
                   title: Text(
-                    'Share link',
+                    context.l10n.shareLink,
                     style: TextStyle(color: colors.textPrimary),
                   ),
                   onTap: () async {
@@ -344,7 +341,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   color: colors.textPrimary,
                 ),
                 title: Text(
-                  'Cache all tracks',
+                  context.l10n.cacheAllTracks,
                   style: TextStyle(color: colors.textPrimary),
                 ),
                 onTap: () async {
@@ -358,9 +355,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   Icons.delete_outline_rounded,
                   color: Colors.redAccent,
                 ),
-                title: const Text(
-                  'Delete playlist',
-                  style: TextStyle(color: Colors.redAccent),
+                title: Text(
+                  context.l10n.deletePlaylist,
+                  style: const TextStyle(color: Colors.redAccent),
                 ),
                 onTap: () {
                   HapticHelper.confirmDelete(ref: ref);
@@ -387,21 +384,23 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
 
   Future<void> _cacheAllTracks(BuildContext context, Playlist p) async {
     if (p.tracks.isEmpty) {
-      showSnack(context, 'Nothing to cache');
+      showSnack(context, context.l10n.nothingToCache);
       return;
     }
 
     if (Platform.isAndroid) {
-      final started = await ref.read(playlistCacheControllerProvider.notifier).start(p.name, p.tracks);
+      final started = await ref
+          .read(playlistCacheControllerProvider.notifier)
+          .start(p.name, p.tracks);
       if (!started && mounted && context.mounted) {
-        showSnack(context, 'Caching is already running');
+        showSnack(context, context.l10n.cachingAlreadyRunning);
       }
       return;
     }
 
     final service =
         (PlaylistPage.playlistCacheServiceFactoryOverride ??
-            PlaylistCacheService.new)();
+        PlaylistCacheService.new)();
     final cancelToken = CancelToken();
     // Снапшот: плейлист может измениться, пока идёт загрузка.
     final tracks = List<Track>.of(p.tracks);
@@ -420,42 +419,55 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     if (!mounted || !context.mounted) return;
 
     if (result == null) {
-      showErrorSnack(context, 'Caching failed');
+      showErrorSnack(context, context.l10n.cachingFailed);
     } else if (result.cancelled) {
       showSnack(
         context,
-        'Caching cancelled — ${result.downloaded + result.skippedCached} '
-        'of ${result.total} saved',
+        context.l10n.cachingCancelled(
+          result.downloaded + result.skippedCached,
+          result.total,
+        ),
       );
     } else if (result.failed == 0) {
       showSuccessSnack(
         context,
-        'Playlist cached: ${result.downloaded} downloaded, '
-        '${result.skippedCached} already cached'
-        '${result.skippedDisabled > 0 ? ', ${result.skippedDisabled} unavailable' : ''}',
+        result.skippedDisabled > 0
+            ? context.l10n.playlistCachedWithUnavailable(
+                result.downloaded,
+                result.skippedCached,
+                result.skippedDisabled,
+              )
+            : context.l10n.playlistCached(
+                result.downloaded,
+                result.skippedCached,
+              ),
       );
     } else {
       showErrorSnack(
         context,
-        'Cached with errors: ${result.failed} of ${result.total} failed',
+        context.l10n.cachedWithErrors(result.failed, result.total),
       );
     }
   }
 
   Future<void> _exportPlaylist(BuildContext context, Playlist p) async {
     try {
-      final saved = await PlaylistBackup.exportAndShare([p]);
+      final saved = await PlaylistBackup.exportAndShare(
+        [p],
+        dialogTitle: context.l10n.backupSaveDialogTitle,
+        subject: context.l10n.backupPlaylistSubject,
+      );
       if (!saved) return;
       HapticHelper.success(ref: ref);
       // На мобильных исход виден в share-sheet; «Сохранить как…» на
       // десктопе закрывается молча — подтверждаем.
       if (isDesktop && context.mounted) {
-        showSuccessSnack(context, 'Playlist exported');
+        showSuccessSnack(context, context.l10n.playlistExported);
       }
     } catch (e) {
       if (!context.mounted) return;
       HapticHelper.error(ref: ref);
-      _showInfo(context, title: 'Export failed', body: e.toString());
+      _showInfo(context, title: context.l10n.exportFailed, body: e.toString());
     }
   }
 
@@ -468,18 +480,18 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
       context: context,
       title: title,
       subtitle: body,
-      okLabel: 'Got it',
+      okLabel: context.l10n.gotIt,
     );
   }
 
   Future<void> _askRename(BuildContext context, Playlist p) async {
     final name = await showAppInputDialog(
       context: context,
-      title: 'Rename Playlist',
-      subtitle: 'Choose a new title for this collection',
+      title: context.l10n.renamePlaylist,
+      subtitle: context.l10n.renamePlaylistSubtitle,
       initialValue: p.name,
-      hintText: 'Playlist name...',
-      confirmLabel: 'Save',
+      hintText: context.l10n.playlistNameHint,
+      confirmLabel: context.l10n.save,
     );
 
     if (name != null && name.isNotEmpty) {
@@ -580,7 +592,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                   child: Text(
-                    'Sort by',
+                    context.l10n.sortBy,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 20,
@@ -600,7 +612,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           )
                         : const SizedBox(width: 22),
                     title: Text(
-                      mode.label,
+                      mode.label(context.l10n),
                       style: TextStyle(
                         color: isSelected ? colors.accent : colors.textPrimary,
                         fontWeight: isSelected
@@ -616,8 +628,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                       // со сливом порядка в БД (debounce-persist 300мс мог
                       // бы отработать позже), чтобы при возврате не
                       // застрять в редактировании.
-                      if (mode != PlaylistSortMode.manual &&
-                          _isEditingOrder) {
+                      if (mode != PlaylistSortMode.manual && _isEditingOrder) {
                         _finishEditingOrder();
                       }
                       // Переключаем выбор через провайдер — режим сохранится в БД.
@@ -673,7 +684,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           ),
           body: Center(
             child: Text(
-              'Playlist deleted',
+              context.l10n.playlistDeleted,
               style: TextStyle(color: colors.textSecondary),
             ),
           ),
@@ -779,7 +790,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                           colors: colors,
                                           controller: _searchCtl,
                                           focusNode: _searchFocus,
-                                          hint: 'In playlist?',
+                                          hint: context.l10n.playlistSearchHint,
                                           onTap: () {},
                                         ),
                                       ),
@@ -788,7 +799,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       colors: colors,
                                       controller: _searchCtl,
                                       focusNode: _searchFocus,
-                                      hint: 'In playlist?',
+                                      hint: context.l10n.playlistSearchHint,
                                       onTap: () {
                                         HapticHelper.light(ref: ref);
                                         _scrollToFilters(); // ВЫЗЫВАЕМ ПРОКРУТКУ
@@ -881,7 +892,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              '${p.tracks.length} song${p.tracks.length == 1 ? '' : 's'}',
+                              context.l10n.songCount(p.tracks.length),
                               style: TextStyle(
                                 color: colors.textSecondary,
                                 fontSize: 14,
@@ -955,7 +966,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        showPause ? 'Pause' : 'Play',
+                                        showPause
+                                            ? context.l10n.pause
+                                            : context.l10n.play,
                                         style: TextStyle(
                                           color: colors.textPrimary,
                                           fontWeight: FontWeight.w600,
@@ -1007,7 +1020,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        'Shuffle',
+                                        context.l10n.shuffle,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 16,
@@ -1091,7 +1104,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                             horizontal: 16,
                                           ),
                                           child: Text(
-                                            'Reorder tracks',
+                                            context.l10n.reorderTracks,
                                             style: TextStyle(
                                               color: colors.textPrimary,
                                               fontSize: 16,
@@ -1145,16 +1158,14 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       height: 48,
                                       child: Material(
                                         color: colors.elevatedHi,
-                                        borderRadius:
-                                            const BorderRadius.only(
+                                        borderRadius: const BorderRadius.only(
                                           topLeft: Radius.circular(24),
                                           bottomLeft: Radius.circular(24),
                                           topRight: Radius.circular(5),
                                           bottomRight: Radius.circular(5),
                                         ),
                                         child: InkWell(
-                                          borderRadius:
-                                              const BorderRadius.only(
+                                          borderRadius: const BorderRadius.only(
                                             topLeft: Radius.circular(24),
                                             bottomLeft: Radius.circular(24),
                                             topRight: Radius.circular(5),
@@ -1165,8 +1176,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                             _showSortPicker();
                                           },
                                           child: Padding(
-                                            padding:
-                                                const EdgeInsets.symmetric(
+                                            padding: const EdgeInsets.symmetric(
                                               horizontal: 12,
                                             ),
                                             child: Row(
@@ -1176,13 +1186,14 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                               children: [
                                                 Flexible(
                                                   child: Text(
-                                                    sortMode.label,
+                                                    sortMode.label(
+                                                      context.l10n,
+                                                    ),
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: TextStyle(
-                                                      color:
-                                                          colors.textPrimary,
+                                                      color: colors.textPrimary,
                                                       fontSize: 16,
                                                       fontWeight:
                                                           FontWeight.w600,
@@ -1208,60 +1219,55 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                               topLeft: Radius.circular(5),
                                               bottomLeft: Radius.circular(5),
                                               topRight: Radius.circular(24),
-                                              bottomRight:
-                                                  Radius.circular(24),
+                                              bottomRight: Radius.circular(24),
                                             ),
                                       child: InkWell(
                                         borderRadius: _sortReversed
                                             ? BorderRadius.circular(24)
                                             : const BorderRadius.only(
                                                 topLeft: Radius.circular(5),
-                                                bottomLeft:
-                                                    Radius.circular(5),
+                                                bottomLeft: Radius.circular(5),
                                                 topRight: Radius.circular(24),
-                                                bottomRight:
-                                                    Radius.circular(24),
+                                                bottomRight: Radius.circular(
+                                                  24,
+                                                ),
                                               ),
                                         // Для ручного режима реверс
                                         // бессмысленен (и игнорируется
                                         // _filterAndSort) — кнопку гасим.
                                         onTap:
                                             sortMode == PlaylistSortMode.manual
-                                                ? null
-                                                : () {
-                                                    HapticHelper.light(
-                                                      ref: ref,
-                                                    );
-                                                    setState(
-                                                      () => _sortReversed =
-                                                          !_sortReversed,
-                                                    );
-                                                  },
+                                            ? null
+                                            : () {
+                                                HapticHelper.light(ref: ref);
+                                                setState(
+                                                  () => _sortReversed =
+                                                      !_sortReversed,
+                                                );
+                                              },
                                         child: AnimatedPadding(
                                           duration: const Duration(
                                             milliseconds: 200,
                                           ),
                                           padding: _sortReversed
                                               ? const EdgeInsets.all(0)
-                                              : const EdgeInsets.only(
-                                                  right: 4,
-                                                ),
+                                              : const EdgeInsets.only(right: 4),
                                           child: Center(
                                             child: AnimatedRotation(
-                                              turns:
-                                                  _sortReversed ? 0.5 : 0,
+                                              turns: _sortReversed ? 0.5 : 0,
                                               duration: const Duration(
                                                 milliseconds: 200,
                                               ),
                                               child: Icon(
                                                 Icons
                                                     .keyboard_arrow_down_rounded,
-                                                color: sortMode ==
+                                                color:
+                                                    sortMode ==
                                                         PlaylistSortMode.manual
                                                     ? colors.textSecondary
-                                                        .withValues(
-                                                        alpha: 0.4,
-                                                      )
+                                                          .withValues(
+                                                            alpha: 0.4,
+                                                          )
                                                     : colors.textPrimary,
                                                 size: 24,
                                               ),
@@ -1282,14 +1288,14 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       height: 48,
                                       child: Material(
                                         color: colors.elevatedHi,
-                                        borderRadius:
-                                            BorderRadius.circular(24),
+                                        borderRadius: BorderRadius.circular(24),
                                         child: InkWell(
                                           key: const ValueKey(
                                             'edit_order_button',
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(24),
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
                                           onTap: () {
                                             HapticHelper.light(ref: ref);
                                             setState(
@@ -1325,8 +1331,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           // Material-предка, а _TrackTile содержит InkWell —
                           // оборачиваем прокси в Material, иначе assertion
                           // "InkResponse widgets require a Material ancestor".
-                          proxyDecorator: (child, index, animation) =>
-                              Material(
+                          proxyDecorator: (child, index, animation) => Material(
                             type: MaterialType.transparency,
                             child: child,
                           ),
@@ -1381,7 +1386,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           padding: const EdgeInsets.only(top: 48),
                           child: Center(
                             child: Text(
-                              'Nothing found',
+                              context.l10n.nothingFound,
                               style: TextStyle(
                                 color: colors.textSecondary,
                                 fontSize: 16,
@@ -1396,7 +1401,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           padding: const EdgeInsets.only(top: 48),
                           child: Center(
                             child: Text(
-                              'No tracks yet.\nFind some via Search 🔍',
+                              context.l10n.noTracksYet,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: colors.textSecondary,
@@ -1571,39 +1576,39 @@ class _TrackTile extends ConsumerWidget {
           onTap: !enableTap
               ? null
               : isDisabled
-                  ? onReplaceTap
-                  : () {
-                      HapticHelper.light(ref: ref);
-                      final idx = playableDisplayedTracks.indexWhere(
-                        (pt) => pt.globalId == track.globalId,
-                      );
-                      player.setQueue(
-                        playableDisplayedTracks,
-                        startIndex: idx >= 0 ? idx : 0,
-                      );
-                    },
+              ? onReplaceTap
+              : () {
+                  HapticHelper.light(ref: ref);
+                  final idx = playableDisplayedTracks.indexWhere(
+                    (pt) => pt.globalId == track.globalId,
+                  );
+                  player.setQueue(
+                    playableDisplayedTracks,
+                    startIndex: idx >= 0 ? idx : 0,
+                  );
+                },
           onLongPress: () {
             HapticHelper.medium(ref: ref);
             showTrackSettingsSheet(context, track: track);
           },
           onSecondaryTapDown: isDesktop
               ? (d) => showTrackContextMenu(
-                    context,
-                    track: track,
-                    position: d.globalPosition,
-                    // В режиме ручной сортировки удаление выключено, как и
-                    // свайп.
-                    trailing: [
-                      if (enableDismiss)
-                        TrackMenuAction(
-                          icon: Icons.delete_outline_rounded,
-                          label: 'Remove from playlist',
-                          destructive: true,
-                          onSelected: () =>
-                              repo.removeTrack(playlist.id, track.globalId),
-                        ),
-                    ],
-                  )
+                  context,
+                  track: track,
+                  position: d.globalPosition,
+                  // В режиме ручной сортировки удаление выключено, как и
+                  // свайп.
+                  trailing: [
+                    if (enableDismiss)
+                      TrackMenuAction(
+                        icon: Icons.delete_outline_rounded,
+                        label: context.l10n.removeFromPlaylist,
+                        destructive: true,
+                        onSelected: () =>
+                            repo.removeTrack(playlist.id, track.globalId),
+                      ),
+                  ],
+                )
               : null,
           borderRadius: borderRadius,
           child: Container(
@@ -1647,8 +1652,18 @@ class _TrackTile extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           isDisabled
-                              ? '${track.artist} · YouTube unavailable'
-                              : track.artist,
+                              ? context.l10n.youtubeUnavailable(
+                                  displayArtist(
+                                    context,
+                                    track.artist,
+                                    fallback: track.artistIsFallback,
+                                  ),
+                                )
+                              : displayArtist(
+                                  context,
+                                  track.artist,
+                                  fallback: track.artistIsFallback,
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1671,7 +1686,7 @@ class _TrackTile extends ConsumerWidget {
                         color: Colors.orange,
                         size: 22,
                       ),
-                      tooltip: 'Find replacement',
+                      tooltip: context.l10n.findReplacement,
                       onPressed: onReplaceTap,
                     )
                   else if (track.duration != null)
@@ -1877,7 +1892,6 @@ class _TrackArtwork extends StatelessWidget {
   }
 }
 
-
 // ═══════════════════════════════════════════════════════════════════════════
 //  PAGE ANIMATOR
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1976,8 +1990,9 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
     try {
       // Soulseek не ищем: P2P-поиск идёт до таймаута (десятки секунд),
       // а замена нужна из стриминговых источников.
-      final sources = SourceRegistry.instance.searchable
-          .where((s) => s.id != SoulseekSource.sourceId);
+      final sources = SourceRegistry.instance.searchable.where(
+        (s) => s.id != SoulseekSource.sourceId,
+      );
       final lists = await Future.wait(
         sources.map((s) async {
           try {
@@ -2028,7 +2043,7 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
           child: Text(
-            'Replace "${widget.unavailableTrack.title}"',
+            context.l10n.replaceTrackTitle(widget.unavailableTrack.title),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -2042,7 +2057,7 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Text(
-            'Tap to preview · Long press to replace',
+            context.l10n.replacementHint,
             style: TextStyle(color: colors.textSecondary, fontSize: 12),
           ),
         ),
@@ -2054,7 +2069,7 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Search failed: $_error',
+                  context.l10n.searchFailed(_error!),
                   style: const TextStyle(color: Colors.redAccent),
                   textAlign: TextAlign.center,
                 ),
@@ -2065,7 +2080,7 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
           Expanded(
             child: Center(
               child: Text(
-                'No results found',
+                context.l10n.noResultsFound,
                 style: TextStyle(color: colors.textSecondary),
               ),
             ),
@@ -2108,7 +2123,7 @@ class _ReplacementSheetBodyState extends ConsumerState<_ReplacementSheetBody> {
                       Icons.swap_horiz_rounded,
                       color: Colors.green,
                     ),
-                    tooltip: 'Use this track',
+                    tooltip: context.l10n.useThisTrack,
                     onPressed: () => widget.onReplace(t),
                   ),
                   onTap: () => widget.onPreview(t),

@@ -167,15 +167,18 @@ abstract final class TrackActions {
     final active = _ActiveDownload();
     if (onProgress != null) active.listeners.add(onProgress);
     _activeDownloads[id] = active;
-    active.future = _downloadStreaming(track, id, (progress) {
-      active.progress = progress;
-      for (final listener in List.of(active.listeners)) {
-        listener(progress);
-      }
-    }).whenComplete(() {
-      if (identical(_activeDownloads[id], active)) _activeDownloads.remove(id);
-      _notifyCacheChanged(track);
-    });
+    active.future =
+        _downloadStreaming(track, id, (progress) {
+          active.progress = progress;
+          for (final listener in List.of(active.listeners)) {
+            listener(progress);
+          }
+        }).whenComplete(() {
+          if (identical(_activeDownloads[id], active)) {
+            _activeDownloads.remove(id);
+          }
+          _notifyCacheChanged(track);
+        });
     _notifyCacheChanged(track);
     return active.future;
   }

@@ -15,18 +15,18 @@ import 'package:player/core/update_service.dart';
 import 'package:player/ui/widgets/update_dialog.dart';
 
 UpdateCheckResult _result(AppRelease release) => UpdateCheckResult(
-      currentVersion: '2.5.2',
-      release: release,
-      updateAvailable: true,
-    );
+  currentVersion: '2.5.2',
+  release: release,
+  updateAvailable: true,
+);
 
 AppRelease _release(String version) => AppRelease(
-      version: version,
-      name: 'Player $version',
-      notes: '- Soulseek integration\n- Cache improvements',
-      assetUrl: 'https://example.com/app-release.apk',
-      pageUrl: 'https://example.com/release',
-    );
+  version: version,
+  name: 'Player $version',
+  notes: '- Soulseek integration\n- Cache improvements',
+  assetUrl: 'https://example.com/app-release.apk',
+  pageUrl: 'https://example.com/release',
+);
 
 Future<void> _pumpFlow(
   WidgetTester tester,
@@ -39,8 +39,11 @@ Future<void> _pumpFlow(
         body: Builder(
           builder: (context) => Center(
             child: ElevatedButton(
-              onPressed: () =>
-                  showUpdateFlow(context, AppColors.fixed, checkOverride: check),
+              onPressed: () => showUpdateFlow(
+                context,
+                AppColors.fixed,
+                checkOverride: check,
+              ),
               child: const Text('check'),
             ),
           ),
@@ -55,8 +58,9 @@ Future<void> _pumpFlow(
 }
 
 void main() {
-  testWidgets('бета-релиз: бейдж, баннер и кнопка с пометкой (бета)',
-      (tester) async {
+  testWidgets('бета-релиз: бейдж, баннер и кнопка с пометкой (бета)', (
+    tester,
+  ) async {
     await _pumpFlow(tester, () async => _result(_release('3.0.0-beta')));
 
     expect(find.text('Update 3.0.0-beta'), findsOneWidget);
@@ -64,42 +68,45 @@ void main() {
     expect(find.text('BETA'), findsOneWidget);
     // Баннер-предупреждение о бета-статусе.
     expect(
-      find.text('Это бета-версия: возможны ошибки и нестабильная работа'),
+      find.text('This is a beta release: bugs and instability are possible'),
       findsOneWidget,
     );
     // Контекстная кнопка переименована для беты.
-    expect(find.text('Скачать и установить (бета)'), findsOneWidget);
-    expect(find.text('Скачать и установить'), findsNothing);
+    expect(find.text('Download and install (beta)'), findsOneWidget);
+    expect(find.text('Download and install'), findsNothing);
     // Строка установленной версии сохраняется.
     expect(find.text('Installed: 2.5.2'), findsOneWidget);
   });
 
-  testWidgets('stable-релиз: без бета-маркировки, обычная кнопка',
-      (tester) async {
+  testWidgets('stable-релиз: без бета-маркировки, обычная кнопка', (
+    tester,
+  ) async {
     await _pumpFlow(tester, () async => _result(_release('2.6.0')));
 
     expect(find.text('Update 2.6.0'), findsOneWidget);
     expect(find.text('BETA'), findsNothing);
     expect(
-      find.text('Это бета-версия: возможны ошибки и нестабильная работа'),
+      find.text('This is a beta release: bugs and instability are possible'),
       findsNothing,
     );
-    expect(find.text('Скачать и установить'), findsOneWidget);
-    expect(find.text('Скачать и установить (бета)'), findsNothing);
+    expect(find.text('Download and install'), findsOneWidget);
+    expect(find.text('Download and install (beta)'), findsNothing);
   });
 
-  testWidgets('нет обновления: диалог «You are up to date» без бета-элементов',
-      (tester) async {
-    await _pumpFlow(
-      tester,
-      () async => UpdateCheckResult(
-        currentVersion: '2.5.2',
-        release: _release('2.5.2'),
-        updateAvailable: false,
-      ),
-    );
+  testWidgets(
+    'нет обновления: диалог «You are up to date» без бета-элементов',
+    (tester) async {
+      await _pumpFlow(
+        tester,
+        () async => UpdateCheckResult(
+          currentVersion: '2.5.2',
+          release: _release('2.5.2'),
+          updateAvailable: false,
+        ),
+      );
 
-    expect(find.text('You are up to date'), findsOneWidget);
-    expect(find.text('BETA'), findsNothing);
-  });
+      expect(find.text('You are up to date'), findsOneWidget);
+      expect(find.text('BETA'), findsNothing);
+    },
+  );
 }

@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
 import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
-import '../../core/platform/haptic_helper.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> showAddToPlaylistSheet(BuildContext context, Track track) {
   // Защита от двойного открытия sheet'а при быстром тапе. Контекст без
@@ -133,7 +134,7 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
                       textAlignVertical: TextAlignVertical.center,
                       style: TextStyle(color: colors.textPrimary, fontSize: 15),
                       decoration: InputDecoration(
-                        hintText: 'Find playlist',
+                        hintText: context.l10n.findPlaylist,
                         hintStyle: TextStyle(
                           color: colors.textTertiary,
                           fontSize: 15,
@@ -157,7 +158,7 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Text(
-                  'Add to playlist',
+                  context.l10n.trackAddToPlaylist,
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 18,
@@ -202,7 +203,7 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
                   error: (_, _) => Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Failed to load',
+                      context.l10n.failedToLoad,
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.textSecondary),
                     ),
@@ -244,8 +245,8 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
       SnackBar(
         content: Text(
           _selectedIds.length == 1
-              ? 'Added to playlist'
-              : 'Added to ${_selectedIds.length} playlists',
+              ? context.l10n.addedToPlaylist
+              : context.l10n.addedToPlaylists(_selectedIds.length),
           style: TextStyle(color: colors.textPrimary),
         ),
         backgroundColor: colors.elevated,
@@ -290,7 +291,7 @@ class _PlaylistGrid extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          'No playlists yet',
+          context.l10n.noPlaylistsYet,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Theme.of(
@@ -376,7 +377,7 @@ class _NewPlaylistTileState extends ConsumerState<_NewPlaylistTile> {
           ),
           const SizedBox(height: 8),
           Text(
-            'New playlist',
+            context.l10n.newPlaylist,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -401,7 +402,7 @@ class _NewPlaylistTileState extends ConsumerState<_NewPlaylistTile> {
         return AlertDialog(
           backgroundColor: colors.elevated,
           title: Text(
-            'Playlist name',
+            context.l10n.playlistName,
             style: TextStyle(
               color: colors.textPrimary,
               fontWeight: FontWeight.w700,
@@ -413,7 +414,7 @@ class _NewPlaylistTileState extends ConsumerState<_NewPlaylistTile> {
             autofocus: true,
             style: TextStyle(color: colors.textPrimary),
             decoration: InputDecoration(
-              hintText: 'My playlist',
+              hintText: context.l10n.myPlaylist,
               hintStyle: TextStyle(color: colors.textTertiary),
               filled: true,
               fillColor: colors.background,
@@ -439,11 +440,11 @@ class _NewPlaylistTileState extends ConsumerState<_NewPlaylistTile> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.cancel),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-              child: const Text('Create'),
+              child: Text(context.l10n.create),
             ),
           ],
         );
@@ -585,7 +586,7 @@ class _BottomDoneBar extends StatelessWidget {
           onPressed: onDone,
           icon: Icon(Icons.check_rounded, color: colors.textPrimary, size: 20),
           label: Text(
-            'Done',
+            context.l10n.done,
             style: TextStyle(
               color: colors.textPrimary,
               fontWeight: FontWeight.w700,

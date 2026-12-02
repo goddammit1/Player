@@ -53,6 +53,7 @@ class MainActivity : AudioServiceActivity() {
 
     private var updateChannel: MethodChannel? = null
     private var diagnosticsChannel: MethodChannel? = null
+    private var localeChannel: MethodChannel? = null
 
     /** Поиск из уведомления (lib/ui/widgets/song_recognition_listener.dart). */
     private var recognitionChannel: MethodChannel? = null
@@ -80,6 +81,25 @@ class MainActivity : AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             this
         )
+
+        // Язык нативных уведомлений, плитки и Toast. Flutter присылает
+        // явный выбор или "system"; значение переживает перезапуск.
+        localeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "player/app_locale"
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method != "setLanguage") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                AppLocale.set(this, call.argument<String>("language"))
+                // Обновляем имена уже созданных каналов уведомлений.
+                SoulseekNotification(this)
+                SongRecognitionNotifications(this)
+                result.success(null)
+            }
+        }
 
         recognitionChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

@@ -124,14 +124,19 @@ class PlaylistBackup {
   /// диалогом «Сохранить как…».
   ///
   /// Возвращает `false`, если пользователь отменил сохранение.
-  static Future<bool> exportAndShare(List<Playlist> playlists) {
+  static Future<bool> exportAndShare(
+    List<Playlist> playlists, {
+    String? dialogTitle,
+    String? subject,
+  }) {
     final name = playlists.length == 1
         ? _safeFileName(playlists.single.name)
         : 'playlists_backup';
     return deliverBackupFile(
       json: encode(playlists),
       fileName: '${name}_${backupStamp()}.json',
-      subject: 'Player playlists backup',
+      subject: subject ?? 'Player playlists backup',
+      dialogTitle: dialogTitle,
     );
   }
 
@@ -169,12 +174,13 @@ Future<bool> deliverBackupFile({
   required String json,
   required String fileName,
   required String subject,
+  String? dialogTitle,
 }) async {
   if (isDesktop) {
     final picked =
         await (saveFileDialogOverride?.call(fileName) ??
             FilePicker.platform.saveFile(
-              dialogTitle: 'Save backup',
+              dialogTitle: dialogTitle ?? 'Save backup',
               fileName: fileName,
               type: FileType.custom,
               allowedExtensions: const ['json'],
@@ -231,12 +237,16 @@ class FullBackup {
 
   /// Экспортирует все данные в JSON: share-sheet на мобильных, «Сохранить
   /// как…» на десктопе. Возвращает `false`, если сохранение отменено.
-  static Future<bool> exportAndShare() async {
+  static Future<bool> exportAndShare({
+    String? dialogTitle,
+    String? subject,
+  }) async {
     final json = await AppDatabase.instance.exportFullBackup();
     return deliverBackupFile(
       json: json,
       fileName: 'player_full_backup_${backupStamp()}.json',
-      subject: 'Player full backup',
+      subject: subject ?? 'Player full backup',
+      dialogTitle: dialogTitle,
     );
   }
 

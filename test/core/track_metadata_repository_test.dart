@@ -60,6 +60,24 @@ void main() {
     expect(repo.apply(_track).title, 'Second');
   });
 
+  test(
+    'override with literal Unknown clears the source fallback flag',
+    () async {
+      final repo = TrackMetadataRepository.instance;
+      final fallback = _track.copyWith(
+        artist: 'Unknown',
+        extra: const {'artistUnknown': true},
+      );
+      expect(fallback.artistIsFallback, isTrue);
+
+      await repo.save(fallback, title: _track.title, artist: 'Unknown');
+      final applied = repo.apply(fallback);
+
+      expect(applied.artist, 'Unknown');
+      expect(applied.artistIsFallback, isFalse);
+    },
+  );
+
   test('reset removes override and returns original values', () async {
     final repo = TrackMetadataRepository.instance;
     await repo.save(_track, title: 'Renamed', artist: 'Renamed artist');

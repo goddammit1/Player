@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+import '../l10n/known_error_l10n.dart';
 import '../../core/update_service.dart';
 import '../../core/windows_update_installer.dart';
 
@@ -34,7 +36,7 @@ Future<void> showUpdateFlow(
             ),
             const SizedBox(width: 16),
             Text(
-              'Checking for updates...',
+              context.l10n.updateChecking,
               style: TextStyle(color: colors.textPrimary),
             ),
           ],
@@ -54,17 +56,17 @@ Future<void> showUpdateFlow(
         builder: (dialogContext) => AlertDialog(
           backgroundColor: colors.elevated,
           title: Text(
-            'You are up to date',
+            dialogContext.l10n.updateUpToDate,
             style: TextStyle(color: colors.textPrimary),
           ),
           content: Text(
-            'Current version: ${result.currentVersion}',
+            dialogContext.l10n.updateCurrentVersion(result.currentVersion),
             style: TextStyle(color: colors.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(dialogContext.l10n.ok),
             ),
           ],
         ),
@@ -85,17 +87,17 @@ Future<void> showUpdateFlow(
       builder: (dialogContext) => AlertDialog(
         backgroundColor: colors.elevated,
         title: Text(
-          'Update check failed',
+          dialogContext.l10n.updateCheckFailed,
           style: TextStyle(color: colors.textPrimary),
         ),
         content: Text(
-          error.toString(),
+          localizeKnownError(dialogContext.l10n, error),
           style: TextStyle(color: colors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('OK'),
+            child: Text(dialogContext.l10n.ok),
           ),
         ],
       ),
@@ -140,12 +142,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _phase == _Phase.installing ||
       _phase == _Phase.restarting;
 
-  void _showError(Object error) {
+  void _showError(Object error, {String? fallback}) {
+    final localized = localizeKnownErrorOrNull(context.l10n, error);
+    final message = localized ?? fallback ?? error.toString().trim();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error.toString()),
-        duration: const Duration(seconds: 5),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
     );
   }
 
@@ -173,7 +174,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _phase = _Phase.idle);
-      _showError(error);
+      _showError(error, fallback: context.l10n.errorUpdateActionFailed);
     }
   }
 
@@ -202,14 +203,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       // APK уже скачан, повторное скачивание не нужно.
       setState(() => _phase = _Phase.readyToInstall);
       if (outcome == InstallOutcome.permissionRequired) {
-        _showError(
-          'Разрешите установку из этого источника, затем нажмите «Установить».',
-        );
+        _showError(context.l10n.updatePermissionRequired);
       }
     } catch (error) {
       if (!mounted) return;
       setState(() => _phase = _Phase.readyToInstall);
-      _showError(error);
+      _showError(error, fallback: context.l10n.errorUpdateActionFailed);
     }
   }
 
@@ -218,7 +217,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final release = widget.result.release;
     final colors = widget.colors;
     final notes = release.notes.isEmpty
-        ? 'No release notes were provided.'
+        ? context.l10n.updateNoNotes
         : release.notes;
 
     final isBeta = release.isBeta;
@@ -226,24 +225,24 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final readyToInstall = _phase == _Phase.readyToInstall;
     final manual = _phase == _Phase.manualRequired;
     final actionLabel = manual
-        ? 'Открыть страницу релиза'
+        ? context.l10n.updateActionOpenRelease
         : readyToInstall
-            ? (isBeta ? 'Установить (бета)' : 'Установить')
-            : (isBeta
-                ? 'Скачать и установить (бета)'
-                : 'Скачать и установить');
+        ? (isBeta
+              ? context.l10n.updateActionInstallBeta
+              : context.l10n.updateActionInstall)
+        : (isBeta
+              ? context.l10n.updateActionDownloadInstallBeta
+              : context.l10n.updateActionDownloadInstall);
     final actionIcon = manual
         ? Icons.open_in_new_rounded
         : readyToInstall
-            ? (windows
-                ? Icons.restart_alt_rounded
-                : Icons.install_mobile_rounded)
-            : Icons.download_rounded;
+        ? (windows ? Icons.restart_alt_rounded : Icons.install_mobile_rounded)
+        : Icons.download_rounded;
     final VoidCallback? action = _busy
         ? null
         : manual
-            ? () => WindowsUpdateInstaller.openInBrowser(release.pageUrl)
-            : (readyToInstall ? _install : _download);
+        ? () => WindowsUpdateInstaller.openInBrowser(release.pageUrl)
+        : (readyToInstall ? _install : _download);
 
     return AlertDialog(
       backgroundColor: colors.elevated,
@@ -251,14 +250,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         children: [
           Flexible(
             child: Text(
-              'Update ${release.version}',
+              context.l10n.updateTitle(release.version),
               style: TextStyle(color: colors.textPrimary),
             ),
           ),
-          if (isBeta) ...[
-            const SizedBox(width: 8),
-            const _BetaBadge(),
-          ],
+          if (isBeta) ...[const SizedBox(width: 8), const _BetaBadge()],
         ],
       ),
       content: ConstrainedBox(
@@ -272,7 +268,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               const SizedBox(height: 14),
             ],
             Text(
-              'Installed: ${widget.result.currentVersion}',
+              context.l10n.updateInstalled(widget.result.currentVersion),
               style: TextStyle(color: colors.textSecondary),
             ),
             const SizedBox(height: 14),
@@ -294,38 +290,38 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               const SizedBox(height: 8),
               Text(
                 _progress > 0
-                    ? 'Downloading ${(100 * _progress).round()}%'
-                    : 'Starting download...',
+                    ? context.l10n.updateDownloadingPercent(
+                        (100 * _progress).round(),
+                      )
+                    : context.l10n.updateStartingDownload,
                 style: TextStyle(color: colors.textTertiary, fontSize: 12),
               ),
             ] else if (readyToInstall) ...[
               const SizedBox(height: 16),
               Text(
                 windows
-                    ? 'Загружено. Нажмите «Установить» — приложение '
-                        'закроется и перезапустится обновлённым.'
-                    : 'Загружено. Если установщик не открылся — разрешите '
-                        'установку из этого источника и нажмите «Установить».',
+                    ? context.l10n.updateWindowsReady
+                    : context.l10n.updateAndroidReady,
                 style: TextStyle(color: colors.textTertiary, fontSize: 12),
               ),
             ] else if (_phase == _Phase.installing) ...[
               const SizedBox(height: 16),
               Text(
-                windows ? 'Распаковываю обновление…' : 'Открываю установщик…',
+                windows
+                    ? context.l10n.updateUnpacking
+                    : context.l10n.updateOpeningInstaller,
                 style: TextStyle(color: colors.textTertiary, fontSize: 12),
               ),
             ] else if (_phase == _Phase.restarting) ...[
               const SizedBox(height: 16),
               Text(
-                'Перезапуск…',
+                context.l10n.updateRestarting,
                 style: TextStyle(color: colors.textTertiary, fontSize: 12),
               ),
             ] else if (manual) ...[
               const SizedBox(height: 16),
               Text(
-                'Нет прав на запись в папку приложения. Скачайте '
-                '${UpdateService.windowsAssetName} со страницы релиза и '
-                'распакуйте поверх установленной версии.',
+                context.l10n.updateManualBody(UpdateService.windowsAssetName),
                 style: TextStyle(color: colors.textTertiary, fontSize: 12),
               ),
             ],
@@ -335,7 +331,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Later'),
+          child: Text(context.l10n.updateLater),
         ),
         FilledButton.icon(
           onPressed: action,
@@ -359,9 +355,9 @@ class _BetaBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: Colors.orangeAccent, width: 1),
       ),
-      child: const Text(
-        'BETA',
-        style: TextStyle(
+      child: Text(
+        context.l10n.betaBadge,
+        style: const TextStyle(
           color: Colors.orangeAccent,
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -398,7 +394,7 @@ class _BetaBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Это бета-версия: возможны ошибки и нестабильная работа',
+              context.l10n.updateBetaBanner,
               style: TextStyle(
                 color: colors.textSecondary as Color,
                 fontSize: 13,

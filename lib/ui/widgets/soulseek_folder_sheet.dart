@@ -13,11 +13,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../l10n/l10n.dart';
 import '../../models/track.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
 import '../desktop/desktop_layout.dart';
+import '../l10n/display_text.dart';
 import 'artwork.dart';
+import 'byte_format.dart';
 import 'track_settings_sheet.dart';
 
 /// Сводка папки для карточки и шапки шторки.
@@ -25,6 +28,7 @@ class SoulseekFolderInfo {
   SoulseekFolderInfo._({
     required this.name,
     required this.artist,
+    required this.artistFallback,
     required this.username,
     required this.qualityLabel,
     required this.peers,
@@ -45,19 +49,21 @@ class SoulseekFolderInfo {
 
     final artistCounts = <String, int>{};
     for (final t in tracks) {
-      if (t.artist == 'Unknown') continue;
+      if (t.artistIsFallback) continue;
       artistCounts[t.artist] = (artistCounts[t.artist] ?? 0) + 1;
     }
     final artist = artistCounts.isEmpty
         ? first.artist
         : (artistCounts.entries.toList()
-              ..sort((a, b) => b.value.compareTo(a.value)))
-            .first
-            .key;
+                ..sort((a, b) => b.value.compareTo(a.value)))
+              .first
+              .key;
+    final artistFallback = artistCounts.isEmpty && first.artistIsFallback;
 
     return SoulseekFolderInfo._(
       name: name.isEmpty ? first.title : name,
       artist: artist,
+      artistFallback: artistFallback,
       username: (first.extra['peerUsername'] as String?) ?? '',
       qualityLabel: first.qualityLabel,
       peers: (first.extra['folderPeers'] as int?) ?? 1,
@@ -67,11 +73,14 @@ class SoulseekFolderInfo {
     );
   }
 
-  static final _discFolder =
-      RegExp(r'^(cd|disc|disk)\s*\d+', caseSensitive: false);
+  static final _discFolder = RegExp(
+    r'^(cd|disc|disk)\s*\d+',
+    caseSensitive: false,
+  );
 
   final String name;
   final String artist;
+  final bool artistFallback;
   final String username;
   final String? qualityLabel;
 
@@ -154,7 +163,9 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
   }
 
   void _play(int index) {
-    ref.read(playerServiceProvider).setQueue(List.of(_tracks), startIndex: index);
+    ref
+        .read(playerServiceProvider)
+        .setQueue(List.of(_tracks), startIndex: index);
   }
 
   @override
@@ -227,7 +238,11 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  info.artist,
+                  displayArtist(
+                    context,
+                    info.artist,
+                    fallback: info.artistFallback,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -239,10 +254,11 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
                 const SizedBox(height: 4),
                 Text(
                   [
-                    info.username,
-                    '${_tracks.length} tracks',
-                    ?info.qualityLabel,
-                    if (info.peers > 1) '×${info.peers} peers',
+                    if (info.username.isNotEmpty) info.username,
+                    context.l10n.trackCount(_tracks.length),
+                    if (info.qualityLabel != null)
+                      context.localizedDecimal(info.qualityLabel!),
+                    if (info.peers > 1) context.l10n.peerCount(info.peers),
                   ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -257,6 +273,7 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
           ),
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
+            tooltip: context.l10n.close,
             icon: Icon(Icons.close_rounded, color: colors.textSecondary),
             iconSize: 22,
             visualDensity: VisualDensity.compact,
@@ -278,7 +295,7 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
               foregroundColor: colors.background,
             ),
             icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Play'),
+            label: Text(context.l10n.play),
           ),
           const SizedBox(width: 14),
           if (_loading) ...[
@@ -295,10 +312,10 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
           Expanded(
             child: Text(
               _loading
-                  ? 'Loading full folder…'
+                  ? context.l10n.loadingFullFolder
                   : _failed
-                      ? 'Peer unavailable — matched files only'
-                      : '',
+                  ? context.l10n.peerUnavailableMatchesOnly
+                  : '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: colors.textTertiary, fontSize: 12),
@@ -317,18 +334,19 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
         final currentId = snap.data?.id;
         final (targets, rest) = _sections();
         Widget row(int i, {bool target = false}) => _buildRow(
-              i,
-              colors,
-              playing: currentId != null && currentId == _tracks[i].globalId,
-              target: target,
-            );
+          i,
+          colors,
+          playing: currentId != null && currentId == _tracks[i].globalId,
+          target: target,
+        );
         return ListView(
           padding: EdgeInsets.fromLTRB(8, 6, 8, bottomInset + 12),
           children: [
             if (targets.isNotEmpty) ...[
-              _buildSectionLabel('Matches', colors),
+              _buildSectionLabel(context.l10n.matches, colors),
               for (final i in targets) row(i, target: true),
-              if (rest.isNotEmpty) _buildSectionLabel('Rest of folder', colors),
+              if (rest.isNotEmpty)
+                _buildSectionLabel(context.l10n.restOfFolder, colors),
             ],
             for (final i in rest) row(i),
           ],
@@ -344,9 +362,7 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
     final index = {
       for (var i = 0; i < _tracks.length; i++) _tracks[i].globalId: i,
     };
-    final picked = <int>{
-      for (final t in widget.targets) ?index[t.globalId],
-    };
+    final picked = <int>{for (final t in widget.targets) ?index[t.globalId]};
     return (
       picked.toList(),
       [
@@ -385,8 +401,8 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
       color: playing
           ? colors.elevatedHi
           : target
-              ? colors.elevated
-              : Colors.transparent,
+          ? colors.elevated
+          : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -401,8 +417,11 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
                 child: playing
                     // Не акцентом: у серых обложек он сливается с фоном
                     // играющей строки.
-                    ? Icon(Icons.equalizer_rounded,
-                        size: 18, color: colors.textPrimary)
+                    ? Icon(
+                        Icons.equalizer_rounded,
+                        size: 18,
+                        color: colors.textPrimary,
+                      )
                     : Text(
                         '${i + 1}',
                         style: TextStyle(
@@ -427,10 +446,9 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
                         fontWeight: target ? FontWeight.w700 : FontWeight.w600,
                       ),
                     ),
-                    if (t.qualityLabel != null &&
-                        t.qualityLabel!.isNotEmpty)
+                    if (t.qualityLabel != null && t.qualityLabel!.isNotEmpty)
                       Text(
-                        t.qualityLabel!,
+                        context.localizedDecimal(t.qualityLabel!),
                         style: TextStyle(
                           color: colors.textTertiary,
                           fontSize: 11,

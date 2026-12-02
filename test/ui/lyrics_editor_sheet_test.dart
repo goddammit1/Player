@@ -6,6 +6,7 @@ import 'package:player/core/lyrics/lyrics.dart';
 import 'package:player/core/lyrics/lyrics_draft.dart';
 import 'package:player/core/lyrics/lyrics_providers.dart';
 import 'package:player/core/providers.dart';
+import 'package:player/l10n/app_localizations.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/widgets/lyrics_editor_sheet.dart';
 
@@ -36,6 +37,8 @@ Future<void> _openEditor(
   required Lyrics initialLyrics,
   required void Function(Future<LyricsEditorResult> result) onResult,
   bool canSync = false,
+  Locale? locale,
+  bool localized = false,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -46,6 +49,13 @@ Future<void> _openEditor(
         ),
       ],
       child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: localized
+            ? AppLocalizations.localizationsDelegates
+            : null,
+        supportedLocales: localized
+            ? AppLocalizations.supportedLocales
+            : const [Locale('en')],
         home: Scaffold(
           body: Builder(
             builder: (context) => ElevatedButton(
@@ -264,4 +274,215 @@ void main() {
     expect(overrides.resets, contains(_globalId));
     expect(await overrides.load(_globalId), isNull);
   });
+
+  testWidgets('ru: действия редактора помещаются на 360×800', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final overrides = FakeLyricsOverrides();
+    addTearDown(overrides.dispose);
+
+    await _openEditor(
+      tester,
+      overrides: overrides,
+      initialLyrics: Lyrics(
+        lines: const <LyricsLine>[
+          LyricsLine(time: Duration(seconds: 1), text: 'Первая строка'),
+        ],
+        synced: true,
+      ),
+      canSync: true,
+      locale: const Locale('ru'),
+      localized: true,
+      onResult: (_) {},
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('lyrics_save_button')), findsOneWidget);
+    expect(find.byKey(const Key('lyrics_unsync_button')), findsOneWidget);
+    expect(find.byKey(const Key('lyrics_save_sync_button')), findsOneWidget);
+  });
+
+  for (final width in <double>[520, 600]) {
+    testWidgets('ru: действия редактора помещаются на ${width.toInt()}×800', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final overrides = FakeLyricsOverrides();
+      addTearDown(overrides.dispose);
+
+      await _openEditor(
+        tester,
+        overrides: overrides,
+        initialLyrics: Lyrics(
+          lines: const <LyricsLine>[
+            LyricsLine(time: Duration(seconds: 1), text: 'Первая строка'),
+          ],
+          synced: true,
+        ),
+        canSync: true,
+        locale: const Locale('ru'),
+        localized: true,
+        onResult: (_) {},
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('lyrics_save_sync_button')), findsOneWidget);
+    });
+  }
+
+  testWidgets('ru: крупный шрифт не переполняет действия редактора', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final overrides = FakeLyricsOverrides();
+    addTearDown(overrides.dispose);
+
+    await _openEditor(
+      tester,
+      overrides: overrides,
+      initialLyrics: Lyrics(
+        lines: const <LyricsLine>[
+          LyricsLine(time: Duration(seconds: 1), text: 'Первая строка'),
+        ],
+        synced: true,
+      ),
+      canSync: true,
+      locale: const Locale('ru'),
+      localized: true,
+      onResult: (_) {},
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('lyrics_save_sync_button')), findsOneWidget);
+  });
+
+  for (final scale in <double>[1, 2]) {
+    testWidgets('ru: клавиатура не перекрывает действия редактора при '
+        '${(scale * 100).round()}%', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final overrides = FakeLyricsOverrides();
+      addTearDown(overrides.dispose);
+      late Future<LyricsEditorResult> result;
+
+      await _openEditor(
+        tester,
+        overrides: overrides,
+        initialLyrics: Lyrics(
+          lines: const <LyricsLine>[
+            LyricsLine(time: Duration(seconds: 1), text: 'Первая строка'),
+          ],
+          synced: true,
+        ),
+        canSync: true,
+        locale: const Locale('ru'),
+        localized: true,
+        onResult: (value) => result = value,
+      );
+
+      // Клавиатура 320 px: её верхняя граница — y=480.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pumpAndSettle();
+
+      final saveSync = find.byKey(const Key('lyrics_save_sync_button'));
+      expect(saveSync, findsOneWidget);
+      for (final key in const [
+        'lyrics_save_button',
+        'lyrics_unsync_button',
+        'lyrics_save_sync_button',
+      ]) {
+        expect(
+          tester.getRect(find.byKey(Key(key))).bottom,
+          lessThanOrEqualTo(480),
+        );
+      }
+      expect(
+        tester.getSize(find.byKey(const Key('lyrics_text_field'))).height,
+        greaterThanOrEqualTo(64),
+      );
+
+      // Действие активируется, а не только рисуется над клавиатурой.
+      await tester.tap(saveSync);
+      await tester.pumpAndSettle();
+      expect(await result, LyricsEditorResult.savedAndSync);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (size, inset) in <(Size, double)>[
+    (const Size(360, 640), 320),
+    (const Size(360, 640), 360),
+    (const Size(800, 360), 200),
+  ]) {
+    for (final scale in <double>[1, 2]) {
+      testWidgets(
+        'ru: ${size.width.toInt()}×${size.height.toInt()}, клавиатура '
+        '${inset.toInt()} px, ${(scale * 100).round()}%',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          tester.view.viewInsets = FakeViewPadding(bottom: inset);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+          final overrides = FakeLyricsOverrides();
+          addTearDown(overrides.dispose);
+          late Future<LyricsEditorResult> result;
+
+          await _openEditor(
+            tester,
+            overrides: overrides,
+            initialLyrics: Lyrics(
+              lines: const <LyricsLine>[
+                LyricsLine(time: Duration(seconds: 1), text: 'Первая строка'),
+              ],
+              synced: true,
+            ),
+            canSync: true,
+            locale: const Locale('ru'),
+            localized: true,
+            onResult: (value) => result = value,
+          );
+
+          final keyboardTop = size.height - inset;
+          expect(
+            tester.getSize(find.byKey(const Key('lyrics_text_field'))).height,
+            greaterThanOrEqualTo(64),
+          );
+          for (final key in const [
+            'lyrics_save_button',
+            'lyrics_unsync_button',
+            'lyrics_save_sync_button',
+          ]) {
+            expect(
+              tester.getRect(find.byKey(Key(key))).bottom,
+              lessThanOrEqualTo(keyboardTop),
+            );
+          }
+
+          await tester.tap(find.byKey(const Key('lyrics_save_sync_button')));
+          await tester.pumpAndSettle();
+          expect(await result, LyricsEditorResult.savedAndSync);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 }
