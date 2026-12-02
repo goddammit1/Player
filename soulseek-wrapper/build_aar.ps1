@@ -28,8 +28,10 @@
   Build configuration: "Release" (default) or "Debug".
 
 .PARAMETER Abis
-  Android ABIs to target. Default: arm64-v8a (what the shipped AAR contains).
-  Also accepted: armeabi-v7a, x64 (packed as jni/x86_64, e.g. for emulators).
+  Android ABIs to target. Default: arm64-v8a, armeabi-v7a, x64 — the same set
+  Flutter produces with --split-per-abi. Each ABI gets the full .NET runtime
+  (libmonosgen-2.0.so, libmonodroid.so, libxamarin-app.so, assemblies blob) in
+  jni/<abi>/, so ABI APKs no longer crash with "libmonosgen-2.0.so not found".
   Note: each extra ABI adds a full copy of the .NET runtime to the fat release APK.
 
 .EXAMPLE
@@ -39,7 +41,7 @@
 
 param(
     [string]$Configuration = "Release",
-    [string[]]$Abis = @("arm64-v8a")
+    [string[]]$Abis = @("arm64-v8a", "armeabi-v7a", "x64")
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,11 +50,24 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectPath = Join-Path $ScriptDir "SoulseekWrapper.csproj"
 $OutputLibsDir = Join-Path $ScriptDir "..\android\app\libs"
 
-# Map friendly ABI names to .NET Android RIDs / native subfolder names.
+# Map friendly ABI names to .NET Android RIDs / APK native subfolder names.
 $AbiMap = @{
     "arm64-v8a"   = "arm64-v8a"
-    "armeabi-v7a" = "arm"
+    "armeabi-v7a" = "armeabi-v7a"
     "x64"         = "x86_64"
+}
+$RidMap = @{
+    "arm64-v8a"   = "android-arm64"
+    "armeabi-v7a" = "android-arm"
+    "x64"         = "android-x64"
+}
+
+$Abis = @($Abis | Select-Object -Unique)
+$invalidAbis = @($Abis | Where-Object { -not $AbiMap.ContainsKey($_) })
+if ($invalidAbis.Count -gt 0) {
+    Write-Host "ERROR: unknown ABI(s): $($invalidAbis -join ', ')" -ForegroundColor Red
+    Write-Host "  Accepted: $($AbiMap.Keys -join ', ')" -ForegroundColor Gray
+    exit 2
 }
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -80,13 +95,28 @@ try {
 
 # --- 2. Verify .NET Android workload ---
 Write-Host "[2/6] Checking .NET Android workload..." -ForegroundColor Yellow
-$workloads = (dotnet workload list 2>$null) -join "`n"
-if ($workloads -notmatch "android") {
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    # Windows PowerShell 5.1 can turn native stderr into a terminating error.
+    $workloadOutput = & dotnet workload list 2>$null
+    $workloadExit = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $previousErrorAction
+}
+$workloads = ($workloadOutput | Out-String)
+if ($workloadExit -ne 0) {
+    # Some SDK installs fail inside the MSI component here even though the
+    # workload is usable. Do not turn that into a false negative; the build
+    # below will fail with the real workload error if it is actually missing.
+    Write-Host "  WARNING: dotnet workload list failed (exit $workloadExit); build will verify the workload." -ForegroundColor Yellow
+} elseif ($workloads -notmatch "android") {
     Write-Host "ERROR: .NET Android workload is not installed." -ForegroundColor Red
     Write-Host "  Install with: dotnet workload install android" -ForegroundColor Gray
     exit 1
+} else {
+    Write-Host "  .NET Android workload: installed" -ForegroundColor Green
 }
-Write-Host "  .NET Android workload: installed" -ForegroundColor Green
 
 # --- 3. Restore ---
 Write-Host "[3/6] Restoring NuGet packages..." -ForegroundColor Yellow
@@ -97,52 +127,97 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "  Restore: OK" -ForegroundColor Green
 
-# --- 4. Build (AndroidApplication=true for ACW generation) ---
+# --- 4. Build each ABI (AndroidApplication=true for ACW generation) ---
 Write-Host "[4/6] Building with ACW generation..." -ForegroundColor Yellow
 
-# Build with AndroidRuntimeIdentifiers for multi-ABI.
 # AndroidApplication=true is set in the .csproj so _GenerateJavaStubs runs.
-# NB: dotnet build re-tokenizes -p: values on ';' (=> MSB1006 "Property is
-# not valid"), so the separator is escaped as %3B; MSBuild unescapes it back
-# to ';' when the property is set. Works for any number of ABIs.
-$abiList = ($Abis -join ";") -replace ";", "%3B"
-& dotnet build $ProjectPath `
-    -c $Configuration `
-    -p:AndroidPackageFormat=aar `
-    -p:AndroidRuntimeIdentifiers="$abiList" `
-    -p:AndroidLinkMode=None `
-    -p:PublishTrimmed=false `
-    -p:RunAOTCompilation=false
+#
+# Build one ABI at a time. Passing RuntimeIdentifiers as a multi-value global
+# property or project property makes ProcessFrameworkReferences treat the whole
+# "android-arm64;android-arm;android-x64" string as a single RID (NETSDK1083),
+# while AndroidSupportedAbis is deprecated in .NET 9 and ignored. A singular
+# RuntimeIdentifier is accepted, and each build emits its own APK with the full
+# native runtime for that ABI. The AAR is assembled from those APKs below.
+$objRoot = Join-Path $ScriptDir "obj\$Configuration\net9.0-android"
+$primaryAndroidDir = $null
+$androidDirs = @{}
 
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "ERROR: dotnet build failed (exit $LASTEXITCODE)" -ForegroundColor Red
-    exit $LASTEXITCODE
+foreach ($abi in $Abis) {
+    $rid = $RidMap[$abi]
+    Write-Host "  Building $abi ($rid)..." -ForegroundColor Gray
+
+    & dotnet build $ProjectPath `
+        -c $Configuration `
+        -p:AndroidPackageFormat=aar `
+        -p:RuntimeIdentifier="$rid" `
+        -p:AndroidLinkMode=None `
+        -p:PublishTrimmed=false `
+        -p:RunAOTCompilation=false
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: dotnet build failed for $abi (exit $LASTEXITCODE)" -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+
+    # With a singular RuntimeIdentifier the Android intermediates live under
+    # obj/<Configuration>/net9.0-android/<rid>/android (not .../android).
+    $ridAndroidDir = Join-Path $objRoot "$rid\android"
+    if (-not (Test-Path $ridAndroidDir)) {
+        Write-Host "ERROR: Android intermediates for $abi not found: $ridAndroidDir" -ForegroundColor Red
+        exit 1
+    }
+    $androidDirs[$abi] = $ridAndroidDir
+    if (-not $primaryAndroidDir) {
+        $primaryAndroidDir = $ridAndroidDir
+    }
 }
-Write-Host "  Build: OK" -ForegroundColor Green
+
+if (-not $primaryAndroidDir) {
+    Write-Host "ERROR: Android intermediates not found under $objRoot" -ForegroundColor Red
+    Write-Host "  Expected <rid>\android for one of: $($Abis -join ', ')" -ForegroundColor Gray
+    exit 1
+}
+Write-Host "  Build: OK ($($Abis.Count) ABI(s))" -ForegroundColor Green
 
 # --- 5. Manually package AAR from intermediate artifacts ---
 Write-Host "[5/6] Packaging AAR from intermediate artifacts..." -ForegroundColor Yellow
 
-$objAndroidDir = Join-Path $ScriptDir "obj\$Configuration\net9.0-android\android"
+$objAndroidDir = $primaryAndroidDir
 $classesDir = Join-Path $objAndroidDir "bin\classes"
 # NOTE: app_shared_libraries/ is no longer used for .so extraction.
 # .NET Android only places libxamarin-app.so + assemblies blob there (without
 # the required "lib" prefix), and omits the Mono runtime (libmonosgen-2.0.so).
 # The full native runtime is extracted from the build-APK instead (see jni step).
-$assetsDir = Join-Path $objAndroidDir "assets"
 $manifestPath = Join-Path $objAndroidDir "AndroidManifest.xml"
 
 # Note: Java interface ISoulseekEventSink is compiled by .NET Android via
 # <AndroidJavaSource> in the .csproj - no manual javac needed.
-# However, .NET Android places binding .class files in a separate
-# "binding\bin\classes" directory, not the main "android\bin\classes".
-# We merge them into the main classes dir before building classes.jar.
-$bindingClassesDir = Join-Path $ScriptDir "obj\$Configuration\net9.0-android\binding\bin\classes"
-if (Test-Path $bindingClassesDir) {
-    Write-Host "  Merging binding classes (ISoulseekEventSink)..." -ForegroundColor Gray
-    Copy-Item -Path (Join-Path $bindingClassesDir '*') -Destination $classesDir -Recurse -Force
-    $bindingCount = (Get-ChildItem $bindingClassesDir -Recurse -Filter *.class).Count
-    Write-Host "  Binding classes merged: $bindingCount file(s)" -ForegroundColor Gray
+# .NET Android places binding .class files in a separate "binding\bin\classes"
+# directory. With a singular RuntimeIdentifier that directory is per-RID
+# (obj/.../<rid>/binding/bin/classes); the top-level path only exists after a
+# previous multi-RID build. Prefer the current build, then fall back.
+$bindingCandidates = @(
+    (Join-Path (Split-Path $primaryAndroidDir -Parent) "binding\bin\classes"),
+    (Join-Path $ScriptDir "obj\$Configuration\net9.0-android\binding\bin\classes")
+)
+$bindingClassesDir = $bindingCandidates |
+    Where-Object { Test-Path $_ } |
+    Select-Object -First 1
+if (-not $bindingClassesDir) {
+    Write-Host "ERROR: binding classes not found. Checked:" -ForegroundColor Red
+    $bindingCandidates | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }
+    Write-Host "  ISoulseekEventSink.class is required by the AAR." -ForegroundColor Gray
+    exit 1
+}
+Write-Host "  Merging binding classes (ISoulseekEventSink)..." -ForegroundColor Gray
+Copy-Item -Path (Join-Path $bindingClassesDir '*') -Destination $classesDir -Recurse -Force
+$bindingCount = (Get-ChildItem $bindingClassesDir -Recurse -Filter *.class).Count
+Write-Host "  Binding classes merged: $bindingCount file(s) from $bindingClassesDir" -ForegroundColor Gray
+
+if (-not (Get-ChildItem $classesDir -Recurse -Filter 'ISoulseekEventSink.class' -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+    Write-Host "ERROR: ISoulseekEventSink.class is missing from $classesDir" -ForegroundColor Red
+    Write-Host "  The AAR would fail at runtime with NoClassDefFoundError." -ForegroundColor Gray
+    exit 1
 }
 
 # Remove R.class and R$*.class from the classes directory.
@@ -330,63 +405,118 @@ $jniDir = Join-Path $stagingDir "jni"
 New-Item -ItemType Directory -Path $jniDir -Force | Out-Null
 $copiedSo = 0
 
-# Locate the build-APK produced by .NET Android (prefer unsigned; fall back to signed).
-$apkDir = Join-Path $ScriptDir "bin\$Configuration\net9.0-android"
-$buildApk = Get-ChildItem -Path $apkDir -Filter "soulseek.wrapper*.apk" -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -notmatch '-Signed' } | Select-Object -First 1
-if (-not $buildApk) {
-    $buildApk = Get-ChildItem -Path $apkDir -Filter "soulseek.wrapper*.apk" -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-}
-if (-not $buildApk) {
-    Write-Host "ERROR: build-APK not found in $apkDir" -ForegroundColor Red
-    Write-Host "  .NET Android did not produce an APK; cannot extract native runtime .so." -ForegroundColor Gray
-    Write-Host "  Without libmonosgen-2.0.so the app crashes at startup (MonoRuntimeProvider)." -ForegroundColor Gray
-    exit 1
-}
-Write-Host "  Extracting native runtime from build-APK: $($buildApk.Name)" -ForegroundColor Gray
+# Each ABI was built separately and has its own APK. Read lib/<abi>/*.so
+# straight from that APK (an APK is a zip), so no intermediate unpacking.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-# Unpack the build-APK (it's a zip) to a temp dir. Expand-Archive requires .zip.
-$apkExtractZip = Join-Path $ScriptDir "obj\$Configuration\apk-extract.zip"
-$apkExtractDir = Join-Path $ScriptDir "obj\$Configuration\apk-extract"
-if (Test-Path $apkExtractDir) { Remove-Item -Recurse -Force $apkExtractDir }
-Copy-Item $buildApk.FullName $apkExtractZip -Force
-Expand-Archive $apkExtractZip -DestinationPath $apkExtractDir -Force
-
-# ABI mapping: friendly name -> APK lib/ folder name.
-# (Note: app_shared_libraries used "arm" for armeabi-v7a, but the APK lib/
-#  folder uses the canonical "armeabi-v7a".)
-$ApkAbiMap = @{
-    "arm64-v8a"   = "arm64-v8a"
-    "armeabi-v7a" = "armeabi-v7a"
-    "x64"         = "x86_64"
-}
+$apkRoot = Join-Path $ScriptDir "bin\$Configuration\net9.0-android"
+$requiredSo = @(
+    "libmonosgen-2.0.so",
+    "libmonodroid.so",
+    "libxamarin-app.so"
+)
 
 foreach ($abi in $Abis) {
-    $apkAbi = $ApkAbiMap[$abi]
-    $soDir = Join-Path $apkExtractDir "lib\$apkAbi"
-    if (Test-Path $soDir) {
-        # jni/<abi> must use the canonical Android ABI name (x86_64, not x64),
-        # otherwise AGP's mergeNativeLibs fails with "... is not an ABI".
-        $destAbiDir = Join-Path $jniDir $apkAbi
-        New-Item -ItemType Directory -Path $destAbiDir -Force | Out-Null
-        Get-ChildItem $soDir -Filter *.so | ForEach-Object {
-            Copy-Item $_.FullName $destAbiDir -Force
+    $rid = $RidMap[$abi]
+    $apkAbi = $AbiMap[$abi]
+    $buildApk = Join-Path $apkRoot "$rid\soulseek.wrapper.apk"
+    if (-not (Test-Path $buildApk)) {
+        Write-Host "ERROR: build-APK for $abi not found: $buildApk" -ForegroundColor Red
+        Write-Host "  Without libmonosgen-2.0.so the app crashes at startup (MonoRuntimeProvider)." -ForegroundColor Gray
+        exit 1
+    }
+
+    # jni/<abi> must use the canonical Android ABI name (x86_64, not x64),
+    # otherwise AGP's mergeNativeLibs fails with "... is not an ABI".
+    $destAbiDir = Join-Path $jniDir $apkAbi
+    New-Item -ItemType Directory -Path $destAbiDir -Force | Out-Null
+
+    $entryPrefix = "lib/$apkAbi/"
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($buildApk)
+    try {
+        $soEntries = @($zip.Entries | Where-Object {
+            $_.FullName.StartsWith($entryPrefix, [System.StringComparison]::Ordinal) -and
+            $_.FullName.EndsWith(".so", [System.StringComparison]::Ordinal)
+        })
+        if ($soEntries.Count -eq 0) {
+            Write-Host "ERROR: no .so files for $abi in $buildApk" -ForegroundColor Red
+            exit 1
+        }
+        foreach ($entry in $soEntries) {
+            $fileName = [System.IO.Path]::GetFileName($entry.FullName)
+            $destPath = Join-Path $destAbiDir $fileName
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destPath, $true)
             $copiedSo++
         }
-        $soCount = (Get-ChildItem $destAbiDir -Filter *.so).Count
-        Write-Host "  jni/$apkAbi : $soCount .so files (incl. libmonosgen-2.0.so runtime)" -ForegroundColor Gray
-    } else {
-        Write-Host "  WARNING: no .so for $abi at $soDir (ABI not built by .NET Android)" -ForegroundColor Yellow
+    } finally {
+        $zip.Dispose()
     }
+
+    $missingSo = @($requiredSo | Where-Object { -not (Test-Path (Join-Path $destAbiDir $_)) })
+    if ($missingSo.Count -gt 0) {
+        Write-Host "ERROR: $abi runtime is incomplete; missing: $($missingSo -join ', ')" -ForegroundColor Red
+        Write-Host "  Source APK: $buildApk" -ForegroundColor Gray
+        exit 1
+    }
+
+    # Release AAR omits assets/<abi>/, so the managed assemblies must be in the
+    # per-ABI assembly store blob. Debug uses fast deployment and keeps them
+    # under assets/<abi>/ instead.
+    if ($Configuration -eq "Release") {
+        $assemblyBlob = "libassemblies.$apkAbi.blob.so"
+        if (-not (Test-Path (Join-Path $destAbiDir $assemblyBlob))) {
+            Write-Host "ERROR: $abi assembly store is missing: $assemblyBlob" -ForegroundColor Red
+            Write-Host "  Source APK: $buildApk" -ForegroundColor Gray
+            exit 1
+        }
+    } else {
+        $debugAssets = Join-Path $androidDirs[$abi] "assets\$apkAbi"
+        if (-not (Test-Path $debugAssets)) {
+            Write-Host "ERROR: $abi Debug assets are missing: $debugAssets" -ForegroundColor Red
+            Write-Host "  Source APK: $buildApk" -ForegroundColor Gray
+            exit 1
+        }
+    }
+
+    $soCount = (Get-ChildItem $destAbiDir -Filter *.so).Count
+    Write-Host "  jni/$apkAbi : $soCount .so files (incl. libmonosgen-2.0.so runtime)" -ForegroundColor Gray
 }
 
 # assets/ (.NET assemblies + machine.config)
-if (Test-Path $assetsDir) {
-    $destAssets = Join-Path $stagingDir "assets"
-    Copy-Item $assetsDir $destAssets -Recurse -Force
-    $assetCount = (Get-ChildItem $destAssets -Recurse -File).Count
-    Write-Host "  assets: $assetCount files" -ForegroundColor Gray
+#
+# Release builds use AndroidUseAssemblyStore=true: the managed assemblies are
+# embedded in lib/<abi>/libassemblies.<abi>.blob.so, and the per-ABI
+# assets/<abi>/ copies are only needed for fast deployment (Debug). Shipping
+# them in the AAR tripled its size and made every split APK carry all three ABI
+# asset sets. Keep only the root assets (machine.config) for Release; Debug
+# still merges the full per-ABI assets.
+$destAssets = Join-Path $stagingDir "assets"
+New-Item -ItemType Directory -Path $destAssets -Force | Out-Null
+foreach ($abi in $Abis) {
+    $abiAssets = Join-Path $androidDirs[$abi] "assets"
+    if (-not (Test-Path $abiAssets)) {
+        Write-Host "ERROR: assets for $abi not found: $abiAssets" -ForegroundColor Red
+        exit 1
+    }
+
+    if ($Configuration -eq "Release") {
+        Get-ChildItem $abiAssets -File | ForEach-Object {
+            Copy-Item $_.FullName $destAssets -Force
+        }
+    } else {
+        Copy-Item (Join-Path $abiAssets '*') $destAssets -Recurse -Force
+        $apkAbi = $AbiMap[$abi]
+        if (-not (Test-Path (Join-Path $destAssets $apkAbi))) {
+            Write-Host "ERROR: merged assets have no $apkAbi directory" -ForegroundColor Red
+            exit 1
+        }
+    }
+}
+$assetCount = (Get-ChildItem $destAssets -Recurse -File).Count
+if ($Configuration -eq "Release") {
+    Write-Host "  assets: $assetCount root file(s); per-ABI assemblies are in libassemblies.<abi>.blob.so" -ForegroundColor Gray
+} else {
+    Write-Host "  assets: $assetCount files (merged for $($Abis -join ', '))" -ForegroundColor Gray
 }
 
 # AndroidManifest.xml
@@ -401,22 +531,48 @@ if (-not (Test-Path $aarDir)) { New-Item -ItemType Directory -Path $aarDir -Forc
 $aarPath = Join-Path $aarDir "soulseek-wrapper.aar"
 if (Test-Path $aarPath) { Remove-Item $aarPath -Force }
 
-# Compress-Archive only supports .zip extension; create .zip then rename to .aar.
+# Package manually instead of Compress-Archive/CreateFromDirectory: those write
+# backslash entry names on Windows, while the ZIP spec and AGP expect forward
+# slashes for jni/<abi>/ paths. No 2 GB limit and much faster on ~60 MB.
 $tempZip = Join-Path $aarDir "soulseek-wrapper.zip"
 if (Test-Path $tempZip) { Remove-Item $tempZip -Force }
-
-$oldProgress = $ProgressPreference
-$ProgressPreference = 'SilentlyContinue'
+$stagingPrefixLength = $stagingDir.Length + 1
+$zip = [System.IO.Compression.ZipFile]::Open(
+    $tempZip,
+    [System.IO.Compression.ZipArchiveMode]::Create
+)
 try {
-    Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $tempZip -Force
+    Get-ChildItem $stagingDir -Recurse -File | ForEach-Object {
+        $entryName = $_.FullName.Substring($stagingPrefixLength).Replace('\', '/')
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $zip,
+            $_.FullName,
+            $entryName,
+            [System.IO.Compression.CompressionLevel]::Optimal
+        ) | Out-Null
+    }
 } finally {
-    $ProgressPreference = $oldProgress
+    $zip.Dispose()
 }
 Move-Item $tempZip $aarPath -Force
 
+# Fail closed: every requested ABI must have the Mono runtime in the final AAR.
+$aarZip = [System.IO.Compression.ZipFile]::OpenRead($aarPath)
+try {
+    foreach ($abi in $Abis) {
+        $entryName = "jni/$($AbiMap[$abi])/libmonosgen-2.0.so"
+        if (-not $aarZip.GetEntry($entryName)) {
+            Write-Host "ERROR: $entryName missing from $aarPath" -ForegroundColor Red
+            exit 1
+        }
+    }
+} finally {
+    $aarZip.Dispose()
+}
+
 $aarSize = (Get-Item $aarPath).Length
 $aarMB = [math]::Round($aarSize / 1MB, 2)
-Write-Host "  AAR: $aarPath ($aarMB MB)" -ForegroundColor Green
+Write-Host "  AAR: $aarPath ($aarMB MB, ABI: $($Abis -join ', '))" -ForegroundColor Green
 
 # --- 6. Copy AAR to android/app/libs ---
 Write-Host "[6/6] Copying AAR to android/app/libs..." -ForegroundColor Yellow
@@ -427,7 +583,14 @@ if (-not (Test-Path $OutputLibsDir)) {
 }
 
 $destAar = Join-Path $OutputLibsDir "soulseek-wrapper.aar"
-Copy-Item $aarPath $destAar -Force
+try {
+    Copy-Item $aarPath $destAar -Force
+} catch [System.IO.IOException] {
+    Write-Host "ERROR: cannot replace $destAar - the file is locked." -ForegroundColor Red
+    Write-Host "  Close Android Studio or stop Gradle, then retry:" -ForegroundColor Gray
+    Write-Host "    .\android\gradlew.bat --stop" -ForegroundColor Gray
+    exit 1
+}
 Write-Host "  Copied: soulseek-wrapper.aar ($aarMB MB)" -ForegroundColor Green
 
 # --- Summary ---

@@ -169,6 +169,11 @@ if (-not $apkanalyzer) {
     exit 1
 }
 
+# The AAR ships a full Mono runtime per ABI. Check the merged APK, not the AAR:
+# a stale or single-ABI AAR used to produce APKs that crash at startup with
+# "libmonosgen-2.0.so not found" while the build still reported success.
+# Test-ApkMonoRuntime lives in release_id_guard.ps1 so the guard tests cover it.
+
 # --split-per-abi produces app-<abi>-release.apk and leaves any previous
 # universal app-release.apk in place. Remove old release outputs first so a
 # failed or split build cannot be reported as success using a stale APK.
@@ -243,6 +248,15 @@ try {
         if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
             $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
             Write-Error "Built APK $($artifact.Name) has package '$actual', expected '$($script:ExpectedApplicationId)'. Refusing to report success."
+            exit 1
+        }
+        $expectedAbis = @('arm64-v8a', 'armeabi-v7a', 'x86_64')
+        if ($artifact.Name -match '^app-(arm64-v8a|armeabi-v7a|x86_64)-release\.apk$') {
+            $expectedAbis = @($Matches[1])
+        }
+        $runtimeError = Test-ApkMonoRuntime -Apk $artifact.FullName -Abis $expectedAbis
+        if ($runtimeError) {
+            Write-Error "Built APK $($artifact.Name) has no complete Mono runtime for $($expectedAbis -join ', '): $runtimeError. Refusing to report success."
             exit 1
         }
         if (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $artifact.FullName -HostName $shareUri.Host)) {

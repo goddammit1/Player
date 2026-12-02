@@ -484,6 +484,35 @@ if ($javaReady -and $apksigner) {
     Write-Host 'SKIP  signature checks (apksigner missing)' -ForegroundColor Yellow
 }
 
+# Mono runtime guard: a synthetic APK with all required entries passes;
+# deleting libmonodroid.so (used by the Java runtime at startup) must fail.
+$tempMonoApk = Join-Path ([System.IO.Path]::GetTempPath()) ("player-mono-" + [guid]::NewGuid().ToString('N') + ".apk")
+try {
+    Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $zip = [System.IO.Compression.ZipFile]::Open($tempMonoApk, [System.IO.Compression.ZipArchiveMode]::Create)
+    foreach ($entryName in @(
+        'lib/x86_64/libmonosgen-2.0.so',
+        'lib/x86_64/libmonodroid.so',
+        'lib/x86_64/libxamarin-app.so',
+        'lib/x86_64/libassemblies.x86_64.blob.so'
+    )) {
+        $zip.CreateEntry($entryName) | Out-Null
+    }
+    $zip.Dispose()
+
+    Check 'complete Mono runtime is accepted' ($null -eq (Test-ApkMonoRuntime -Apk $tempMonoApk -Abis @('x86_64')))
+
+    $zip = [System.IO.Compression.ZipFile]::Open($tempMonoApk, [System.IO.Compression.ZipArchiveMode]::Update)
+    $zip.GetEntry('lib/x86_64/libmonodroid.so').Delete()
+    $zip.Dispose()
+
+    $monoResult = Test-ApkMonoRuntime -Apk $tempMonoApk -Abis @('x86_64')
+    Check 'missing libmonodroid is rejected' ($monoResult -match 'libmonodroid')
+} finally {
+    Remove-Item -LiteralPath $tempMonoApk -Force -ErrorAction SilentlyContinue
+}
+
 if ($failures -gt 0) {
     Write-Host "$failures release guard check(s) failed." -ForegroundColor Red
     exit 1

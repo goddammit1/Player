@@ -1,0 +1,87 @@
+ABI/Mono acceptance, 2 December 2026
+=====================================
+
+Build artifacts
+---------------
+AAR:        android/app/libs/soulseek-wrapper.aar
+AAR size:   59,019,783 bytes (56.29 MiB)
+ABIs:       arm64-v8a, armeabi-v7a, x86_64
+.so total:  27 (9 per ABI)
+Mono:       jni/<abi>/libmonosgen-2.0.so present for all three
+Store:      jni/<abi>/libassemblies.<abi>.blob.so present for all three
+Assets:     assets/machine.config only (Release)
+
+Release builds use AndroidUseAssemblyStore=true, so managed assemblies are
+embedded in libassemblies.<abi>.blob.so. The per-ABI assets/<abi>/ copies are
+only needed for fast deployment (Debug); shipping them in the AAR made it
+152.71 MiB and put all three ABI asset sets into every split APK. The build
+script now omits them in Release and fails if any runtime/store file is missing.
+
+Release APKs (tools/build_release.ps1 --no-pub --split-per-abi)
+----------------------------------------------------------------
+app-arm64-v8a-release.apk    53.5 MB
+app-armeabi-v7a-release.apk  50.0 MB
+app-x86_64-release.apk       55.2 MB
+app-release.apk (universal)  151.5 MB
+Package: io.github.goddammit1.player
+Signature SHA-256: 42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+
+The release script checks each APK for
+  lib/<abi>/libmonosgen-2.0.so
+  lib/<abi>/libxamarin-app.so
+  lib/<abi>/libassemblies.<abi>.blob.so
+and refuses to report success when any is missing.
+
+Emulator runs (app-x86_64-release.apk)
+--------------------------------------
+Player_API31 (Android 12, x86_64):
+  install -> Success; MainActivity resumed; pid 4930
+  logcat: D/DOTNET AndroidCryptoNative_InitLibraryOnLoad
+          I/SoulseekPlugin onAttachedToEngine
+  Soulseek: Generate account -> Connected as user_143ebed0
+  Screenshot: plans/evidence/abi_x86_64_api31_connected.png
+
+Player_API30 (Android 11, x86_64):
+  install -> Success; pid 2989
+  logcat: D/DOTNET AndroidCryptoNative_InitLibraryOnLoad
+          I/SoulseekPlugin onAttachedToEngine
+  Soulseek: Generate account -> Connected as user_9005d9e7
+  Screenshot: plans/evidence/abi_x86_64_api30_connected.png
+
+No `libmonosgen-2.0.so not found`, `UnsatisfiedLinkError` or FATAL EXCEPTION
+in either run. Connecting to Soulseek exercises the managed bridge and
+Soulseek.NET, proving the assembly store loads without per-ABI assets.
+armeabi-v7a has the runtime and store packaged but was not launched: no ARM
+device was connected during this check.
+
+Earlier full-assets check
+-------------------------
+The same x86_64 APK with all per-ABI assets present (151.6 MB) also launched and
+connected on Android 11/12. The lean APK behaves identically (55.2 MB).
+
+Build fixes after acceptance (2 December 2026)
+----------------------------------------------
+1. Clean Release build kept losing ISoulseekEventSink.class because the script
+   looked for binding/bin/classes in the shared obj root; with a singular
+   RuntimeIdentifier it lives in obj/<rid>/binding/bin/classes. The script now
+   checks the per-RID path first and fails closed if the class is absent.
+   A clean AAR build merged 1 binding class from
+   obj/Release/net9.0-android/android-arm64/binding/bin/classes, and
+   soulseek/wrapper/ISoulseekEventSink.class is present in the AAR classes.jar
+   and in the release APK DEX (verified with apkanalyzer dex packages).
+
+2. Debug AAR build failed because it required the Release-only assembly store.
+   The check is now conditional: Release requires
+   jni/<abi>/libassemblies.<abi>.blob.so; Debug requires assets/<abi>/.
+   `build_aar.ps1 -Configuration Debug` completed: 103.88 MiB, 33 .so,
+   547 merged asset files.
+
+3. The release guard skipped APKs without libmonodroid.so. The required list is
+   now: libmonosgen-2.0.so, libmonodroid.so, libxamarin-app.so and
+   libassemblies.<abi>.blob.so. A synthetic APK and a real APK with
+   lib/x86_64/libmonodroid.so removed are both rejected with
+   "missing lib/x86_64/libmonodroid.so".
+
+The two screenshots were re-captured with `adb shell screencap -p` + `adb pull`
+(not PowerShell `>` which wrote UTF-16). Both now start with 89 50 4E 47 and
+are valid PNGs.

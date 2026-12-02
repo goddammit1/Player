@@ -662,3 +662,29 @@ function Find-AndroidBuildTool {
     if ($cmd) { return $cmd.Source }
     return $null
 }
+
+# Checks that a built APK contains the complete Mono runtime for every expected
+# ABI. Returns $null on success or a short missing-entry description.
+function Test-ApkMonoRuntime {
+    param(
+        [Parameter(Mandatory = $true)][string]$Apk,
+        [Parameter(Mandatory = $true)][string[]]$Abis
+    )
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Apk)
+    try {
+        foreach ($abi in $Abis) {
+            foreach ($entryName in @(
+                "lib/$abi/libmonosgen-2.0.so",
+                "lib/$abi/libmonodroid.so",
+                "lib/$abi/libxamarin-app.so",
+                "lib/$abi/libassemblies.$abi.blob.so"
+            )) {
+                if (-not $zip.GetEntry($entryName)) { return "missing $entryName" }
+            }
+        }
+        return $null
+    } finally {
+        $zip.Dispose()
+    }
+}
