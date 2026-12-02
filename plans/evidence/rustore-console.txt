@@ -1,0 +1,36 @@
+RuStore Console check
+=====================
+
+Date: 2 December 2026
+Base: 5f75fce + working tree
+
+Session
+-------
+- https://console.rustore.ru/ loads.
+- VK ID session is active; the apps page is available.
+- The console reports the publisher as a physical person.
+- Profile fields: e-mail present; phone and INN are empty. The phone field
+  shows a warning marker.
+- The public catalog has no card for io.github.goddammit1.player:
+  GET https://www.rustore.ru/catalog/app/io.github.goddammit1.player -> 404.
+
+Draft
+-----
+- The app list was empty before this check.
+- A draft app named "Player" was created to inspect the publication flow.
+  Console app id: 2063798924. Status: not published.
+- No APK/AAB has been uploaded, so the package ID is not reserved yet and
+  the console has not validated io.github.goddammit1.player.
+- No store page, version, signature, or moderation request exists.
+- The draft can be removed with "Действия для приложения" -> "Удалить
+  приложение" if the channel is deferred.
+
+What is still unconfirmed
+-------------------------
+- Whether the physical-person publisher can pass verification without a
+  phone and INN.
+- Whether io.github.goddammit1.player is accepted for this publisher; the
+  console only checks it on APK/AAB upload.
+- Whether RuStore will accept the current source set under §2.13. The
+  public rules say no for music aggregation/P2P without licenses; a written
+  answer from RuStore support is still needed if the feature set is kept.
