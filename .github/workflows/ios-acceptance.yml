@@ -1,0 +1,71 @@
+name: iOS acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build
+        required: true
+        default: v4.2.0
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Show Xcode
+        run: xcodebuild -version
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          channel: stable
+          cache: true
+      - name: Create env.json
+        env:
+          SHARE_BASE_URL: ${{ vars.SHARE_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SHARE_BASE_URL:-}" ]; then
+            echo "SHARE_BASE_URL is not set"
+            exit 1
+          fi
+          case "$SHARE_BASE_URL" in
+            https://*) ;;
+            *) echo "SHARE_BASE_URL must be an absolute HTTPS URL"; exit 1 ;;
+          esac
+          case "$SHARE_BASE_URL" in
+            *workers.dev*)
+              echo "SHARE_BASE_URL must use the public gateway, not workers.dev"
+              exit 1
+              ;;
+          esac
+          printf '{"SHARE_BASE_URL":"%s"}\n' "$SHARE_BASE_URL" > env.json
+      - name: Flutter pub get
+        run: flutter pub get
+      - name: Build iOS without code signing
+        run: flutter build ios --release --no-codesign --dart-define-from-file=env.json
+      - name: Verify bundle id and package the app
+        run: |
+          set -euo pipefail
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          echo "bundle=$BUNDLE_ID version=$VERSION build=$BUILD"
+          test "$BUNDLE_ID" = "io.github.goddammit1.player"
+          test "$VERSION" = "4.2.0"
+          test "$BUILD" = "2039"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" build/ios/Runner.app.zip
+          ls -lh build/ios/Runner.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-runner-app
+          path: build/ios/Runner.app.zip
+          if-no-files-found: error
