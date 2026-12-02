@@ -1,7 +1,7 @@
 name: player
 description: "Music player with multi-source parsing"
 publish_to: 'none'
-version: 4.1.0+38
+version: 4.2.0+39
 
 environment:
   sdk: ^3.11.4

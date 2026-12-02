@@ -45,7 +45,7 @@ if (-not [string]::IsNullOrWhiteSpace($NotesPath)) {
         Write-Error "Notes file not found: $NotesPath"
         exit 1
     }
-    $Notes = Get-Content $NotesPath -Raw
+    $Notes = Get-Content -LiteralPath $NotesPath -Raw -Encoding UTF8
 }
 
 $root = Split-Path $PSScriptRoot -Parent

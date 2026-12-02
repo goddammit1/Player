@@ -134,15 +134,9 @@ if (-not (Test-Path $keyprops)) {
 }
 
 # Locate apksigner for v2/v3 signature verification. Prefer the newest
-# build-tools version, fall back to PATH.
-$apksigner = $null
-$buildToolsRoot = Join-Path $env:LOCALAPPDATA 'Android\Sdk\build-tools'
-if (Test-Path $buildToolsRoot) {
-    $apksigner = Get-ChildItem -Path $buildToolsRoot -Filter apksigner.bat -Recurse -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending |
-        Select-Object -First 1 |
-        ForEach-Object { $_.FullName }
-}
+# build-tools version; Find-AndroidBuildTool checks LOCALAPPDATA, then
+# ANDROID_HOME/ANDROID_SDK_ROOT (CI), then PATH.
+$apksigner = Find-AndroidBuildTool -Name 'apksigner.bat'
 if (-not $apksigner) {
     $cmd = Get-Command apksigner -ErrorAction SilentlyContinue
     if ($cmd) { $apksigner = $cmd.Source }

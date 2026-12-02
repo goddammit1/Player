@@ -28,6 +28,32 @@ if ($javaReady) {
     $env:JAVA_HOME = $savedJavaHome
 }
 
+# CI runners keep the Android SDK outside LOCALAPPDATA. The guard must find
+# build-tools and cmdline-tools through ANDROID_HOME/ANDROID_SDK_ROOT.
+$sdkTestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("player-sdk-" + [guid]::NewGuid().ToString('N'))
+$sdkFake = Join-Path $sdkTestRoot 'sdk'
+New-Item -ItemType Directory -Force -Path (Join-Path $sdkFake 'build-tools\35.0.0') | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $sdkFake 'cmdline-tools\latest\bin') | Out-Null
+Set-Content -Path (Join-Path $sdkFake 'build-tools\35.0.0\aapt.exe') -Value ''
+Set-Content -Path (Join-Path $sdkFake 'cmdline-tools\latest\bin\apkanalyzer.bat') -Value ''
+$savedLocalAppData = $env:LOCALAPPDATA
+$savedAndroidHome = $env:ANDROID_HOME
+$savedAndroidSdkRoot = $env:ANDROID_SDK_ROOT
+try {
+    $env:LOCALAPPDATA = (Join-Path $sdkTestRoot 'empty-local')
+    $env:ANDROID_HOME = $sdkFake
+    $env:ANDROID_SDK_ROOT = ''
+    $foundAapt = Find-AndroidBuildTool -Name 'aapt.exe'
+    $foundAnalyzer = Find-ApkAnalyzer
+    Check 'build tool is found through ANDROID_HOME' ($foundAapt -eq (Join-Path $sdkFake 'build-tools\35.0.0\aapt.exe'))
+    Check 'apkanalyzer is found through ANDROID_HOME' ($foundAnalyzer -eq (Join-Path $sdkFake 'cmdline-tools\latest\bin\apkanalyzer.bat'))
+} finally {
+    $env:LOCALAPPDATA = $savedLocalAppData
+    $env:ANDROID_HOME = $savedAndroidHome
+    $env:ANDROID_SDK_ROOT = $savedAndroidSdkRoot
+    Remove-Item -LiteralPath $sdkTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $valid = @'
 android {
     defaultConfig {

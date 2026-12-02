@@ -572,13 +572,36 @@ function Test-ApkAppLinkManifest {
     return (Test-AppLinkFilter -ManifestText $xml -HostName $HostName -ActivityName $script:ApkMainActivity)
 }
 
+# Android SDK roots in lookup order. LOCALAPPDATA is the usual local install;
+# ANDROID_HOME/ANDROID_SDK_ROOT cover CI runners, where the SDK lives elsewhere.
+function Get-AndroidSdkRoots {
+    $roots = @()
+    $candidates = @()
+    if ($env:LOCALAPPDATA) {
+        $candidates += (Join-Path $env:LOCALAPPDATA 'Android\Sdk')
+    }
+    $candidates += $env:ANDROID_HOME
+    $candidates += $env:ANDROID_SDK_ROOT
+    foreach ($candidate in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+        $trimmed = $candidate.Trim().Trim('"').Trim("'")
+        if (-not $trimmed) { continue }
+        if (-not (Test-Path $trimmed)) { continue }
+        if ($roots -notcontains $trimmed) { $roots += $trimmed }
+    }
+    return $roots
+}
+
 function Find-ApkAnalyzer {
-    $root = Join-Path $env:LOCALAPPDATA 'Android\Sdk\cmdline-tools'
-    if (Test-Path $root) {
-        $file = Get-ChildItem -Path $root -Filter 'apkanalyzer.bat' -Recurse -ErrorAction SilentlyContinue |
-            Sort-Object { $_.FullName.Length } |
-            Select-Object -First 1
-        if ($file) { return $file.FullName }
+    foreach ($sdk in (Get-AndroidSdkRoots)) {
+        foreach ($relative in @('cmdline-tools', 'tools')) {
+            $root = Join-Path $sdk $relative
+            if (-not (Test-Path $root)) { continue }
+            $file = Get-ChildItem -Path $root -Filter 'apkanalyzer.bat' -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object { $_.FullName.Length } |
+                Select-Object -First 1
+            if ($file) { return $file.FullName }
+        }
     }
     $cmd = Get-Command 'apkanalyzer.bat' -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -651,8 +674,9 @@ function Initialize-JavaHome {
 function Find-AndroidBuildTool {
     param([Parameter(Mandatory = $true)][string]$Name)
 
-    $root = Join-Path $env:LOCALAPPDATA 'Android\Sdk\build-tools'
-    if (Test-Path $root) {
+    foreach ($sdk in (Get-AndroidSdkRoots)) {
+        $root = Join-Path $sdk 'build-tools'
+        if (-not (Test-Path $root)) { continue }
         $file = Get-ChildItem -Path $root -Filter $Name -Recurse -ErrorAction SilentlyContinue |
             Sort-Object FullName -Descending |
             Select-Object -First 1
