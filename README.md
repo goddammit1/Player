@@ -130,7 +130,7 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
    |---------|------------|
    | `tools\run.ps1` | `flutter run`, аргументы пробрасываются (`-d windows` и т.п.) |
    | `tools\build_release.ps1 [--split-per-abi]` | release APK; нужен HTTPS `SHARE_BASE_URL`; `GENIUS_TOKEN` вырезается, `--dart-define*` запрещены; package id и подпись проверяются в каждом готовом APK; старые выходные APK удаляются перед сборкой |
-   | `tools\build_store_apk.ps1 -SoulseekAar <path>` | unsigned APK для магазина в `build\store\player-store-unsigned.apk`; `SHARE_BASE_URL` из `env.json`, внешний AAR вместо закоммиченного, проверка assembly store/package/Mono; подпись не ставится и `app-release.apk` не остаётся |
+   | `tools\build_store_apk.ps1 -SoulseekAar <path>` | unsigned APK для магазина в `build\store\player-store-unsigned.apk` без установщика и FileProvider; `SHARE_BASE_URL` из `env.json`, внешний AAR вместо закоммиченного, проверка assembly store/package/Mono; подпись не ставится и `app-release.apk` не остаётся |
    | `tools\install_release.ps1 [-AllowUninstall] [-Apk <path>]` | установка APK или выбранного ABI; package id и подпись проверяются до ADB, при конфликте удаление только по явному флагу |
    | `tools\test_release_guards.ps1` | положительные и отрицательные проверки package id, включая комментарии, регистр и debug APK |
    | `tools\build_windows.ps1 [-Zip]` | release-сборка `player.exe`, опционально zip; те же проверки, что у APK |

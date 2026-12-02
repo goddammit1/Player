@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/build_flags.dart';
 import '../../core/providers.dart';
 import '../../core/session_log_buffer.dart';
 import '../../l10n/l10n.dart';
@@ -113,10 +114,13 @@ class AboutPage extends ConsumerWidget {
                               ),
                               // Проверка обновлений: GitHub-релизы содержат
                               // APK (Android) и zip (Windows). На других
-                              // десктопах пакета нет — пункт скрыт.
-                              if (Platform.isAndroid ||
-                                  Platform.isIOS ||
-                                  Platform.isWindows)
+                              // десктопах пакета нет — пункт скрыт. В
+                              // магазинных сборках обновления приходят из
+                              // магазина, а установщик удалён из манифеста.
+                              if (!isStoreBuild &&
+                                  (Platform.isAndroid ||
+                                      Platform.isIOS ||
+                                      Platform.isWindows))
                                 ListTile(
                                   leading: Icon(
                                     Icons.system_update_alt_rounded,

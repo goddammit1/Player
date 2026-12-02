@@ -1,0 +1,63 @@
+Store configuration without the self-updater
+============================================
+
+Date: 2 December 2026
+Host: Windows, Flutter 3.41.6, Android Gradle Plugin 8.11.1,
+      Android build-tools 37.0.0
+Base: working tree after commit 18bd42d
+
+Change
+------
+- android/app/src/store/AndroidManifest.xml removes
+  android.permission.REQUEST_INSTALL_PACKAGES and the
+  ${applicationId}.update_file_provider FileProvider with
+  tools:node="remove".
+- android/app/build.gradle.kts adds that overlay only when
+  -Pplayer.store=true.
+- tools/build_store_apk.ps1 passes -Pplayer.store=true and
+  --dart-define=STORE_BUILD=true, and fails the build if the merged
+  manifest still contains either item.
+- lib/core/build_flags.dart exposes isStoreBuild; the About page hides
+  the GitHub update entry in store builds.
+
+Store APK
+---------
+build/store/player-store-unsigned.apk
+size:    158,800,341 bytes
+SHA-256: d39abfb4b0a58266519b4980dbed9b20aa0e6dd16c5767d701898db5e675934f
+
+Checks on the built APK:
+- package io.github.goddammit1.player, versionName 4.2.0, versionCode 2039,
+  minSdk 24, targetSdk 36;
+- native-code arm64-v8a, armeabi-v7a, x86_64;
+- apkanalyzer manifest: no REQUEST_INSTALL_PACKAGES, no
+  update_file_provider;
+- App Links /p/.......... for the public host present (script check);
+- assembly store for all three ABIs matches the Linux AAR (script check);
+- public SHARE_BASE_URL present in lib/<abi>/libapp.so for all three ABIs.
+
+Updater code removal
+--------------------
+AOT strings in lib/arm64-v8a/libapp.so:
+
+  string                                  store APK   direct APK
+  Player-Updater                          absent      present
+  releases/latest/download/version.json   absent      present
+  app-release.apk                         absent      present
+  github.com/goddammit1/Player            present     present
+
+The repository URL remains because it is used outside the updater.
+
+Direct-release control
+----------------------
+A signed build without -Pplayer.store=true still contains both
+REQUEST_INSTALL_PACKAGES and update_file_provider in the merged manifest.
+The audited signed APK 049b8527...29fe7 was restored to
+build/app/outputs/flutter-apk/app-release.apk after the control build.
+
+Guards
+------
+  powershell -File tools/test_release_guards.ps1
+
+109 passed, 0 failed, 1 skipped.  The skipped check was App Links for
+per-ABI APKs, because no split APKs were built.

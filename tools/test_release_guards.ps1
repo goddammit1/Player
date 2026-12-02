@@ -480,6 +480,20 @@ if ($javaReady -and $apkanalyzer) {
     Write-Host 'SKIP  built APK App Links checks (apkanalyzer missing)' -ForegroundColor Yellow
 }
 
+# Store builds must drop the self-update surface; the direct-release build
+# must keep it.  Check the built APKs when they are present.
+$storeApk = Join-Path $projectRoot 'build\store\player-store-unsigned.apk'
+if ($javaReady -and $apkanalyzer -and (Test-Path $storeApk)) {
+    Check 'built store APK has no installer permission or update provider' (Test-ApkStoreManifest -ApkAnalyzer $apkanalyzer -Apk $storeApk)
+} else {
+    Write-Host 'SKIP  built store APK self-update check (apkanalyzer or APK missing)' -ForegroundColor Yellow
+}
+if ($javaReady -and $apkanalyzer -and (Test-Path $releaseApk)) {
+    Check 'built direct-release APK keeps the installer permission and update provider' (-not (Test-ApkStoreManifest -ApkAnalyzer $apkanalyzer -Apk $releaseApk))
+} else {
+    Write-Host 'SKIP  built direct-release APK self-update check (apkanalyzer or APK missing)' -ForegroundColor Yellow
+}
+
 # Signature guard: apksigner may reject a file while PowerShell continues.
 # The helper must return Ok=false and the release certificate must be checked.
 $apksigner = Find-AndroidBuildTool -Name 'apksigner.bat'

@@ -16,11 +16,26 @@ if (keystorePropertiesFile.exists()) {
 }
 
 // Магазинные сборки: -Pplayer.unsigned=true собирает release без подписи,
-// -Pplayer.soulseekAar=<path> подставляет AAR из проверенного Linux-прогона
-// вместо закоммиченного android/app/libs/soulseek-wrapper.aar.
+// -Pplayer.store=true убирает самообновление (разрешение установщика и
+// FileProvider), -Pplayer.soulseekAar=<path> подставляет AAR из проверенного
+// Linux-прогона вместо закоммиченного android/app/libs/soulseek-wrapper.aar.
 val unsignedBuild = providers.gradleProperty("player.unsigned").orNull == "true"
+val storeBuild = providers.gradleProperty("player.store").orNull == "true"
 val externalSoulseekAar = providers.gradleProperty("player.soulseekAar").orNull
 
+
+androidComponents {
+    onVariants { variant ->
+        if (storeBuild) {
+            // Store builds merge a small overlay that removes the self-update
+            // permission and its FileProvider.  The direct-release build keeps
+            // both, so this must stay conditional and cannot live in src/main.
+            variant.sources.manifests?.addStaticManifestFile(
+                project.file("src/store/AndroidManifest.xml").absolutePath
+            )
+        }
+    }
+}
 
 android {
     // Внутреннее пространство Kotlin/JNI оставлено прежним: имена нативных

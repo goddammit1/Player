@@ -193,7 +193,9 @@ try {
 
     $projectArgs = @(
         "--dart-define-from-file=$buildEnv",
+        '--dart-define=STORE_BUILD=true',
         '--android-project-arg=player.unsigned=true',
+        '--android-project-arg=player.store=true',
         "--android-project-arg=player.soulseekAar=$aarPath"
     )
     $allArgs = @('build', 'apk', '--release') + $projectArgs + $FlutterArgs
@@ -248,6 +250,14 @@ try {
             Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
         }
         Write-Error "Built APK does not contain the complete autoVerify https /p/ filter for '$($shareUri.Host)'."
+        exit 1
+    }
+
+    if (-not (Test-ApkStoreManifest -ApkAnalyzer $apkanalyzer -Apk $unsignedApk)) {
+        if ($script:LastApkManifestError) {
+            Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
+        }
+        Write-Error 'Store APK still contains REQUEST_INSTALL_PACKAGES or the update FileProvider. The player.store manifest overlay did not apply.'
         exit 1
     }
 

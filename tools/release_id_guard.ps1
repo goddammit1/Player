@@ -572,6 +572,31 @@ function Test-ApkAppLinkManifest {
     return (Test-AppLinkFilter -ManifestText $xml -HostName $HostName -ActivityName $script:ApkMainActivity)
 }
 
+# Store builds must not carry the self-update surface: the installer
+# permission and the FileProvider used to hand a downloaded APK to Android.
+function Test-ApkStoreManifest {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkAnalyzer,
+        [Parameter(Mandatory = $true)][string]$Apk
+    )
+
+    $xml = Get-ApkManifestXml -ApkAnalyzer $ApkAnalyzer -Apk $Apk
+    if ([string]::IsNullOrWhiteSpace($xml)) { return $false }
+    $doc = Get-ManifestXmlDocument -ManifestText $xml
+    if ($null -eq $doc) { return $false }
+    $ns = Get-AndroidNamespaceManager -Document $doc
+
+    foreach ($permission in $doc.SelectNodes('/manifest/uses-permission', $ns)) {
+        $name = $permission.GetAttribute('name', $script:AndroidNamespace)
+        if ($name -ceq 'android.permission.REQUEST_INSTALL_PACKAGES') { return $false }
+    }
+    foreach ($provider in $doc.SelectNodes('/manifest/application/provider', $ns)) {
+        $authority = $provider.GetAttribute('authorities', $script:AndroidNamespace)
+        if ($authority -match '(^|\.)update_file_provider$') { return $false }
+    }
+    return $true
+}
+
 # Android SDK roots in lookup order. LOCALAPPDATA is the usual local install;
 # ANDROID_HOME/ANDROID_SDK_ROOT cover CI runners, where the SDK lives elsewhere.
 function Get-AndroidSdkRoots {
