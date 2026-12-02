@@ -1,8 +1,15 @@
-# Questions for the F-Droid packager
+# F-Droid packaging questions
 
-Player is a GPL-3.0 Android music player. Soulseek is integrated into search and playback. Player can start playing a peer's track while its transfer is still in progress. This feature uses a Kotlin/JNI bridge and a vendored fork of Soulseek.NET. [Source](https://github.com/goddammit1/Player)
+Title: Player (io.github.goddammit1.player): .NET/Mono, Flutter toolchain and signing questions
 
-We have rebuilt the bridge AAR from source in an isolated Linux environment with a locked NuGet restore for all three ABIs. Builds in different directories produced the same AAR SHA-256 `2f4119c5…9ad2`. A full unsigned Linux APK from the store configuration weighs 158,800,757 bytes, includes all three ABIs, and contains the corresponding assembly stores. The store configuration removes the installer permission and update FileProvider. [Build notes and evidence](../evidence/fdroid-linux-apk.txt) · [Toolchain and package provenance](../../soulseek-wrapper/PROVENANCE.md)
+Player is a GPL-3.0 Android music player. Soulseek is integrated into search and playback. Player can start playing a peer's track while its transfer is still in progress. This feature uses a Kotlin/JNI bridge and a vendored fork of Soulseek.NET.
+
+We have rebuilt the bridge AAR from source in an isolated Linux environment with a locked NuGet restore for all three ABIs. Builds in different directories produced the same AAR SHA-256 `2f4119c5…9ad2`. A full unsigned Linux APK from the store configuration weighs 158,800,757 bytes, includes all three ABIs, and contains the corresponding assembly stores. The store configuration removes the installer permission and update FileProvider.
+
+- [Source](https://github.com/goddammit1/Player)
+- [Draft fdroiddata recipe](https://github.com/goddammit1/Player/blob/c7eb30c/plans/fdroiddata/metadata/io.github.goddammit1.player.yml)
+- [Build notes and evidence](https://github.com/goddammit1/Player/blob/c7eb30c/plans/evidence/fdroid-linux-apk.txt)
+- [Toolchain and package provenance](https://github.com/goddammit1/Player/blob/c7eb30c/soulseek-wrapper/PROVENANCE.md)
 
 1. Can the buildserver provision the pinned .NET SDK and Microsoft.Android workload and Mono runtime packs listed in the provenance file? What sources, license records, or source-build steps would you require for the Java and native runtime components? Note that .NET 9 left support in November 2026. We keep 9.0.312 and Mono 9.0.23 as the verified baseline and plan a .NET 10 LTS run; is an EOL runtime acceptable for the first build, or should we migrate before submission?
 2. The bridge performs a single locked restore against ten hash-pinned NuGet packages in a local feed. Would you accept that feed in the source checkout, or prefer a separately provisioned feed? The draft removes the upstream Windows AAR before scanning and builds the Linux AAR during the build phase. We can adapt the scanner inputs to the agreed dependency sources.
