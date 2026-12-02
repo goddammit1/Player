@@ -461,12 +461,20 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
             width: miniText.width,
             height: miniText.height,
           ),
-          child: Transform.scale(
-            scale: f.scale,
-            alignment: Alignment.center,
-            child: Opacity(
-              opacity: f.opacity,
-              child: _MiniTextLines(item: item, colors: colors),
+          // Летящая копия не лежит под Material (в баре его даёт
+          // _MiniBar → Material), поэтому без явного стиля Text берёт
+          // fallback MaterialApp: monospace с жёлтым двойным
+          // подчёркиванием (видны только decoration — color/size
+          // перекрыты в _MiniTextLines). Тот же bodyMedium, что и в баре.
+          child: DefaultTextStyle(
+            style: Theme.of(context).textTheme.bodyMedium!,
+            child: Transform.scale(
+              scale: f.scale,
+              alignment: Alignment.center,
+              child: Opacity(
+                opacity: f.opacity,
+                child: _MiniTextLines(item: item, colors: colors),
+              ),
             ),
           ),
         );
