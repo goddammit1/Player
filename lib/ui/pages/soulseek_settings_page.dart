@@ -353,7 +353,11 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         _retryAttempt = null;
       }
       _connectionState = event.state;
-      _connectionMessage = event.message;
+      // A late FAILED message from the previous attempt must not sit under the
+      // new CONNECTING label ("Подключение… / Не удалось подключиться").
+      _connectionMessage = event.state == SoulseekConnectionState.connecting
+          ? null
+          : event.message;
       if (event.state != SoulseekConnectionState.disconnected) {
         _showConnectionStatus = true;
       }
@@ -1110,12 +1114,14 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         _retryAttempt!,
         _retryMaxAttempts,
       );
+    } else if (busy) {
+      // While the command is still in flight, a stale failure message from a
+      // previous attempt must not be shown under the CONNECTING label.
+      subtitle = context.l10n.soulseekSigningIn;
     } else if (_connectionMessage != null && _connectionMessage!.isNotEmpty) {
       subtitle = _localizedSoulseekMessage(context.l10n, _connectionMessage!);
     } else {
-      subtitle = busy
-          ? context.l10n.soulseekSigningIn
-          : context.l10n.soulseekOffline;
+      subtitle = context.l10n.soulseekOffline;
     }
 
     final (label, onTap) = connected
@@ -1455,12 +1461,19 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
             children: [
               Row(
                 children: [
-                  Text(
-                    context.l10n.maxFileSize,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+                  // The localized title is long ("Максимальный размер
+                  // файла"); at 360 dp the row was 49 px wider than the
+                  // 296 px content width. Let the title ellipsize instead.
+                  Expanded(
+                    child: Text(
+                      context.l10n.maxFileSize,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

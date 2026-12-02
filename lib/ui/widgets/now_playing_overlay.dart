@@ -521,56 +521,54 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
         // fade-ветки — градиент прозрачный у верха экрана, сплошной
         // фон ниже (miniScrim).
         Positioned.fill(child: miniScrim(colors, t)),
-        Positioned.fill(
-          child: PlayerMorphCard(
-            t: t,
-            screen: screen,
-            barRect: bar,
-            surfaceStart: colors.elevated,
-            surfaceEnd: colors.background,
-            miniBar: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  // Естественное положение слоя мини-бара (низ прижат к
-                  // системному инсету); рект бокса берётся через barKey.
-                  top: MorphStart.barLayerTop(screen, bottomInset),
-                  height: MorphStart.barLayerHeight(),
-                  // Драг-раскрытие — на самом баре (как в fade-ветке):
-                  // внешний слой окна больше не перехватывает жесты.
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: _onDragStart,
-                    onVerticalDragUpdate: _onDragUpdate,
-                    onVerticalDragEnd: _onDragEnd,
-                    child: _MiniBar(
-                      player: player,
-                      item: item,
-                      onTap: _expand,
-                      colors: colors,
-                      // Полёт рисует летящая копия со стартовой точки
-                      // мини-версии — свою на время полёта прячем.
-                      artOpacity: t > 0 ? 0 : 1,
-                      artKey: _miniArtKey,
-                      barKey: _barKey,
-                      // Живой текст прячется на время полёта — его
-                      // заменяет летящая копия (как у обложки).
-                      textOpacity: t > 0 ? 0 : 1,
-                      textKey: _miniTextKey,
-                      // Контур гаснет быстро (первые 12% пути), чтобы не
-                      // спорить с обложкой, которая начинает движение.
-                      strokeOpacity: (1 - t / 0.12).clamp(0.0, 1.0),
-                    ),
+        PlayerMorphCard(
+          t: t,
+          screen: screen,
+          barRect: bar,
+          surfaceStart: colors.elevated,
+          surfaceEnd: colors.background,
+          miniBar: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                // Естественное положение слоя мини-бара (низ прижат к
+                // системному инсету); рект бокса берётся через barKey.
+                top: MorphStart.barLayerTop(screen, bottomInset),
+                height: MorphStart.barLayerHeight(),
+                // Драг-раскрытие — на самом баре (как в fade-ветке):
+                // внешний слой окна больше не перехватывает жесты.
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onDragStart,
+                  onVerticalDragUpdate: _onDragUpdate,
+                  onVerticalDragEnd: _onDragEnd,
+                  child: _MiniBar(
+                    player: player,
+                    item: item,
+                    onTap: _expand,
+                    colors: colors,
+                    // Полёт рисует летящая копия со стартовой точки
+                    // мини-версии — свою на время полёта прячем.
+                    artOpacity: t > 0 ? 0 : 1,
+                    artKey: _miniArtKey,
+                    barKey: _barKey,
+                    // Живой текст прячется на время полёта — его
+                    // заменяет летящая копия (как у обложки).
+                    textOpacity: t > 0 ? 0 : 1,
+                    textKey: _miniTextKey,
+                    // Контур гаснет быстро (первые 12% пути), чтобы не
+                    // спорить с обложкой, которая начинает движение.
+                    strokeOpacity: (1 - t / 0.12).clamp(0.0, 1.0),
                   ),
                 ),
-              ],
-            ),
-            content: content,
-            flightArtwork: flight,
-            flightText: textFlight,
+              ),
+            ],
           ),
+          content: content,
+          flightArtwork: flight,
+          flightText: textFlight,
         ),
       ],
     );

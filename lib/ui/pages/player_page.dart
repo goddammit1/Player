@@ -112,7 +112,8 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   static const double _artworkShadowOffsetY = 0;
   static const double _artworkShadowOpacity = 0.15;
 
-  static const double _vSpaceLarge = 30;
+  // 28 instead of 30: at 360×793 the full-player column overflowed by 1.3 px.
+  static const double _vSpaceLarge = 28;
   static const double _vSpaceMedium = 24;
   static const double _vSpaceSmall = 16;
 
