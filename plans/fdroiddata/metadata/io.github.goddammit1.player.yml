@@ -1,5 +1,5 @@
-# Local draft for build 2039. The source commit and build inputs need to be
-# available to the F-Droid buildserver before submitting this recipe.
+# Local draft for build 2039. The buildserver toolchain still needs to be
+# agreed with the F-Droid packager.
 Categories:
   - Multimedia
 License: GPL-3.0-only
@@ -30,8 +30,6 @@ Builds:
       - flutter@3.41.6
     rm:
       - android/app/libs/soulseek-wrapper.aar
-    scanignore:
-      - soulseek-wrapper/nuget-offline
     prebuild:
       - >-
         printf '%s\n'
