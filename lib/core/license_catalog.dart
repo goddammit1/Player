@@ -97,13 +97,46 @@ class LicenseCatalog {
   /// Flutter engine и SDK (показывается свёрнуто).
   final List<LicensePackage> platform;
 
+  /// Кэш на процесс: повторное открытие экрана не перечитывает
+  /// NOTICES.Z и не пересобирает каталог заново.
+  static Future<LicenseCatalog>? _loadFuture;
+  static LicenseCatalog? _cached;
+
+  /// Уже собранный каталог, если экран открывают повторно.
+  static LicenseCatalog? get cached => _cached;
+
   /// Загружает assets и читает LicenseRegistry.
-  static Future<LicenseCatalog> load() async {
+  ///
+  /// Сборка каталога — самая тяжёлая часть открытия экрана лицензий:
+  /// в NOTICES.Z ~1600 записей и ~1.5 МБ текста, а `paragraphs` у
+  /// LicenseEntryWithLineBreaks разбирается лениво, при первом обращении.
+  /// Если делать это на UI-изоляте, экран подвисает на сотни мс
+  /// (в debug на устройстве — ~270 мс). Поэтому разбор уходит в compute.
+  static Future<LicenseCatalog> load() {
+    final existing = _loadFuture;
+    if (existing != null) return existing;
+
+    final future = _load();
+    _loadFuture = future;
+    future.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        // Не кэшируем ошибку: следующее открытие попробует снова.
+        if (identical(_loadFuture, future)) _loadFuture = null;
+      },
+    );
+    return future;
+  }
+
+  static Future<LicenseCatalog> _load() async {
     AppLicenses.register();
 
     final pubspecText = await _tryAsset('pubspec.yaml');
     final lockText = await _tryAsset('pubspec.lock');
 
+    // Коллекторы LicenseRegistry отдают уже разобранные записи
+    // (Flutter декомпрессирует NOTICES.Z в отдельном изоляте). Здесь
+    // важно только собрать их; тяжёлый разбор — ниже, вне UI-изолята.
     final entries = <LicenseEntry>[];
     try {
       await for (final entry in LicenseRegistry.licenses) {
@@ -113,10 +146,24 @@ class LicenseCatalog {
       debugPrint('[LicenseCatalog] LicenseRegistry failed: $e');
     }
 
+    final catalog = await compute(
+      _parseInBackground,
+      _CatalogBuildInput(
+        pubspecText: pubspecText,
+        lockText: lockText,
+        entries: entries,
+      ),
+      debugLabel: 'licenseCatalog',
+    );
+    _cached = catalog;
+    return catalog;
+  }
+
+  static LicenseCatalog _parseInBackground(_CatalogBuildInput input) {
     return parse(
-      pubspecText: pubspecText,
-      lockText: lockText,
-      entries: entries,
+      pubspecText: input.pubspecText,
+      lockText: input.lockText,
+      entries: input.entries,
     );
   }
 
@@ -149,8 +196,8 @@ class LicenseCatalog {
     for (final entry in entries) {
       final text = _entryText(entry);
       final isSoulseekNotice = text.trimLeft().startsWith(
-            'This is a modified version of Soulseek.NET',
-          );
+        'This is a modified version of Soulseek.NET',
+      );
       for (final name in entry.packages) {
         if (name == 'Player') {
           addLicense('Player', text, title: 'GNU GPL v3.0');
@@ -165,7 +212,8 @@ class LicenseCatalog {
     }
 
     final projectBuilder = builders.remove('Player');
-    final resolvedProject = projectBuilder ??
+    final resolvedProject =
+        projectBuilder ??
         (_PackageBuilder('Player')
           ..licenses.add(
             const LicenseText(
@@ -211,11 +259,7 @@ class LicenseCatalog {
     platform.sort(byName);
 
     return LicenseCatalog(
-      project: resolvedProject.build(
-        '',
-        direct: true,
-        project: true,
-      ),
+      project: resolvedProject.build('', direct: true, project: true),
       appLibraries: List.unmodifiable(appLibraries),
       transitive: List.unmodifiable(transitive),
       platform: List.unmodifiable(platform),
@@ -283,6 +327,22 @@ class LicenseCatalog {
     }
     return paragraphs.join('\n\n').trim();
   }
+}
+
+/// Данные, уходящие в isolate для [LicenseCatalog.parse].
+///
+/// Записи LicenseRegistry (LicenseEntryWithLineBreaks) — обычные объекты
+/// без нативных ресурсов, поэтому копируются между изолятами.
+class _CatalogBuildInput {
+  const _CatalogBuildInput({
+    required this.pubspecText,
+    required this.lockText,
+    required this.entries,
+  });
+
+  final String pubspecText;
+  final String lockText;
+  final List<LicenseEntry> entries;
 }
 
 class _PackageBuilder {

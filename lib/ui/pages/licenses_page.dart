@@ -25,6 +25,9 @@ import '../l10n/license_l10n.dart';
 import '../widgets/back_button.dart';
 import '../widgets/now_playing_overlay.dart';
 
+/// Высота шапки экрана лицензий без статус-бара.
+const double _licensesToolbarHeight = 132;
+
 class LicensesPage extends ConsumerStatefulWidget {
   const LicensesPage({super.key});
 
@@ -33,6 +36,11 @@ class LicensesPage extends ConsumerStatefulWidget {
 }
 
 class _LicensesPageState extends ConsumerState<LicensesPage> {
+  // Версия не меняется за время жизни процесса: кэшируем, чтобы при
+  // повторном открытии не перестраивать шапку после ответа платформы.
+  static String? _cachedVersion;
+  static String? _cachedAppVersion;
+
   final _searchController = TextEditingController();
   LicenseCatalog? _catalog;
   Object? _error;
@@ -45,18 +53,33 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   @override
   void initState() {
     super.initState();
+    // Повторное открытие экрана: каталог уже собран — показываем его
+    // сразу, без кадра со спиннером.
+    _catalog = LicenseCatalog.cached;
     _load();
-    PackageInfo.fromPlatform()
-        .then((info) {
-          if (!mounted) return;
-          setState(() {
-            _version = info.version;
-            _appVersion = info.buildNumber.isEmpty
-                ? info.version
+
+    final cachedVersion = _cachedVersion;
+    final cachedAppVersion = _cachedAppVersion;
+    if (cachedVersion != null && cachedAppVersion != null) {
+      _version = cachedVersion;
+      _appVersion = cachedAppVersion;
+    } else {
+      PackageInfo.fromPlatform()
+          .then((info) {
+            if (!mounted) return;
+            final version = info.version;
+            final appVersion = info.buildNumber.isEmpty
+                ? version
                 : '${info.version} (${info.buildNumber})';
-          });
-        })
-        .catchError((_) {});
+            _cachedVersion = version;
+            _cachedAppVersion = appVersion;
+            setState(() {
+              _version = version;
+              _appVersion = appVersion;
+            });
+          })
+          .catchError((_) {});
+    }
   }
 
   /// Исходники именно этой сборки (тег vX.Y.Z), а не ветка main.
@@ -69,6 +92,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   }
 
   Future<void> _load() async {
+    if (_catalog != null) return;
     try {
       final catalog = await LicenseCatalog.load();
       if (!mounted) return;
@@ -137,7 +161,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
             backgroundColor: colors.background,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
-            toolbarHeight: 132,
+            toolbarHeight: _licensesToolbarHeight,
             automaticallyImplyLeading: false,
             titleSpacing: 0,
             title: Padding(
@@ -177,8 +201,11 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
           ),
         ),
         // Мягкий градиент под шапкой: список не обрывается резкой линией.
+        // top = статус-бар + toolbarHeight: раньше здесь было 132 без
+        // верхнего инсета, из-за чего градиент ложился поверх заголовка
+        // «Лицензии» и срезал его верхнюю часть.
         Positioned(
-          top: 132,
+          top: MediaQuery.of(context).padding.top + _licensesToolbarHeight,
           left: 0,
           right: 0,
           child: IgnorePointer(
@@ -232,65 +259,60 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     final platform = _filtered(catalog.platform);
     final q = _query.trim();
 
-    return ListView(
-      padding: EdgeInsets.only(
-        top: 0,
-        bottom:
-            24 +
-            NowPlayingOverlay.miniHeight +
-            MediaQuery.of(context).padding.bottom,
-      ),
-      children: [
-        _HeaderCard(
-          colors: colors,
-          version: _appVersion,
-          onSource: () => _openUrl(_sourceUrl),
-          onGpl: () => _openPackage(project, sourceUrl: _sourceUrl),
-          onIssues: () => _openUrl(AppLicenses.issuesUrl),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: _SearchField(
-            controller: _searchController,
+    final bottomInset =
+        24 +
+        NowPlayingOverlay.miniHeight +
+        MediaQuery.of(context).padding.bottom;
+
+    // CustomScrollView + SliverList вместо ListView(children: ...): при
+    // открытии экрана строятся только видимые строки. Иначе 47+ тайлов
+    // (а при раскрытии платформы — ещё сотни) собираются целиком на
+    // первом кадре и открытие подвисает даже с готовым каталогом.
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: _HeaderCard(
             colors: colors,
-            onChanged: (value) => setState(() => _query = value),
-            onClear: () {
-              _searchController.clear();
-              setState(() => _query = '');
-            },
+            version: _appVersion,
+            onSource: () => _openUrl(_sourceUrl),
+            onGpl: () => _openPackage(project, sourceUrl: _sourceUrl),
+            onIssues: () => _openUrl(AppLicenses.issuesUrl),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: _SearchField(
+              controller: _searchController,
+              colors: colors,
+              onChanged: (value) => setState(() => _query = value),
+              onClear: () {
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+            ),
           ),
         ),
         if (projectMatches)
-          _Section(
+          ..._buildSectionSlivers(
             colors: colors,
             title: context.l10n.licensesApplicationLicense,
             count: 1,
-            children: [
-              _PackageTile(
-                package: project,
-                colors: colors,
-                subtitleOverride: AppLicenses.copyright,
-                onTap: () => _openPackage(project, sourceUrl: _sourceUrl),
-              ),
-            ],
+            packages: [project],
+            subtitleOverride: AppLicenses.copyright,
+            onTapPackage: (_) => _openPackage(project, sourceUrl: _sourceUrl),
           ),
         if (appLibraries.isNotEmpty)
-          _Section(
+          ..._buildSectionSlivers(
             colors: colors,
             title: context.l10n.licensesApplicationLibraries,
             count: appLibraries.length,
-            children: [
-              for (final p in appLibraries)
-                _PackageTile(
-                  package: p,
-                  colors: colors,
-                  onTap: () => _openPackage(p),
-                ),
-            ],
+            packages: appLibraries,
+            onTapPackage: _openPackage,
           ),
         if (catalog.transitive.isNotEmpty &&
             (!_searching || transitive.isNotEmpty))
-          _CollapsibleSection(
+          ..._buildCollapsibleSlivers(
             colors: colors,
             title: context.l10n.licensesTransitive,
             count: catalog.transitive.length,
@@ -301,7 +323,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
             onTapPackage: _openPackage,
           ),
         if (catalog.platform.isNotEmpty && (!_searching || platform.isNotEmpty))
-          _CollapsibleSection(
+          ..._buildCollapsibleSlivers(
             colors: colors,
             title: context.l10n.licensesPlatform,
             count: catalog.platform.length,
@@ -316,15 +338,110 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
             appLibraries.isEmpty &&
             transitive.isEmpty &&
             platform.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-            child: Text(
-              context.l10n.licensesNothingMatchesQuery(q),
-              style: TextStyle(color: colors.textTertiary, fontSize: 13),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+              child: Text(
+                context.l10n.licensesNothingMatchesQuery(q),
+                style: TextStyle(color: colors.textTertiary, fontSize: 13),
+              ),
             ),
           ),
+        SliverToBoxAdapter(child: SizedBox(height: bottomInset)),
       ],
     );
+  }
+
+  List<Widget> _buildSectionSlivers({
+    required AppColors colors,
+    required String title,
+    required int count,
+    required List<LicensePackage> packages,
+    required void Function(LicensePackage package) onTapPackage,
+    String? subtitleOverride,
+  }) {
+    return [
+      SliverToBoxAdapter(
+        child: _SectionTitle(colors: colors, title: title, count: '$count'),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverList.builder(
+          itemCount: packages.length,
+          itemBuilder: (context, index) {
+            final package = packages[index];
+            return _PackageTile(
+              package: package,
+              colors: colors,
+              onTap: () => onTapPackage(package),
+              subtitleOverride: subtitleOverride,
+              first: index == 0,
+              last: index == packages.length - 1,
+              showTopDivider: index > 0,
+            );
+          },
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+    ];
+  }
+
+  List<Widget> _buildCollapsibleSlivers({
+    required AppColors colors,
+    required String title,
+    required int count,
+    required bool open,
+    required VoidCallback onToggle,
+    required List<LicensePackage> packages,
+    required bool searching,
+    required void Function(LicensePackage package) onTapPackage,
+  }) {
+    final countLabel = searching ? '${packages.length} of $count' : '$count';
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _CollapsibleHeader(
+            colors: colors,
+            title: title,
+            countLabel: countLabel,
+            open: open,
+            onToggle: onToggle,
+          ),
+        ),
+      ),
+      if (open)
+        if (packages.isEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverToBoxAdapter(
+              child: _EmptyRows(
+                colors: colors,
+                text: context.l10n.licensesNothingMatches,
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverList.builder(
+              itemCount: packages.length,
+              itemBuilder: (context, index) {
+                final package = packages[index];
+                return _PackageTile(
+                  package: package,
+                  colors: colors,
+                  onTap: () => onTapPackage(package),
+                  first: index == 0,
+                  last: index == packages.length - 1,
+                  // Шапка секции уже рисует разделитель под собой.
+                  showTopDivider: index > 0,
+                );
+              },
+            ),
+          ),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+    ];
   }
 
   Future<void> _openUrl(String url) => _launchExternal(context, url);
@@ -595,52 +712,36 @@ class _SearchField extends StatelessWidget {
 //  SECTIONS & TILES
 // ---------------------------------------------------------------------
 
-class _Section extends StatelessWidget {
-  const _Section({
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({
     required this.colors,
     required this.title,
     required this.count,
-    required this.children,
   });
 
   final AppColors colors;
   final String title;
-  final int count;
-  final List<Widget> children;
+  final String count;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Text(
-                  '$count',
-                  style: TextStyle(color: colors.textTertiary, fontSize: 12),
-                ),
-              ],
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          Material(
-            color: colors.elevated,
-            borderRadius: BorderRadius.circular(18),
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: children),
+          Text(
+            count,
+            style: TextStyle(color: colors.textTertiary, fontSize: 12),
           ),
         ],
       ),
@@ -648,96 +749,95 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _CollapsibleSection extends StatelessWidget {
-  const _CollapsibleSection({
+class _CollapsibleHeader extends StatelessWidget {
+  const _CollapsibleHeader({
     required this.colors,
     required this.title,
-    required this.count,
+    required this.countLabel,
     required this.open,
     required this.onToggle,
-    required this.packages,
-    required this.searching,
-    required this.onTapPackage,
   });
 
   final AppColors colors;
   final String title;
-  final int count;
+  final String countLabel;
   final bool open;
   final VoidCallback onToggle;
-  final List<LicensePackage> packages;
-  final bool searching;
-  final void Function(LicensePackage) onTapPackage;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Material(
-        color: colors.elevated,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            InkWell(
-              onTap: onToggle,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      searching ? '${packages.length} of $count' : '$count',
+    return Material(
+      color: colors.elevated,
+      borderRadius: BorderRadius.vertical(
+        top: const Radius.circular(18),
+        bottom: Radius.circular(open ? 0 : 18),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
                       style: TextStyle(
-                        color: colors.textTertiary,
-                        fontSize: 12,
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    AnimatedRotation(
-                      turns: open ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        Icons.expand_more_rounded,
-                        color: colors.textTertiary,
-                        size: 22,
-                      ),
+                  ),
+                  Text(
+                    countLabel,
+                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      color: colors.textTertiary,
+                      size: 22,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            if (open) ...[
-              Divider(
-                height: 1,
-                thickness: 0.6,
-                color: colors.outline.withValues(alpha: 0.5),
-              ),
-              if (packages.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    context.l10n.licensesNothingMatches,
-                    style: TextStyle(color: colors.textTertiary, fontSize: 13),
-                  ),
-                )
-              else
-                for (final p in packages)
-                  _PackageTile(
-                    package: p,
-                    colors: colors,
-                    onTap: () => onTapPackage(p),
-                  ),
-            ],
-          ],
+          ),
+          if (open)
+            Divider(
+              height: 0.6,
+              thickness: 0.6,
+              color: colors.outline.withValues(alpha: 0.5),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyRows extends StatelessWidget {
+  const _EmptyRows({required this.colors, required this.text});
+
+  final AppColors colors;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: colors.elevated,
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          text,
+          style: TextStyle(color: colors.textTertiary, fontSize: 13),
         ),
       ),
     );
@@ -749,66 +849,82 @@ class _PackageTile extends StatelessWidget {
     required this.package,
     required this.colors,
     required this.onTap,
+    required this.first,
+    required this.last,
+    required this.showTopDivider,
     this.subtitleOverride,
   });
 
   final LicensePackage package;
   final AppColors colors;
   final VoidCallback onTap;
+  final bool first;
+  final bool last;
+  final bool showTopDivider;
   final String? subtitleOverride;
 
   @override
   Widget build(BuildContext context) {
     final subtitle = subtitleOverride ?? package.versionLabel;
-    return Column(
-      children: [
-        Divider(
-          height: 0.6,
-          thickness: 0.6,
-          color: colors.outline.withValues(alpha: 0.35),
-        ),
-        ListTile(
-          onTap: onTap,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 2,
-          ),
-          title: Text(
-            package.name,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+    final radius = BorderRadius.vertical(
+      top: Radius.circular(first ? 18 : 0),
+      bottom: Radius.circular(last ? 18 : 0),
+    );
+    return Material(
+      color: colors.elevated,
+      borderRadius: radius,
+      clipBehavior: first || last ? Clip.antiAlias : Clip.none,
+      child: Column(
+        children: [
+          if (showTopDivider)
+            Divider(
+              height: 0.6,
+              thickness: 0.6,
+              color: colors.outline.withValues(alpha: 0.35),
             ),
-          ),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 5,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: colors.textTertiary,
-                      fontSize: 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+          ListTile(
+            onTap: onTap,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 2,
+            ),
+            title: Text(
+              package.name,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: colors.textTertiary,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                for (final kind in package.kinds.take(2))
-                  _KindChip(kind: kind, colors: colors),
-              ],
+                  for (final kind in package.kinds.take(2))
+                    _KindChip(kind: kind, colors: colors),
+                ],
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: colors.textTertiary,
+              size: 22,
             ),
           ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: colors.textTertiary,
-            size: 22,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
