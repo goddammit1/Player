@@ -1,0 +1,80 @@
+Linux AAR device smoke test
+==========================
+
+Date:    2 December 2026
+Device:  OnePlus PLC110, Android 16 (SDK 36), arm64-v8a
+Package: io.github.goddammit1.player.debug, versionCode 2039
+
+Build
+-----
+The debug APK was built with the same Linux AAR that produced the unsigned
+store APK.  It was first built for the AAR runtime check, then rebuilt with the
+same env.json defines as the store APK:
+
+  flutter build apk --debug --no-pub \
+    --dart-define-from-file=build/env.release.json \
+    --android-project-arg=player.soulseekAar=C:/Users/goddammit/Desktop/Player/build/linux-aar/soulseek-wrapper.aar
+
+The connection and search screenshots below were captured from the first debug
+build (identical AAR).  The env.json rebuild was reinstalled and rechecked for
+runtime load; it launched as pid 5879.
+
+Install:
+
+  adb install -r build/app/outputs/flutter-apk/app-debug.apk
+  Performing Streamed Install
+  Success
+
+The debug package already existed on the device; -r replaced it without
+changing the release package or its data.
+
+Launch and runtime load
+-----------------------
+  adb shell am start -n io.github.goddammit1.player.debug/com.player.player.MainActivity
+  pid 2605 (first debug build)
+  pid 5879 (env.json rebuild)
+
+Filtered logcat:
+
+  D/DOTNET  AndroidCryptoNative_InitLibraryOnLoad
+  D/nativeloader  Load .../lib/arm64-v8a/libmonodroid.so ... ok
+  I/SoulseekPlugin  onAttachedToEngine: channels registered
+  I/SoulseekPlugin  EventChannel onListen
+  I/SoulseekFgService  initializeComponents: bridge, cache, transfer manager ready
+
+No UnsatisfiedLinkError, no FATAL EXCEPTION, and the .NET runtime loaded from
+the AAR's arm64-v8a libraries.
+
+Soulseek connection
+-------------------
+The Soulseek settings screen showed:
+
+  Подключено
+  как user_daf676f4
+
+Screenshot: fdroid-device-connected.png
+
+Search
+------
+A search for "Radiohead" after connecting returned peer results.  One row was
+attributed to the Soulseek username user6187238388, and the result list
+contained multiple peer-provided tracks.  There was no ClientNotReadyException
+after the connection.
+
+Screenshot: fdroid-device-search.png
+
+The filtered logcat shows the artwork pipeline processing the returned titles:
+
+  I/flutter  [ArtworkProvider] "Radiohead - Creep" -> NONE
+  I/flutter  [ArtworkProvider] "Radiohead - Let Down" -> NONE
+  I/flutter  [ArtworkProvider] "Radiohead - Karma Police" -> NONE
+  ...
+
+Not covered by this smoke test
+------------------------------
+- Playback from a controlled peer while the file is still downloading.
+- Adding a Soulseek track to a playlist, restarting the app and replaying it.
+- Updating from the published 2039 build with saved Soulseek tracks.
+
+These remain part of the store-APK acceptance item in
+plans/android_store_release.md.

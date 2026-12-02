@@ -87,6 +87,7 @@ window_shot*.png
 /soulseek-wrapper/*.aprof
 /soulseek-wrapper/desktop/bin/
 /soulseek-wrapper/desktop/obj/
+/soulseek-wrapper/.nuget-packages/
 
 # Android libs — keep built AARs only, ignore verification/unpacked junk
 /android/app/libs/*

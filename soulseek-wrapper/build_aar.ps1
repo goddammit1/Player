@@ -119,8 +119,8 @@ if ($workloadExit -ne 0) {
 }
 
 # --- 3. Restore ---
-Write-Host "[3/6] Restoring NuGet packages..." -ForegroundColor Yellow
-& dotnet restore $ProjectPath
+Write-Host "[3/6] Restoring NuGet packages (locked)..." -ForegroundColor Yellow
+& dotnet restore $ProjectPath --locked-mode
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: dotnet restore failed (exit $LASTEXITCODE)" -ForegroundColor Red
     exit $LASTEXITCODE
@@ -132,12 +132,12 @@ Write-Host "[4/6] Building with ACW generation..." -ForegroundColor Yellow
 
 # AndroidApplication=true is set in the .csproj so _GenerateJavaStubs runs.
 #
-# Build one ABI at a time. Passing RuntimeIdentifiers as a multi-value global
-# property or project property makes ProcessFrameworkReferences treat the whole
-# "android-arm64;android-arm;android-x64" string as a single RID (NETSDK1083),
-# while AndroidSupportedAbis is deprecated in .NET 9 and ignored. A singular
-# RuntimeIdentifier is accepted, and each build emits its own APK with the full
-# native runtime for that ABI. The AAR is assembled from those APKs below.
+# The project declares RuntimeIdentifiers for all three ABIs so one locked
+# restore covers every target. A multi-value RuntimeIdentifiers only works in
+# the project file: passing "a;b;c" on the command line is parsed as separate
+# MSBuild properties (NETSDK1083). Each build therefore narrows both
+# RuntimeIdentifier and RuntimeIdentifiers to one RID, which keeps the APK to
+# a single ABI. The AAR is assembled from those APKs below.
 $objRoot = Join-Path $ScriptDir "obj\$Configuration\net9.0-android"
 $primaryAndroidDir = $null
 $androidDirs = @{}
@@ -150,9 +150,13 @@ foreach ($abi in $Abis) {
         -c $Configuration `
         -p:AndroidPackageFormat=aar `
         -p:RuntimeIdentifier="$rid" `
+        -p:RuntimeIdentifiers="$rid" `
         -p:AndroidLinkMode=None `
         -p:PublishTrimmed=false `
-        -p:RunAOTCompilation=false
+        -p:RunAOTCompilation=false `
+        -p:DebugType=none `
+        -p:DebugSymbols=false `
+        -p:AndroidUseDesignerAssembly=false
 
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: dotnet build failed for $abi (exit $LASTEXITCODE)" -ForegroundColor Red
@@ -521,7 +525,14 @@ if ($Configuration -eq "Release") {
 
 # AndroidManifest.xml
 if (Test-Path $manifestPath) {
-    Copy-Item $manifestPath (Join-Path $stagingDir "AndroidManifest.xml") -Force
+    $stagedManifest = Join-Path $stagingDir "AndroidManifest.xml"
+    Copy-Item $manifestPath $stagedManifest -Force
+    # Remove the absolute build path from the generated comment so AARs built in
+    # different directories stay byte-identical.
+    $manifestText = [System.IO.File]::ReadAllText($stagedManifest)
+    $manifestText = $manifestText.Replace($ScriptDir, "soulseek-wrapper")
+    $manifestText = $manifestText.Replace($ScriptDir.Replace('\', '/'), "soulseek-wrapper")
+    [System.IO.File]::WriteAllText($stagedManifest, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "  AndroidManifest.xml: copied" -ForegroundColor Gray
 }
 

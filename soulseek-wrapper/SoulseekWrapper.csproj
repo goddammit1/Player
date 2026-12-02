@@ -3,6 +3,10 @@
   <PropertyGroup>
     <!-- .NET Android class library; компилируется в AAR, вызываемый из Kotlin через JNI. -->
     <TargetFramework>net9.0-android</TargetFramework>
+    <!-- Три ABI восстанавливаются одним locked restore. При сборке
+         RuntimeIdentifiers сужается до одного RID, чтобы APK содержал только
+         свою ABI. -->
+    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
     <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
     <OutputType>Library</OutputType>
     <RootNamespace>Soulseek.Wrapper</RootNamespace>

@@ -1,0 +1,254 @@
+Linux Soulseek AAR: clean build, locked restore, reproducibility
+=================================================================
+
+Date:        2 December 2026
+Source:      ee7d6f7698b45f44cd1a00d7a7b53352a62db569 plus the working-tree changes
+             listed under "Changes under test"
+Host:        WSL2 Ubuntu 24.04.4 LTS, Linux 6.6.87.1-microsoft-standard-WSL2,
+             x86_64, 12 cores, 15 GiB RAM, 948 GiB free
+
+Verdict
+-------
+The Linux AAR build is confirmed.  Two clean builds from different absolute
+paths, with no network namespace route and an empty local NuGet cache, produced
+the same 59,037,889-byte AAR:
+
+  SHA-256  2f4119c5f2ced75e57d88804061a2bbb0f177282fd846e1c006ce0a9fb6a9ad2
+
+Both packages.lock.json files were byte-identical before and after the builds.
+The resulting AAR was used to build an unsigned universal APK, and a debug APK
+with the same AAR connected to Soulseek and returned peer search results on an
+arm64 Android 16 device.
+
+Toolchain
+---------
+.NET SDK             9.0.312 (commit c45411d3fd), installed from
+                     https://builds.dotnet.microsoft.com/dotnet/Sdk/9.0.312/dotnet-sdk-9.0.312-linux-x64.tar.gz
+                     SHA-256 946df4d8eb2209894346b88a2786b44836356c96c0ff976d6dc3a16604a44fb1
+Workload             android 35.0.105/9.0.100, workload set 9.0.300-manifests.7194f924
+Android SDK pack     Microsoft.Android.Sdk.Linux 35.0.105
+Android ref pack     Microsoft.Android.Ref.35 35.0.105
+Mono runtime packs   Microsoft.NETCore.App.Runtime.Mono.android-{arm,arm64,x64} 9.0.23
+JDK                  Eclipse Temurin 17.0.21.1+2
+                     https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse
+                     SHA-256 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
+Android cmdline-tools 19.0 (build 13114758)
+                     https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+                     SHA-256 7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee
+Android platform     platforms;android-35 (revision 2)
+Android build-tools 35.0.0
+Android platform-tools 37.0.3
+
+Install sources and pack-level SHA-256 values are recorded in
+soulseek-wrapper/PROVENANCE.md.
+
+Offline restore
+---------------
+The build ran inside `unshare -rn` with only loopback up.  A TCP connection to
+1.1.1.1:443 timed out, so the build could not reach nuget.org or any other
+network source.  The source copy excluded bin/, obj/ and .nuget-packages/;
+NuGet.offline.config redirected the global packages folder to the empty
+.nuget-packages directory and used only the vendored nuget-offline feed.
+
+Restore command:
+
+  dotnet restore SoulseekWrapper.csproj \
+    --configfile NuGet.offline.config --locked-mode
+
+The project declares all three Android RIDs, so one locked restore creates the
+assets for arm64-v8a, armeabi-v7a and x86_64.  Each build then narrows
+RuntimeIdentifiers to one RID so the APK contains only that ABI.  The lock
+files were not rewritten:
+
+  packages.lock.json              d17f831b11e27b2e13159562daf6fea1feeea11913d161ce0e2b7de467159b37
+  Soulseek.NET/packages.lock.json a1b7f74094df05a858f16c6dab4d6a548bef325a958aeb3b8b0bcfb259c3c8ac
+
+Build
+-----
+  rsync -a --exclude bin/ --exclude obj/ --exclude .nuget-packages/ \
+    <working tree>/soulseek-wrapper/ <isolated copy>/soulseek-wrapper/
+  cd <isolated copy>/soulseek-wrapper
+  bash ./build_aar.sh --no-copy
+
+Two copies were built: final-a and final-b, different absolute paths.  Both
+logs ended with:
+
+  checked .../soulseek-wrapper.aar: 14 required AAR entries,
+  ISoulseekEventSink present, no R classes
+  BUILD COMPLETE
+    Size:  57M
+    ABI:   arm64-v8a armeabi-v7a x64
+
+AAR contents
+------------
+30 entries: AndroidManifest.xml, classes.jar, assets/machine.config and 27
+native libraries (9 per ABI).  classes.jar has 338 entries, contains
+soulseek/wrapper/ISoulseekEventSink.class and no Gradle-conflicting R classes.
+
+  AndroidManifest.xml                                        990  c70b1276e4e37e0eadf3d2dcd6e29546adb1a12fc99619fd212c2189499d8045
+  assets/machine.config                                    27626  2d2fccb3f1afe931f7f4df289caf9fcfa31578b4fb4e1f610d3530832848e70a
+  classes.jar                                             371930  cc62df16f191e5cb0dcc250b0da9f092c2f256e867aee4d348cd9fdd0a07b07b
+  jni/arm64-v8a/libSystem.Globalization.Native.so           71960  e25dac2c9a938aa407272c3db00150ba712ae46acede5d36bb32a017687a62dd
+  jni/arm64-v8a/libSystem.IO.Compression.Native.so        759440  e01fa705b7bcca30c5df413503f23cb8121cc4d78dee983ceebbc89d4f3aa01f
+  jni/arm64-v8a/libSystem.Native.so                       100808  b611987cdca65386bcb02e425343919ccb7aebb644f269092cccfb410b4f3d31
+  jni/arm64-v8a/libSystem.Security.Cryptography.Native.Android.so 164984  bb9e504fb6e9804ef586381c627a2fa0c88349e7163b28348fde2c3ce1aee1e4
+  jni/arm64-v8a/libassemblies.arm64-v8a.blob.so        21944064  6bbf20e3ad47c7994d832e877a3684f430c1e0aca42b6981ac33e4b0c9a92f89
+  jni/arm64-v8a/libmono-component-marshal-ilgen.so        36360  b7ad8b64d088c6d456021b1e13fc45015456c86e2f793d8439827c02edc1e002
+  jni/arm64-v8a/libmonodroid.so                          490040  100ce85072f234bbaefef7cc2e4e94e67394ebabed8c981ab1daefe6186c8deb
+  jni/arm64-v8a/libmonosgen-2.0.so                      3110072  480ea3ddc8a4e3ad15555c956b21e296e9a4b26ca2b024ea1e835fa86dc9437a
+  jni/arm64-v8a/libxamarin-app.so                        719312  7f2c204ed5637693ec607406d81002005285c28906683ec40e49c8a220f6ecc2
+  jni/armeabi-v7a/libSystem.Globalization.Native.so        54308  1dd3c297c9118341ad9d97af365f951db0d0d9949a88dfe2d03f69fdbcea362a
+  jni/armeabi-v7a/libSystem.IO.Compression.Native.so      692428  91ad6a35432eda1511c7e6ea4ec16d2e9899e88da4ba0acf10fa6fbd5b303e7c
+  jni/armeabi-v7a/libSystem.Native.so                      70076  43b64f83a898ae3f4c5c38c266a15507a855d160a876547e759c6c227188186b
+  jni/armeabi-v7a/libSystem.Security.Cryptography.Native.Android.so 116176  539fa8166fce679c28fa193fc83e6238582b90abf1a989569aab864dc6be420d
+  jni/armeabi-v7a/libassemblies.armeabi-v7a.blob.so    21900184  4cc6c09e8b42f03ff98a85f88c3ca72d70b18486f51c24ad724f2389da1da235
+  jni/armeabi-v7a/libmono-component-marshal-ilgen.so       24960  9be3f2c68087cc35e9a1970a7d535b3e421a53bf31754499803ba095bd3ab15f
+  jni/armeabi-v7a/libmonodroid.so                          370996  2ce513ddfb3a2978ce23fcee6f986acf1d01192b3133fc4afea774816a2939b9
+  jni/armeabi-v7a/libmonosgen-2.0.so                     2213440  7a21d447da4c97bc58b44753bddcad72cc5d065ec74855bd916779ed220de1f5
+  jni/armeabi-v7a/libxamarin-app.so                       548796  b46a85ae65baa2fca7b0a3f6e5767338eb8872750e2cabd210e084657d08510b
+  jni/x86_64/libSystem.Globalization.Native.so              69024  4f31529aecfc33e1cdf8bf547bc61e90f361bf8432648bc7fcee9a3924d4f422
+  jni/x86_64/libSystem.IO.Compression.Native.so            836696  64dfdb30752928ef3d77347959afcd55fe800cb8ccd5ab1394358bfa1524a70f
+  jni/x86_64/libSystem.Native.so                            99392  1b25c3687384cf501d6f22a88af5717affa91d36227394e048f4ad9148ef1a76
+  jni/x86_64/libSystem.Security.Cryptography.Native.Android.so 146352  f8d2e89e17c888e76bd72a8db965ee145a2d60918b560ba3816b60983f5789f0
+  jni/x86_64/libassemblies.x86_64.blob.so               21927096  b820a26dba45d199a899bd30ed0e6e29937ece449eb0f2d0bb11bb6da81d02ea
+  jni/x86_64/libmono-component-marshal-ilgen.so             37624  ea883ec79193f089b99515207304e710ce83a964fa58b5f59e998da5810b3f35
+  jni/x86_64/libmonodroid.so                               502760  2de0701480736913f09908b317d1e7d81b22f29b8a5cd3f9c320e2e666384bcf
+  jni/x86_64/libmonosgen-2.0.so                           3272616  d617489edccef38822ea727040c27a792343dc3b86a0719648ed14cbf66b0f45
+  jni/x86_64/libxamarin-app.so                             770024  b2e2cb296f7359ae55c83c0e2920ea446aa452f7a1dfca509764af56dfa50f9e
+
+Reproducibility changes
+-----------------------
+The following changes were required to make the AAR byte-identical:
+
+1. SoulseekWrapper.csproj and Soulseek.NET.csproj declare
+   RuntimeIdentifiers=android-arm64;android-arm;android-x64.  One locked
+   restore covers all three ABIs; each build overrides RuntimeIdentifiers to
+   the single RID being packaged.
+2. build_aar.sh and build_aar.ps1 pass:
+     -p:DebugType=none -p:DebugSymbols=false
+     -p:AndroidUseDesignerAssembly=false
+   The PDB id changes every compile and the SDK-generated
+   _Microsoft.Android.Resource.Designer.dll carries a wall-clock PE
+   timestamp/MVID.  The wrapper exposes no Android resources, so the separate
+   designer assembly is not needed.
+3. The generated AndroidManifest.xml comment contains the absolute project
+   path.  Both scripts replace the source root with "soulseek-wrapper" before
+   packaging.
+
+Before these changes two clean builds differed in MVID/PDB fields,
+libxamarin-app.so and the three libassemblies blobs.  After them the AAR is
+identical across build directories.
+
+Comparison with the committed Windows AAR
+-----------------------------------------
+The committed android/app/libs/soulseek-wrapper.aar was built on Windows with
+the Microsoft.Android.Sdk.Windows pack.  It is not byte-identical to the Linux
+AAR and must not be treated as the same artifact.  Its assembly-store blobs
+differ:
+
+  Windows arm64   d5d1bf36c1264e3fff400201a5ec230f7d031b63a082d9625803d89e085138e5
+  Linux   arm64   6bbf20e3ad47c7994d832e877a3684f430c1e0aca42b6981ac33e4b0c9a92f89
+  Windows arm    9a79cf68f286d0aa83f4711c6b070ba882d773c33a779cd00fced33aedfb0ad0
+  Linux   arm     4cc6c09e8b42f03ff98a85f88c3ca72d70b18486f51c24ad724f2389da1da235
+  Windows x86_64 5ecfea9c14fb6b46e8efa5799f77774362e1a09765ad49eefd8a72a72d0c8290
+  Linux   x86_64 b820a26dba45d199a899bd30ed0e6e29937ece449eb0f2d0bb11bb6da81d02ea
+
+Unsigned APK
+------------
+Built through tools/build_store_apk.ps1.  That script compiles env.json into
+build/env.release.json (GENIUS_TOKEN stripped, SHARE_BASE_URL normalized and
+checked against share-server and assetlinks.json), then passes
+--dart-define-from-file to Flutter:
+
+  tools\build_store_apk.ps1 `
+    -SoulseekAar build\linux-aar\soulseek-wrapper.aar `
+    -ExpectedAarSha256 2f4119c5f2ced75e57d88804061a2bbb0f177282fd846e1c006ce0a9fb6a9ad2
+
+Artifact:  build/app/outputs/flutter-apk/app-release-unsigned.apk
+Stable:    build/store/player-4.2.0-2039-unsigned.apk
+Size:      158,915,449 bytes
+SHA-256:   ed516211eddb047d5477cb55c4bc62be961a03c887c1932b1f09a216de47dbe2
+
+The script verified the unsigned state, package id and version, the complete
+Mono runtime for all three ABIs, the App Links filter, and that all three
+libassemblies blobs in the APK match the supplied AAR.  The public
+SHARE_BASE_URL host is present in lib/arm64-v8a/libapp.so,
+lib/armeabi-v7a/libapp.so and lib/x86_64/libapp.so, confirming that env.json
+was compiled into the Dart AOT snapshot.  A first manual flutter build that
+omitted env.json was discarded; its old -linux-aar.apk copy was removed.
+
+apksigner verify --verbose:
+  DOES NOT VERIFY
+  ERROR: Missing META-INF/MANIFEST.MF
+
+aapt2 dump badging:
+  package io.github.goddammit1.player
+  versionCode 2039, versionName 4.2.0
+  minSdkVersion 24, targetSdkVersion 36
+  native-code arm64-v8a, armeabi-v7a, x86_64
+
+Twenty-one of the 27 AAR .so entries are byte-identical inside the APK,
+including all three libassemblies.<abi>.blob.so stores.  The six exceptions
+are libmonodroid.so and libxamarin-app.so for each ABI, which AGP processes
+during APK packaging (for example libmonodroid.so 490,040 -> 409,424 bytes).
+The matching assembly stores identify the Linux AAR; the committed Windows
+AAR would have produced the different hashes listed above.
+
+The APK DEX contains soulseek.wrapper.SoulseekBridge and
+soulseek.wrapper.ISoulseekEventSink (apkanalyzer dex packages).
+
+The normal signed release path was checked with the canonical script:
+
+  tools\build_release.ps1
+
+It compiled the same env.json defines, used the committed AAR (store hashes
+d5d1bf36..., 9a79cf68..., 5ecfea9c...), passed the package/Mono/App Links
+checks, and reported the existing release certificate
+42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08.
+Signed APK: build/app/outputs/flutter-apk/app-release.apk, 158,927,817 bytes,
+SHA-256 049b852706df69953a068f47a84fd4c598591d859724dfceea6f801822829fe7.
+
+Device smoke test
+-----------------
+Device:  OnePlus PLC110, Android 16 (SDK 36), arm64-v8a, debug package
+         io.github.goddammit1.player.debug, versionCode 2039
+Build:   flutter build apk --debug --no-pub
+         --dart-define-from-file=build/env.release.json
+         --android-project-arg=player.soulseekAar=.../soulseek-wrapper.aar
+         (the connection/search screenshots were captured from the first
+         debug build of the same AAR; the env.json rebuild was reinstalled
+         and rechecked for runtime load)
+Install: adb install -r .../app-debug.apk -> Success
+PID:     2605 (first debug build), 5879 (env.json rebuild)
+
+Logcat:
+  D/DOTNET  AndroidCryptoNative_InitLibraryOnLoad
+  D/nativeloader  Load .../lib/arm64-v8a/libmonodroid.so ... ok
+  I/SoulseekPlugin  onAttachedToEngine: channels registered
+  I/SoulseekPlugin  EventChannel onListen
+  I/SoulseekFgService  initializeComponents: bridge, cache, transfer manager ready
+
+UI:
+  Soulseek screen shows "Подключено как user_daf676f4".
+  Screenshot: plans/evidence/fdroid-device-connected.png
+
+  Search for "Radiohead" returned peer results, including a track attributed
+  to user6187238388; no ClientNotReadyException after connecting.
+  Screenshot: plans/evidence/fdroid-device-search.png
+  Filtered log: plans/evidence/fdroid-device-smoke.txt
+
+Not yet proven: playback from a controlled peer while the transfer is still in
+progress, a playlist restart, and the same path after an update from 2039.
+Those remain part of the store-APK acceptance item.
+
+Changes under test (working tree, not committed at the time of the build)
+-------------------------------------------------------------------------
+  323aeaa97761cabbda4c90dc233eb385b22aa6ead0cf3b9c0a2f2ccbedfab1d0  soulseek-wrapper/build_aar.sh
+  9b937f74ae91c18491c470a2965261de9fbc7606caa7bb991979dd6590602627  soulseek-wrapper/build_aar.ps1
+  fc192898b0fddbf7059adc69686f80b22861419e24666f2bd203b5a00dba2408  soulseek-wrapper/SoulseekWrapper.csproj
+  c4f0fd2568eebdb89b2fe0f310a9a7df1a36720cb7056b59963d1048f737dff0  soulseek-wrapper/Soulseek.NET/Soulseek.NET.csproj
+  d17f831b11e27b2e13159562daf6fea1feeea11913d161ce0e2b7de467159b37  soulseek-wrapper/packages.lock.json
+  a1b7f74094df05a858f16c6dab4d6a548bef325a958aeb3b8b0bcfb259c3c8ac  soulseek-wrapper/Soulseek.NET/packages.lock.json
+  488b732858a6a92aeae35bcb12b69c07fcfafd295a0b36ad80864f104cb80fc6  android/app/build.gradle.kts
+  2a5a41d922f35cec5d8d2bade89787796bcf935652b619a1b47dd566ef148e68  tools/build_release.ps1
+  f8da5573eba7f060fdb1811d9bac8b6a04510786085271b220ea310926174ba2  tools/build_store_apk.ps1

@@ -173,7 +173,8 @@ if (-not $apkanalyzer) {
 # failed or split build cannot be reported as success using a stale APK.
 $apkDir = Join-Path $root 'build\app\outputs\flutter-apk'
 New-Item -ItemType Directory -Force -Path $apkDir | Out-Null
-$staleApks = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue)
+$staleApks = @(Get-ChildItem -Path $apkDir -Filter '*-release.apk' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notlike '*unsigned*' })
 if ($staleApks.Count -gt 0) {
     Write-Host 'Removing previous release APK outputs to avoid a stale success report:' -ForegroundColor Yellow
     $staleApks | ForEach-Object {

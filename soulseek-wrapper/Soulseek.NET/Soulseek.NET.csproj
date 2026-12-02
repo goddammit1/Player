@@ -4,6 +4,9 @@
     <!-- Модифицированная Soulseek.NET v10.0.2 (SeekerAndroid).
          netstandard2.0 совместим с .NET Android (net9.0-android). -->
     <TargetFrameworks>netstandard2.1;netstandard2.0</TargetFrameworks>
+    <!-- RID-набор должен совпадать с wrapper-проектом, иначе locked restore
+         не создаёт RID-цели для ProjectReference. -->
+    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
     <LangVersion>9.0</LangVersion>
     <IsPackable>false</IsPackable>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>

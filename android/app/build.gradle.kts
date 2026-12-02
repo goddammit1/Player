@@ -15,6 +15,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Магазинные сборки: -Pplayer.unsigned=true собирает release без подписи,
+// -Pplayer.soulseekAar=<path> подставляет AAR из проверенного Linux-прогона
+// вместо закоммиченного android/app/libs/soulseek-wrapper.aar.
+val unsignedBuild = providers.gradleProperty("player.unsigned").orNull == "true"
+val externalSoulseekAar = providers.gradleProperty("player.soulseekAar").orNull
+
 
 android {
     // Внутреннее пространство Kotlin/JNI оставлено прежним: имена нативных
@@ -83,12 +89,16 @@ android {
             // случайно не раздать debug-подписанный APK: у debug-keystore
             // на каждой машине свой сертификат, и такой APK не встанет
             // поверх у пользователей (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
-            if (!keystorePropertiesFile.exists()) {
+            // Исключение — явная unsigned-сборка для магазина/F-Droid.
+            if (!keystorePropertiesFile.exists() && !unsignedBuild) {
                 throw GradleException(
-                    "android/key.properties не найден. Release-сборка требует постоянный release-keystore."
+                    "android/key.properties не найден. Release-сборка требует постоянный release-keystore. " +
+                        "Для unsigned-сборки добавьте -Pplayer.unsigned=true."
                 )
             }
-            signingConfig = signingConfigs.getByName("release")
+            if (!unsignedBuild) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }
@@ -106,11 +116,21 @@ dependencies {
     // (управление громкостью в фоне и на локскрине через MediaSession).
     implementation("androidx.media:media:1.7.0")
 
-    // Soulseek .NET wrapper (AAR) — собирается из soulseek-wrapper/ через build_aar.ps1
-    // и копируется в android/app/libs/. Содержит SoulseekBridge (JNI-вызываемый адаптер
-    // протокола Soulseek). Аудиобайты остаются в нативном слое; через Platform Channel
-    // идут только метаданные и команды.
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
+    // Soulseek .NET wrapper (AAR) — собирается из soulseek-wrapper/ через build_aar.sh/.ps1.
+    // По умолчанию берётся закоммиченный android/app/libs/soulseek-wrapper.aar.
+    // -Pplayer.soulseekAar=<path> подставляет AAR из проверенного Linux-прогона
+    // и полностью исключает AAR из libs, чтобы в APK попал ровно один.
+    if (externalSoulseekAar != null) {
+        val soulseekAar = file(externalSoulseekAar)
+        require(soulseekAar.isFile) {
+            "player.soulseekAar не указывает на файл: ${soulseekAar.absolutePath}"
+        }
+        logger.lifecycle("Soulseek AAR: external ${soulseekAar.absolutePath}")
+        implementation(files(soulseekAar))
+    } else {
+        logger.lifecycle("Soulseek AAR: bundled android/app/libs")
+        implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
+    }
 
     // MasterKey / EncryptedSharedPreferences для SecureStorageDiagnostics.
     // Та же версия, что у flutter_secure_storage 9.2.4 — библиотека уже в
