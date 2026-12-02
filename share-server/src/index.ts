@@ -7,7 +7,7 @@ import { gunzip, gunzipLimited, gzip, readBodyLimited } from "./gzip";
 import { HttpError, errorJson, json } from "./http";
 import { ID_PATTERN, canonicalJson } from "./id";
 import { MAX_COMPRESSED_BYTES, MAX_DECOMPRESSED_BYTES } from "./limits";
-import { htmlResponse, renderNotFoundPage, renderPlaylistPage } from "./page";
+import { htmlResponse, renderNotFoundPage, renderPlaylistPage, resolvePageLanguage } from "./page";
 import { enforceGlobalLimit, enforceRateLimits, tooMany } from "./rate-limit";
 import { loadSnapshot, loadSnapshotGzip, saveSnapshot, snapshotCacheControl } from "./storage";
 import { sanitizePayload, validatePayload, type SharePayload } from "./validate";
@@ -232,16 +232,22 @@ function withCacheStatus(response: Response, status: string): Response {
 }
 
 async function getPage(id: string, request: Request, env: Env): Promise<Response> {
+  const language = resolvePageLanguage(request.headers.get("accept-language"));
   const stored = ID_PATTERN.test(id) ? await loadSnapshot(env.PLAYLISTS, id) : null;
   if (stored === null) {
-    return htmlResponse(renderNotFoundPage(env.DOWNLOAD_URL), 404, { cacheControl: "no-store" });
+    return htmlResponse(renderNotFoundPage(env.DOWNLOAD_URL, language), 404, { cacheControl: "no-store" });
   }
   const base = publishedBaseUrl(env, isTrustedGateway(request, env));
   // Without an accepted public origin, omit og:url instead of advertising
   // the workers.dev origin the request came through.
   const pageUrl = base === null ? null : `${base}/p/${id}`;
   return htmlResponse(
-    renderPlaylistPage(stored.payload, { id, pageUrl, downloadUrl: env.DOWNLOAD_URL }),
+    renderPlaylistPage(stored.payload, {
+      id,
+      pageUrl,
+      downloadUrl: env.DOWNLOAD_URL,
+      language,
+    }),
     200,
     {
       cacheControl: snapshotCacheControl(stored.createdAtMs, {

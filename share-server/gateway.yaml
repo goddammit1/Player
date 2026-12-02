@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: Player share-server gateway
-  version: 1.4.0
+  version: 1.4.1
 x-yc-apigateway:
   variables:
     # Секрет доверенной границы. Должен совпадать с секретом Worker
@@ -182,6 +182,11 @@ paths:
           required: false
           schema:
             type: string
+        - name: Accept-Language
+          in: header
+          required: false
+          schema:
+            type: string
         - name: User-Agent
           in: header
           required: false
@@ -196,6 +201,7 @@ paths:
           Connection: ''
           X-Gateway-Token: ${var.gateway_token}
           Accept: '{Accept}'
+          Accept-Language: '{Accept-Language}'
         omitEmptyHeaders: true
         timeouts:
           connect: 5
@@ -208,6 +214,11 @@ paths:
           schema:
             type: string
         - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: Accept-Language
           in: header
           required: false
           schema:
@@ -227,6 +238,7 @@ paths:
           Connection: ''
           X-Gateway-Token: ${var.gateway_token}
           Accept: '{Accept}'
+          Accept-Language: '{Accept-Language}'
         omitEmptyHeaders: true
         timeouts:
           connect: 5

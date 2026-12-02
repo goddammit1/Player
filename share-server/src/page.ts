@@ -6,10 +6,72 @@ export interface PageContext {
   /** Canonical public link; null when PUBLIC_BASE_URL is not configured. */
   pageUrl: string | null;
   downloadUrl: string;
+  /** Interface language for the public page; English when omitted. */
+  language?: "en" | "ru";
 }
 
 /** Схема deep link плеера (см. AndroidManifest.xml и ShareLinkHandler). */
 export const APP_SCHEME = "playerapp";
+
+type PageLanguage = "en" | "ru";
+
+/**
+ * Выбирает язык страницы по `Accept-Language` с учётом q-весов.
+ * Поддерживаются `en` и `ru` в любом регионе (`ru-RU`, `en-US`).
+ * При равном весе побеждает более ранний тег, при отсутствии совпадений —
+ * английский. `q=0` означает «язык не принимается».
+ */
+export function resolvePageLanguage(header: string | null | undefined): PageLanguage {
+  if (!header) return "en";
+
+  const explicit = new Map<PageLanguage, { quality: number; order: number }>();
+  const mentioned = new Set<PageLanguage>();
+  let wildcard: { quality: number; order: number } | null = null;
+
+  for (const [order, entry] of header.split(",").entries()) {
+    const [rawTag, ...params] = entry.split(";");
+    const tag = rawTag.trim().toLowerCase();
+    if (!tag) continue;
+
+    let quality = 1;
+    for (const param of params) {
+      const [name, value] = param.split("=");
+      if (name?.trim().toLowerCase() !== "q") continue;
+      const parsed = Number.parseFloat(value?.trim() ?? "");
+      quality = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), 1) : 0;
+    }
+    if (tag === "*") {
+      if (quality > 0) wildcard = { quality, order };
+      continue;
+    }
+
+    const primary = tag.split("-")[0];
+    if (primary !== "en" && primary !== "ru") continue;
+    mentioned.add(primary);
+    if (quality <= 0) continue;
+    const previous = explicit.get(primary);
+    if (previous === undefined || quality > previous.quality) {
+      explicit.set(primary, { quality, order });
+    }
+  }
+
+  const candidates: Array<{ language: PageLanguage; quality: number; order: number }> = [];
+  for (const [language, value] of explicit) {
+    candidates.push({ language, ...value });
+  }
+  if (wildcard !== null) {
+    const fallback = wildcard;
+    for (const language of ["en", "ru"] as const) {
+      if (!mentioned.has(language)) {
+        candidates.push({ language, ...fallback });
+      }
+    }
+  }
+  if (candidates.length === 0) return "en";
+
+  candidates.sort((a, b) => b.quality - a.quality || a.order - b.order);
+  return candidates[0].language;
+}
 
 // Скриптов на странице нет, поэтому CSP запрещает их совсем.
 const CSP =
@@ -29,16 +91,21 @@ export function htmlResponse(
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       "cache-control": opts.cacheControl,
+      "vary": "Accept-Language",
     },
   });
 }
 
 export function renderPlaylistPage(payload: SharePayload, ctx: PageContext): string {
   const { name, tracks } = payload.playlist;
+  const language = ctx.language ?? "en";
+  const ru = language === "ru";
   const cover = tracks.find((t) => t.artwork_url)?.artwork_url;
   const artists = [...new Set(tracks.map((t) => t.artist).filter((a) => a.trim()))].slice(0, 4);
+  const trackWord = (n: number) =>
+    ru ? pluralRu(n, "трек", "трека", "треков") : n === 1 ? "track" : "tracks";
   const description =
-    `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}` +
+    `${tracks.length} ${trackWord(tracks.length)}` +
     (artists.length ? ` · ${artists.join(", ")}` : "");
 
   const shown = tracks.slice(0, PAGE_TRACK_LIMIT);
@@ -56,6 +123,7 @@ export function renderPlaylistPage(payload: SharePayload, ctx: PageContext): str
     .join("");
 
   return layout({
+    language,
     title: name,
     head: `
   <meta property="og:type" content="music.playlist">
@@ -69,38 +137,54 @@ export function renderPlaylistPage(payload: SharePayload, ctx: PageContext): str
   <header>
     ${cover ? `<img class="cover" src="${esc(cover)}" alt="">` : `<div class="cover ph"></div>`}
     <div>
-      <p class="kicker">Playlist</p>
+      <p class="kicker">${ru ? "Плейлист" : "Playlist"}</p>
       <h1>${esc(name)}</h1>
       <p class="sub">${esc(description)}</p>
       <div class="actions">
-        <a class="btn primary" href="${APP_SCHEME}://p/${ctx.id}">Open in Player</a>
-        <a class="btn" href="${esc(ctx.downloadUrl)}">Download Player</a>
+        <a class="btn primary" href="${APP_SCHEME}://p/${ctx.id}">${ru ? "Открыть в Player" : "Open in Player"}</a>
+        <a class="btn" href="${esc(ctx.downloadUrl)}">${ru ? "Скачать Player" : "Download Player"}</a>
       </div>
     </div>
   </header>
   <ol class="tracks">${rows}</ol>
-  ${rest > 0 ? `<p class="more">and ${rest} more ${rest === 1 ? "track" : "tracks"} — open in Player to see all</p>` : ""}`,
+  ${rest > 0 ? `<p class="more">${ru ? `и ещё ${rest} ${trackWord(rest)} — откройте в Player, чтобы увидеть все` : `and ${rest} more ${trackWord(rest)} — open in Player to see all`}</p>` : ""}`,
   });
 }
 
-export function renderNotFoundPage(downloadUrl: string): string {
+export function renderNotFoundPage(downloadUrl: string, language: PageLanguage = "en"): string {
+  const ru = language === "ru";
   return layout({
-    title: "Playlist not found",
+    language,
+    title: ru ? "Плейлист не найден" : "Playlist not found",
     head: "",
     body: `
   <header class="empty">
     <div>
-      <h1>Playlist not found</h1>
-      <p class="sub">The link is broken or the playlist was never shared.</p>
-      <div class="actions"><a class="btn" href="${esc(downloadUrl)}">Download Player</a></div>
+      <h1>${ru ? "Плейлист не найден" : "Playlist not found"}</h1>
+      <p class="sub">${ru ? "Ссылка повреждена или плейлист никогда не публиковался." : "The link is broken or the playlist was never shared."}</p>
+      <div class="actions"><a class="btn" href="${esc(downloadUrl)}">${ru ? "Скачать Player" : "Download Player"}</a></div>
     </div>
   </header>`,
   });
 }
 
-function layout(p: { title: string; head: string; body: string }): string {
+/** Русские формы 1/2–4/5+ с исключениями 11–14. */
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function layout(p: {
+  language: "en" | "ru";
+  title: string;
+  head: string;
+  body: string;
+}): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="${p.language}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
