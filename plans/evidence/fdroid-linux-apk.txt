@@ -1,0 +1,128 @@
+Linux full store APK: clean build and path-dependent reproducibility
+=====================================================================
+
+Date:   2 December 2026
+Source: commit f06c1c3, exported with `git archive` (no build artifacts,
+        no .dart_tool, no android/key.properties)
+Host:   WSL2 Ubuntu 24.04.4 LTS, x86_64, 12 cores, 15 GiB RAM, ext4
+
+Toolchain
+---------
+Flutter                3.41.6 stable, Dart 3.11.4, engine 425cfb54d0
+Gradle                 8.14 (wrapper)
+Android Gradle Plugin  8.11.1
+Kotlin                 2.1.20
+JDK                    Eclipse Temurin 17.0.21.1+2
+Android platform       36 (revision 2) and 34 (revision 3)
+Android build-tools    36.0.0
+Android platform-tools 37.0.3
+Android NDK            28.2.13676358
+CMake                  3.22.1
+Linux AAR              build/linux-aar/soulseek-wrapper.aar
+                       SHA-256 2f4119c5f2ced75e57d88804061a2bbb0f177282fd846e1c006ce0a9fb6a9ad2
+Flutter archive        https://storage.googleapis.com/flutter_infra_release/
+                       releases/stable/linux/flutter_linux_3.41.6-stable.tar.xz
+                       (1,444 MiB)
+
+Platform 34 was installed by Gradle during the first build; some plugin
+requests compileSdk 34.  The F-Droid SDK image must contain both platforms 34
+and 36, not only the platform used by the app module.
+
+Build command
+-------------
+  flutter build apk --release \
+    --dart-define-from-file=env.release.json \
+    --dart-define=STORE_BUILD=true \
+    --android-project-arg=player.unsigned=true \
+    --android-project-arg=player.store=true \
+    --android-project-arg=player.soulseekAar=<linux-aar>
+
+`env.release.json` contains only the public SHARE_BASE_URL; GENIUS_TOKEN is
+not present.  `android/key.properties` is absent, so the build cannot sign the
+APK.  The Gradle property `player.store=true` applies the store manifest
+overlay (no installer permission or update FileProvider).
+
+Result
+------
+  build/app/outputs/flutter-apk/app-release.apk
+  size:    158,800,757 bytes
+  SHA-256: 09b5ad72543b9fd14362a84fc7ad786e4d50ad2131962acc06a7e511a7745eec
+
+Cold build: 592.3 s (downloads Gradle 8.14, Maven dependencies and platform 34).
+Clean rebuild in the same absolute path: 77.9 s, identical SHA-256.
+
+Checks on the APK
+-----------------
+- package io.github.goddammit1.player, versionName 4.2.0, versionCode 2039;
+  minSdk 24, targetSdk 36, compileSdk 36.
+- native-code: arm64-v8a, armeabi-v7a, x86_64.
+- merged manifest: no REQUEST_INSTALL_PACKAGES, no update_file_provider;
+  the autoVerify https filter for the public host and /p/.......... is present.
+- assembly stores match the Linux AAR byte-for-byte:
+    arm64-v8a   6bbf20e3ad47c7994d832e877a3684f430c1e0aca42b6981ac33e4b0c9a92f89
+    armeabi-v7a 4cc6c09e8b42f03ff98a85f88c3ca72d70b18486f51c24ad724f2389da1da235
+    x86_64      b820a26dba45d199a899bd30ed0e6e29937ece449eb0f2d0bb11bb6da81d02ea
+- libapp.so for every ABI contains the public SHARE_BASE_URL.
+- libapp.so for every ABI lacks the updater strings Player-Updater,
+  releases/latest/download/version.json and app-release.apk.
+- libmonodroid.so, libmonosgen-2.0.so and libSystem.Native.so are present for
+  every ABI.
+
+Reproducibility
+---------------
+Same absolute path, clean rebuild: identical APK (09b5ad72...).  The first
+build was cold and the rebuild used a warm Gradle cache, so cache state and
+build time do not affect the output.
+
+Different absolute path (`...-f06c1c3-b`): same 529 entries and the same
+158,800,757-byte size, but SHA-256
+c64dce133ef961fe82e9195991df5847154feaa1aee81a786307ed94c6526a18.
+Nine native libraries differ; everything else is identical, including
+AndroidManifest.xml, classes.dex, resources.arsc, all assembly stores and
+libmonodroid.so:
+
+  library                         differing bytes   first offset
+  lib/arm64-v8a/libapp.so             2,870,017           485
+  lib/armeabi-v7a/libapp.so           1,643,333           101
+  lib/x86_64/libapp.so                3,464,743           153
+  lib/*/libvibra.so                          20     737 or 509
+  lib/*/libdartjni.so                        20     737 or 509
+
+The 20-byte differences in libvibra.so and libdartjni.so are exactly the
+.note.gnu.build-id section; the rest of each ELF is identical.  libapp.so
+contains the absolute source path in the AOT snapshot, for example:
+
+  file:///home/goddammit/player-full-src-f06c1c3/.dart_tool/flutter_build/
+  dart_plugin_registrant.dart
+
+The differing range in libapp.so spans .rodata and .text, not only that
+string.  The build is deterministic for a fixed absolute path; the path is the
+only observed variable.  F-Droid's buildserver uses a fixed path, so its own
+rebuilds are self-consistent.  Matching a developer build to F-Droid requires
+the same absolute path (or a path-normalization step); otherwise the nine
+native libraries differ.
+
+Comparison with the Windows store APK
+-------------------------------------
+Windows store APK: d39abfb4b0a58266519b4980dbed9b20aa0e6dd16c5767d701898db5e675934f
+(158,800,341 bytes).  Both APKs have 529 entries with the same names;
+AndroidManifest.xml, classes.dex, resources.arsc, all assembly stores and
+libmonodroid.so are byte-identical.  Differences:
+- libapp.so (Dart AOT host difference) and libvibra.so/libdartjni.so
+  (native host toolchain) differ.
+- assets/NOTICE, assets/flutter_assets/LICENSE,
+  assets/flutter_assets/THIRD_PARTY_NOTICES.md and the AAR NOTICE use CRLF on
+  Linux and LF on Windows; after CRLF normalization the text is identical.
+
+The Linux APK is the reference for the F-Droid recipe.
+
+Recipe notes
+------------
+- The recipe must pass player.unsigned=true, player.store=true,
+  STORE_BUILD=true, the public SHARE_BASE_URL and the Linux AAR path.
+- The SDK image needs platforms 34 and 36, build-tools 36.0.0,
+  NDK 28.2.13676358 and CMake 3.22.1.
+- Flutter 3.41.6, Gradle 8.14 and the pub/Maven dependencies were downloaded
+  during the build; the F-Droid buildserver needs them pre-seeded or an
+  approved network phase.
+- The committed Windows AAR must not be an input of the recipe.
