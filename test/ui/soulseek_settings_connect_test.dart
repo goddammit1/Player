@@ -2734,11 +2734,7 @@ void main() {
           await tester.pumpAndSettle();
 
           await tester.tap(find.text('Connect'));
-          for (var i = 0; i < 40 && startServiceCalls < 1; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-            await tester.pump();
-          }
-          await tester.pump();
+          await until(tester, () => startServiceCalls >= 1);
           expect(startServiceCalls, 1);
           expect(connectCalls, 0);
 
@@ -2750,19 +2746,13 @@ void main() {
           await tester.enterText(find.byType(TextField).at(1), 'newpass');
           await tester.pump();
           await tester.tap(find.text('Connect'));
-          for (var i = 0; i < 40 && startServiceCalls < 2; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-            await tester.pump();
-          }
+          await until(tester, () => startServiceCalls >= 2);
           expect(startServiceCalls, 2);
 
           // Старый startService завершается уже после нового Connect:
           // старый логин не должен уйти в натив.
           startServiceGate!.complete();
-          for (var i = 0; i < 40 && connectCalls == 0; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-            await tester.pump();
-          }
+          await until(tester, () => connectCalls >= 1);
           connectReply.complete({'username': 'newuser', 'state': 'CONNECTED'});
           for (var i = 0; i < 40; i++) {
             await Future<void>.delayed(const Duration(milliseconds: 50));
