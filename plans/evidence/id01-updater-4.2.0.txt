@@ -1,0 +1,19 @@
+ID-01, встроенный апдейтер 4.1.0
+Дата: 2026-12-02
+Устройство: OnePlus PLC110, Android 16
+Старая установка: com.player.player, 4.1.0 (versionCode 38)
+Новый релиз: v4.2.0, io.github.goddammit1.player 4.2.0 (versionCode 2039)
+
+Проверка:
+- `releases/latest` отдаёт v4.2.0; `releases/latest/download/version.json` — HTTP 200,
+  version 4.2.0, ссылки на v4.2.0.
+- В старом Player 4.1.0: Settings → About → Check for updates.
+- Диалог показал «Update 4.2.0» и «Installed: 4.1.0».
+- В теле диалога до установки видны заметки релиза: шаг
+  «Перед установкой: сохраните бэкап» / Export everything, раздел «После
+  установки», «Что нового» и «Установка» (Obtainium / Play Protect /
+  SmartScreen), SHA-256 APK `b3610514…`.
+- Установка из старого апдейтера не запускалась: диалог закрыт кнопкой Later,
+  чтобы не дублировать уже установленный новый пакет.
+
+Скриншот: plans/evidence/id01_updater_4.2.0.png

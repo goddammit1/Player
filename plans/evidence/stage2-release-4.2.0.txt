@@ -1,0 +1,20 @@
+Этап 2, публикация v4.2.0
+Дата: 2026-12-02
+Тег: v4.2.0 -> 888babbf8ade917b458e76e76a52bb4df3712fc9
+Релиз: https://github.com/goddammit1/Player/releases/tag/v4.2.0
+Время публикации: 2026-12-02T15:59:08Z
+
+Проверки после публикации:
+- releases/latest: v4.2.0.
+- releases/latest/download/version.json: HTTP 200, version 4.2.0, tag v4.2.0,
+  ссылки на /releases/download/v4.2.0/app-release.apk и player-windows-x64.zip.
+- SHA-256 version.json: 8178da1d3b1fdb07532f500c0eae9d2a8340b6f5b78fdc77995acea22b32e101.
+- SHA256SUMS.txt: HTTP 200; APK b3610514…, ZIP b5779c33…, version.json 8178da1d….
+- APK: 158 928 325 Б; Windows ZIP: 73 721 605 Б.
+- Windows ZIP скачан по публичной ссылке, SHA совпал; player.exe запустился,
+  окно Player, процесс отвечает.
+- SRC-03: Settings -> Network показывает Applied: no proxy,
+  Direct/HTTP/SOCKS5, Save, Reset; переключение не падает.
+- Старые пакеты com.player.player и com.player.player.debug удалены.
+  На устройстве оставлены io.github.goddammit1.player (4.2.0/2039)
+  и io.github.goddammit1.player.debug.

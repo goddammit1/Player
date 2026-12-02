@@ -1,0 +1,24 @@
+DIST-01, приёмка опубликованного APK 4.2.0
+Дата: 2026-12-02
+Устройство: OnePlus PLC110, Android 16
+Пакет: io.github.goddammit1.player, 4.2.0 (versionCode 2039)
+
+Скачивание:
+- URL: https://github.com/goddammit1/Player/releases/latest/download/app-release.apk
+- SHA-256: b36105141c2036edaaa6857a1c7aa69e58bd11d81e86a06152bb6d5d7a9dbb9d
+- Совпал с SHA256SUMS.txt опубликованного релиза.
+- Подпись: 42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+- aapt: package io.github.goddammit1.player, versionCode 2039, versionName 4.2.0.
+- apkanalyzer: autoVerify=true, host d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net,
+  pathPattern /p/..........
+
+Установка и App Links:
+- APK установлен поверх split-APK 4.1.0/2038; данные сохранились.
+- pm get-app-links: Domain verification state verified.
+- Холодная и тёплая https://.../p/MT4YnFEV26 открыли Player/MainActivity
+  и диалог Cancel / Import / Dismiss.
+- /p/, /p/abcd и /p/MT4YnFEV26/extra открыли Yandex Browser, не Player.
+- /p/abcdefghij (10 символов) открыл Player и показал
+  «Import failed — Playlist not found».
+- Страница плейлиста: Download Player ведёт на
+  https://github.com/goddammit1/Player/releases/latest.
