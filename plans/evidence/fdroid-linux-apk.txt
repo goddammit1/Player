@@ -65,6 +65,8 @@ Checks on the APK
 - libapp.so for every ABI contains the public SHARE_BASE_URL.
 - libapp.so for every ABI lacks the updater strings Player-Updater,
   releases/latest/download/version.json and app-release.apk.
+  The literal version.json remains in the diagnostic "version.json has no
+  version." The shared localization mapping contains this diagnostic.
 - libmonodroid.so, libmonosgen-2.0.so and libSystem.Native.so are present for
   every ABI.
 
@@ -96,11 +98,12 @@ contains the absolute source path in the AOT snapshot, for example:
   dart_plugin_registrant.dart
 
 The differing range in libapp.so spans .rodata and .text, not only that
-string.  The build is deterministic for a fixed absolute path; the path is the
-only observed variable.  F-Droid's buildserver uses a fixed path, so its own
-rebuilds are self-consistent.  Matching a developer build to F-Droid requires
-the same absolute path (or a path-normalization step); otherwise the nine
-native libraries differ.
+string. The same-path comparison demonstrates determinism in the tested Linux
+environment. The different-path comparison demonstrates path sensitivity.
+A developer-signed release must still pass F-Droid's comparison with the
+actual buildserver output. Matching or normalizing the source path addresses
+the observed path differences. The buildserver and CI environments have yet
+to be tested. With F-Droid signing, publication uses the buildserver output.
 
 Comparison with the Windows store APK
 -------------------------------------
@@ -110,9 +113,15 @@ AndroidManifest.xml, classes.dex, resources.arsc, all assembly stores and
 libmonodroid.so are byte-identical.  Differences:
 - libapp.so (Dart AOT host difference) and libvibra.so/libdartjni.so
   (native host toolchain) differ.
-- assets/NOTICE, assets/flutter_assets/LICENSE,
-  assets/flutter_assets/THIRD_PARTY_NOTICES.md and the AAR NOTICE use CRLF on
-  Linux and LF on Windows; after CRLF normalization the text is identical.
+- Six text entries match after line-ending normalization. Four use CRLF on
+  Linux and LF on Windows: assets/NOTICE, assets/flutter_assets/LICENSE,
+  assets/flutter_assets/THIRD_PARTY_NOTICES.md and
+  assets/flutter_assets/soulseek-wrapper/NOTICE. Two
+  META-INF/services/kotlinx.coroutines.android.* descriptors use LF on Linux
+  and CRLF on Windows.
+- assets/flutter_assets/NOTICES.Z also differs after decompression and
+  line-ending normalization. In total, 16 ZIP entries differ between Linux
+  and Windows: nine native libraries and seven other entries.
 
 The Linux APK is the reference for the F-Droid recipe.
 
@@ -120,8 +129,9 @@ Recipe notes
 ------------
 - The recipe must pass player.unsigned=true, player.store=true,
   STORE_BUILD=true, the public SHARE_BASE_URL and the Linux AAR path.
-- The SDK image needs platforms 34 and 36, build-tools 36.0.0,
-  NDK 28.2.13676358 and CMake 3.22.1.
+- The full APK step uses platforms 34 and 36, build-tools 36.0.0,
+  NDK 28.2.13676358 and CMake 3.22.1. The end-to-end recipe also needs
+  platform 35 and build-tools 35.0.0 for the AAR step.
 - Flutter 3.41.6, Gradle 8.14 and the pub/Maven dependencies were downloaded
   during the build; the F-Droid buildserver needs them pre-seeded or an
   approved network phase.

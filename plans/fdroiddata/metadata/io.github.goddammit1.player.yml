@@ -1,0 +1,61 @@
+# Local draft for build 2039. The source commit and build inputs need to be
+# available to the F-Droid buildserver before submitting this recipe.
+Categories:
+  - Multimedia
+License: GPL-3.0-only
+SourceCode: https://github.com/goddammit1/Player
+IssueTracker: https://github.com/goddammit1/Player/issues
+AntiFeatures:
+  - NonFreeNet
+
+MaintainerNotes: |-
+  The Soulseek bridge is compiled from source into an AAR with a locked
+  restore from the vendored nuget-offline feed. The build needs .NET 9 SDK
+  with the Android workload and Mono packs, JDK 17, Flutter 3.41.6, Android
+  platforms 34/35/36, build-tools 35.0.0/36.0.0, NDK 28.2.13676358 and
+  CMake 3.22.1. The store variant removes REQUEST_INSTALL_PACKAGES and the
+  update FileProvider. Full APKs are deterministic only for a fixed absolute
+  source path: libapp.so embeds the path and the native build IDs are
+  path-sensitive. The packager questions record the open provisioning items.
+
+RepoType: git
+Repo: https://github.com/goddammit1/Player.git
+
+Builds:
+  - versionName: 4.2.0
+    versionCode: 2039
+    commit: f06c1c30c2680ea83dcf286e0bab263ef5c83451
+    output: build/app/outputs/flutter-apk/app-release.apk
+    srclibs:
+      - flutter@3.41.6
+    rm:
+      - android/app/libs/soulseek-wrapper.aar
+    scanignore:
+      - soulseek-wrapper/nuget-offline
+    prebuild:
+      - >-
+        printf '%s\n'
+        '{"SHARE_BASE_URL":"https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net"}'
+        > env.release.json
+    build:
+      # Provision the accepted .NET SDK, Android workload, Mono packs and JDK
+      # in the build environment. See the accompanying packager questions.
+      - export ANDROID_HOME="$$SDK$$" ANDROID_SDK_ROOT="$$SDK$$"
+      - command -v dotnet
+      - command -v java
+      - (cd soulseek-wrapper && bash ./build_aar.sh --no-copy)
+      - aar="$PWD/soulseek-wrapper/bin/Release/soulseek-wrapper.aar"
+      - test -f "$aar"
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
+      - >-
+        $$flutter$$/bin/flutter build apk --release --no-pub
+        --dart-define-from-file=env.release.json
+        --dart-define=STORE_BUILD=true
+        --android-project-arg=player.unsigned=true
+        --android-project-arg=player.store=true
+        --android-project-arg="player.soulseekAar=$aar"
+    ndk: 28.2.13676358
+
+AutoUpdateMode: None
+UpdateCheckMode: Static
