@@ -1,0 +1,73 @@
+Unsigned store APK staging and signed/unsigned coexistence
+=========================================================
+
+Date: 2 December 2026
+Host: Windows, Flutter 3.41.6, Android Gradle Plugin 8.11.1,
+      Android build-tools 37.0.0
+
+Input
+-----
+Soulseek AAR: build/linux-aar/soulseek-wrapper.aar
+SHA-256:      2f4119c5f2ced75e57d88804061a2bbb0f177282fd846e1c006ce0a9fb6a9ad2
+
+Store build
+-----------
+Command:
+
+  powershell -File tools/build_store_apk.ps1 `
+    -SoulseekAar build/linux-aar/soulseek-wrapper.aar `
+    -ExpectedAarSha256 2f4119c5f2ced75e57d88804061a2bbb0f177282fd846e1c006ce0a9fb6a9ad2
+
+Result:
+
+  build/store/player-store-unsigned.apk
+  size:    158,915,449 bytes
+  SHA-256: ed516211eddb047d5477cb55c4bc62be961a03c887c1932b1f09a216de47dbe2
+
+This is byte-identical to the unsigned APK recorded in the earlier audit.
+After the build:
+
+  build/app/outputs/flutter-apk/app-release.apk           absent
+  build/app/outputs/flutter-apk/app-release-unsigned.apk  absent
+  build/store/player-store-unsigned.apk                   present
+
+Signed build
+------------
+Command:
+
+  powershell -File tools/build_release.ps1
+
+Result:
+
+  build/app/outputs/flutter-apk/app-release.apk
+  size:    158,927,817 bytes
+  SHA-256: c3300a252190fb83c9c90654aec5d22727fe43c431afc594a0eb82152ae050dc
+  signer:  v2, certificate 42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:
+           90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+
+The unsigned store APK was not touched and kept SHA-256
+ed516211eddb047d5477cb55c4bc62be961a03c887c1932b1f09a216de47dbe2.
+
+The rebuilt signed APK differs from the previously audited signed file
+049b8527...29fe7.  Both files contain the same 529 ZIP entries with identical
+CRC-32 values and lengths, and the same signer certificate.  The first
+differing byte is at offset 158,882,336, inside the APK Signing Block
+(158,880,788-158,893,076), not in the payload or the central directory.
+The unsigned payload is reproducible; the signed container is not
+byte-identical across builds.
+
+Final state after the two builds
+--------------------------------
+  build/app/outputs/flutter-apk/app-release.apk
+    signed direct-release APK, certificate 42:C1:33:E7...EE:08
+  build/store/player-store-unsigned.apk
+    unsigned store APK, SHA-256 ed516211...dbe2
+
+The signed build did not remove or modify the unsigned store artifact.
+
+Guard run
+---------
+  powershell -File tools/test_release_guards.ps1
+
+107 checks passed, 0 failed, 1 skipped.  The skipped check was the App Links
+check for per-ABI APKs, because no split APKs were built.

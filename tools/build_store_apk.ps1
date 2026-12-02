@@ -9,6 +9,10 @@
 # The AAR is supplied explicitly so the committed
 # android/app/libs/soulseek-wrapper.aar cannot leak into the store build.
 #
+# The unsigned result is staged at build\store\player-store-unsigned.apk,
+# never as app-release.apk in Flutter's output directory, so the signed
+# release path cannot pick it up by accident.
+#
 # Usage:
 #   tools\build_store_apk.ps1 -SoulseekAar build\linux-aar\soulseek-wrapper.aar
 #   tools\build_store_apk.ps1 -SoulseekAar <path> -ExpectedAarSha256 <sha256>
@@ -157,10 +161,16 @@ if (-not $apksigner -or -not $aapt -or -not $apkanalyzer) {
 }
 
 $apkDir = Join-Path $root 'build\app\outputs\flutter-apk'
+$storeDir = Join-Path $root 'build\store'
 New-Item -ItemType Directory -Force -Path $apkDir | Out-Null
 $apk = Join-Path $apkDir 'app-release.apk'
-$unsignedApk = Join-Path $apkDir 'app-release-unsigned.apk'
-foreach ($stale in @($apk, $unsignedApk)) {
+# Keep the unsigned store artifact out of Flutter's default output directory:
+# install_release.ps1 looks for app-release.apk there and would pick an unsigned
+# file only to reject it after the build script reported success.  The legacy
+# app-release-unsigned.apk is removed as well.
+$unsignedApk = Join-Path $storeDir 'player-store-unsigned.apk'
+$legacyUnsignedApk = Join-Path $apkDir 'app-release-unsigned.apk'
+foreach ($stale in @($apk, $legacyUnsignedApk, $unsignedApk)) {
     if (Test-Path -LiteralPath $stale) {
         Remove-Item -LiteralPath $stale -Force
     }
@@ -198,9 +208,19 @@ try {
         exit 1
     }
 
-    $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $apk
+    # Move the artifact out of the Flutter output directory before verifying
+    # it, so neither a failed check nor a later build can leave an unsigned
+    # app-release.apk where the signed release path expects its own output.
+    New-Item -ItemType Directory -Force -Path $storeDir | Out-Null
+    Move-Item -LiteralPath $apk -Destination $unsignedApk -Force
+    if (Test-Path -LiteralPath $apk) {
+        Write-Error "Unsigned APK is still present in the Flutter output directory: $apk"
+        exit 1
+    }
+
+    $signature = Get-ApkSignerInfo -Apksigner $apksigner -Apk $unsignedApk
     if ($signature.Ok) {
-        Write-Error "APK is signed, but this channel requires an unsigned artifact: $apk"
+        Write-Error "APK is signed, but this channel requires an unsigned artifact: $unsignedApk"
         exit 1
     }
     if ($signature.Output -notmatch 'Missing META-INF/MANIFEST\.MF' -and $signature.Output -notmatch 'DOES NOT VERIFY') {
@@ -209,7 +229,7 @@ try {
         exit 1
     }
 
-    $builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $apk
+    $builtAppId = Get-ApkApplicationId -Aapt $aapt -Apk $unsignedApk
     if (-not (Test-ExpectedApplicationId -Actual $builtAppId)) {
         $actual = if ($builtAppId) { $builtAppId } else { '<unreadable>' }
         Write-Error "Built APK has package '$actual', expected '$($script:ExpectedApplicationId)'."
@@ -217,13 +237,13 @@ try {
     }
 
     $expectedAbis = @('arm64-v8a', 'armeabi-v7a', 'x86_64')
-    $runtimeError = Test-ApkMonoRuntime -Apk $apk -Abis $expectedAbis
+    $runtimeError = Test-ApkMonoRuntime -Apk $unsignedApk -Abis $expectedAbis
     if ($runtimeError) {
         Write-Error "Built APK has no complete Mono runtime for $($expectedAbis -join ', '): $runtimeError"
         exit 1
     }
 
-    if (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $apk -HostName $shareUri.Host)) {
+    if (-not (Test-ApkAppLinkManifest -ApkAnalyzer $apkanalyzer -Apk $unsignedApk -HostName $shareUri.Host)) {
         if ($script:LastApkManifestError) {
             Write-Host "apkanalyzer: $script:LastApkManifestError" -ForegroundColor Red
         }
@@ -233,7 +253,7 @@ try {
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $aarZip = [System.IO.Compression.ZipFile]::OpenRead($aarPath)
-    $apkZip = [System.IO.Compression.ZipFile]::OpenRead($apk)
+    $apkZip = [System.IO.Compression.ZipFile]::OpenRead($unsignedApk)
     try {
         foreach ($abi in $expectedAbis) {
             $entryName = "jni/$abi/libassemblies.$abi.blob.so"
@@ -266,7 +286,6 @@ try {
         $apkZip.Dispose()
     }
 
-    Copy-Item -LiteralPath $apk -Destination $unsignedApk -Force
     $finalSha256 = (Get-FileHash -LiteralPath $unsignedApk -Algorithm SHA256).Hash.ToLowerInvariant()
     $size = (Get-Item -LiteralPath $unsignedApk).Length
 
