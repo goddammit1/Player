@@ -1,0 +1,20 @@
+LEG-02, Source code из релизной сборки 4.2.0
+Дата: 2026-12-02
+Устройство: OnePlus PLC110, Android 16
+Пакет: io.github.goddammit1.player
+Версия: 4.2.0 (versionCode 2039)
+APK SHA-256: edd0c4b2f5d11243145355928c392f9a04ea495c425236d34934766a30ce5697
+
+Проверка в приложении:
+- Settings → About: Version 4.2.0 (2039).
+- About → Open-source licenses: шапка Player, Version 4.2.0 (2039), кнопка Source code.
+- Нажатие Source code открыло
+  https://github.com/goddammit1/Player/tree/v4.2.0
+  (Yandex Browser, Intent android.intent.action.VIEW dat=https://github.com/goddammit1/Player/tree/v4.2.0).
+
+Проверка тега:
+- git tag v4.2.0 -> 888babbf8ade917b458e76e76a52bb4df3712fc9
+- В корне тега есть LICENSE и THIRD_PARTY_NOTICES.md.
+- pubspec.yaml в теге: version: 4.2.0+2039.
+
+Скриншот: plans/evidence/leg02_source_tag_4.2.0.png

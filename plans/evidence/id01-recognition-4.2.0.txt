@@ -1,0 +1,31 @@
+ID-01, Android-распознавание на релизной сборке 4.2.0
+Дата: 2026-12-02
+Устройство: OnePlus PLC110, Android 16 (API 36), 192.168.1.68:36293
+Пакет: io.github.goddammit1.player
+Версия: 4.2.0 (versionCode 2039)
+APK: build/release-v4.2.0/app-release.apk (asset draft-релиза v4.2.0, сборка из тега)
+SHA-256 APK: b36105141c2036edaaa6857a1c7aa69e58bd11d81e86a06152bb6d5d7a9dbb9d
+Локальная контрольная сборка: edd0c4b2f5d11243145355928c392f9a04ea495c425236d34934766a30ce5697
+Сертификат: 42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+
+Что проверено:
+- APK установлен поверх тестового split-APK 4.1.0 (versionCode 2038) без удаления данных.
+- Разрешения RECORD_AUDIO и POST_NOTIFICATIONS выданы; обе granted=true.
+- Плитка SongRecognitionTileService добавлена в быстрые настройки ColorOS
+  (oplus_sysui_qs_tiles содержит
+  custom(io.github.goddammit1.player/com.player.player.SongRecognitionTileService)).
+- Запуск плитки открыл SongRecognitionActivity, затем foreground-сервис записал
+  9 секунд и выполнил запрос к Shazam.
+- На устройстве играл YouTube; распознавание вернуло совпадение.
+
+Лог (APK из тега):
+12-02 18:51:41.410  9718 12614 I SongRecognition: found: Abby lee. Garcia — Is This Good Or Funny? (678)-999-8212
+
+Лог первой проверки (локальная сборка):
+12-02 18:38:04.176  6553  6649 I SongRecognition: found: Abby lee. Garcia — Is This Good Or Funny? (678)-999-8212
+
+Уведомление:
+android.title=Is This Good Or Funny? (678)-999-8212
+android.text=Abby lee. Garcia
+
+Скриншот: plans/evidence/id01_recognition_4.2.0.png

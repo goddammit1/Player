@@ -1,0 +1,19 @@
+ID-01, iOS-сборка 4.2.0
+Дата: 2026-12-02
+Workflow: GitHub Actions "iOS acceptance", run 46917787201
+Ссылка: https://github.com/goddammit1/Player/actions/runs/46917787201
+Источник: тег v4.2.0 (888babbf8ade917b458e76e76a52bb4df3712fc9)
+Runner: macos-26, Xcode 26
+Flutter: 3.41.6 stable
+
+Артефакт: Runner.app.zip, 14 639 889 байт
+SHA-256: a30108fe2c5d8c2d96495c2f7b0562b7d10ff99add9ef2da19dd6cf7560247b9
+
+Info.plist итогового Runner.app:
+CFBundleIdentifier: io.github.goddammit1.player
+CFBundleShortVersionString: 4.2.0
+CFBundleVersion: 2039
+MinimumOSVersion: 13.0
+CFBundleExecutable: Runner
+
+Сборка без подписи (--no-codesign). Для установки на устройство нужна подписанная сборка.
