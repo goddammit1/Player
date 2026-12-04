@@ -95,20 +95,57 @@ abstract final class MorphStart {
 }
 
 /// Замеряет прямоугольник виджета [key] относительно корня [rootContext].
-/// Возвращает `null`, пока виджеты не в дереве или не разложены.
-Rect? measureRect(GlobalKey key, BuildContext rootContext) {
+/// При [requireUnclipped] частично обрезанный слот тоже недоступен для
+/// полёта. Учитываются клипы между слотом и корнем, включая прокрутку,
+/// но не внешний клип самого морфа.
+Rect? measureRect(
+  GlobalKey key,
+  BuildContext rootContext, {
+  bool requireUnclipped = false,
+}) {
   final box = key.currentContext?.findRenderObject() as RenderBox?;
   final rootBox = rootContext.findRenderObject() as RenderBox?;
   if (box == null ||
       rootBox == null ||
       !box.attached ||
       !rootBox.attached ||
-      !box.hasSize) {
+      !box.hasSize ||
+      !rootBox.hasSize) {
     return null;
   }
-  final topLeft = rootBox.globalToLocal(box.localToGlobal(Offset.zero));
-  return topLeft & box.size;
+  final rect = MatrixUtils.transformRect(
+    box.getTransformTo(rootBox),
+    Offset.zero & box.size,
+  );
+  if (!rect.isFinite || rect.isEmpty) return null;
+  if (!requireUnclipped) return rect;
+
+  // Допуск покрывает погрешности обратимых трансформаций при реверсе.
+  const tolerance = 0.5;
+  if (!_containsSlot((Offset.zero & rootBox.size).inflate(tolerance), rect)) {
+    return null;
+  }
+  RenderObject child = box;
+  for (var parent = child.parent; parent != null; parent = child.parent) {
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      final localClip = MatrixUtils.transformRect(
+        parent.getTransformTo(rootBox),
+        clip,
+      );
+      if (!_containsSlot(localClip.inflate(tolerance), rect)) return null;
+    }
+    if (parent == rootBox) break;
+    child = parent;
+  }
+  return rect;
 }
+
+bool _containsSlot(Rect clip, Rect rect) =>
+    clip.left <= rect.left &&
+    clip.top <= rect.top &&
+    clip.right >= rect.right &&
+    clip.bottom >= rect.bottom;
 
 /// Геометрия полёта обложки на кадре морфинга: замеренные ректы старта
 /// (мини-обложка) и посадки (слот в раскладке плеера) + сырой t.
@@ -319,8 +356,8 @@ class PlayerMorphCard extends StatelessWidget {
                 // Мини-бар: его прямоугольник карты растущего ректа, гаснет
                 // за первые 30% (snapshot тут рисует тот же реальный виджет,
                 // а не bitmap — рендер дешевле и без мерцающих снимков).
-                IgnorePointer(
-                  ignoring: t > 0.1,
+                PlayerTransitionLayer(
+                  interactive: t <= 0.1,
                   child: Opacity(
                     opacity: 1 - _clamp01(t / 0.3),
                     child: Transform(
@@ -336,8 +373,8 @@ class PlayerMorphCard extends StatelessWidget {
                 // (pivot topLeft) — то, что делает applyMorph в md3.
                 // Контент проявляется вместе с развитием морфа; элементы
                 // внутри сами догорают своими фейдами к посадке.
-                IgnorePointer(
-                  ignoring: t < 0.9,
+                PlayerTransitionLayer(
+                  interactive: t >= 0.9,
                   child: Opacity(
                     opacity: _clamp01((t - 0.35) / 0.65),
                     child: Transform(
@@ -360,4 +397,25 @@ class PlayerMorphCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Во время перехода закрытая сторона не получает ввод и фокус.
+class PlayerTransitionLayer extends StatelessWidget {
+  const PlayerTransitionLayer({
+    super.key,
+    required this.interactive,
+    required this.child,
+  });
+
+  final bool interactive;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    excluding: !interactive,
+    child: ExcludeSemantics(
+      excluding: !interactive,
+      child: IgnorePointer(ignoring: !interactive, child: child),
+    ),
+  );
 }

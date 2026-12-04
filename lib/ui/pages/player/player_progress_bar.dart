@@ -6,9 +6,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/mobile_player/player_layout.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../core/providers.dart';
+import '../../l10n/display_text.dart';
+import 'layout/player_layout_reference.dart';
 
 class PlayerProgressBar extends ConsumerStatefulWidget {
   const PlayerProgressBar({
@@ -64,22 +67,35 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
 
   @override
   Widget build(BuildContext context) {
-    final pos = (widget.player.positionStream);
+    final playback = PlayerLayoutReference.maybeOf(context)?.playback;
+    final seek = playback?.onSeek ?? widget.player.seek;
 
     return StreamBuilder<Duration>(
-      stream: pos,
+      stream: playback == null
+          ? widget.player.positionStream
+          : playback.positionStream,
+      initialData: playback?.position,
       builder: (context, posSnap) {
         return StreamBuilder<Duration?>(
-          stream: widget.player.durationStream,
+          stream: playback == null
+              ? widget.player.durationStream
+              : playback.durationStream,
+          initialData: playback?.duration,
           builder: (context, durSnap) {
-            final position = posSnap.data ?? Duration.zero;
+            final position = playback != null && playback.positionStream == null
+                ? playback.position
+                : (posSnap.data ?? Duration.zero);
             final duration =
-                durSnap.data ?? widget.fallbackDuration ?? Duration.zero;
+                (playback != null && playback.durationStream == null
+                    ? playback.duration
+                    : durSnap.data) ??
+                widget.fallbackDuration ??
+                Duration.zero;
             final maxMs = duration.inMilliseconds.toDouble();
             final realF = maxMs > 0
                 ? (position.inMilliseconds / maxMs).clamp(0.0, 1.0)
                 : 0.0;
-            final f = _dragFraction ?? realF;
+            final f = _dragFraction ?? playback?.dragFraction.value ?? realF;
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,7 +122,7 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                       onHorizontalDragEnd: (_) {
                         _thumbAnim.reverse();
                         if (_dragFraction != null && maxMs > 0) {
-                          widget.player.seek(
+                          seek(
                             Duration(
                               milliseconds: (_dragFraction! * maxMs).round(),
                             ),
@@ -128,9 +144,7 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                           1.0,
                         );
                         if (maxMs > 0) {
-                          widget.player.seek(
-                            Duration(milliseconds: (frac * maxMs).round()),
-                          );
+                          seek(Duration(milliseconds: (frac * maxMs).round()));
                         }
                         HapticHelper.light(ref: ref);
                         setState(() {
@@ -152,12 +166,16 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(top: 30),
-                              child: CustomPaint(
-                                size: const Size(double.infinity, 14),
-                                painter: _ProgressPainter(
-                                  fraction: f,
-                                  thumbAnim: _thumbAnim,
-                                  colors: widget.colors,
+                              child: PlayerLayoutReference.slot(
+                                context,
+                                MobilePlayerElementId.track,
+                                CustomPaint(
+                                  size: const Size(double.infinity, 14),
+                                  painter: PlayerSplitTrackPainter(
+                                    fraction: f,
+                                    thumbAnim: _thumbAnim,
+                                    colors: widget.colors,
+                                  ),
                                 ),
                               ),
                             ),
@@ -170,30 +188,39 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    _fmt(
-                                      maxMs > 0
-                                          ? Duration(
-                                              milliseconds: (f * maxMs).round(),
-                                            )
-                                          : position,
-                                    ),
-                                    style: TextStyle(
-                                      color: widget.colors.textPrimary,
-                                      fontSize: 12,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                  PlayerLayoutReference.slot(
+                                    context,
+                                    MobilePlayerElementId.elapsed,
+                                    Text(
+                                      formatPlayerTime(
+                                        maxMs > 0
+                                            ? Duration(
+                                                milliseconds: (f * maxMs)
+                                                    .round(),
+                                              )
+                                            : position,
+                                      ),
+                                      style: TextStyle(
+                                        color: widget.colors.textPrimary,
+                                        fontSize: 12,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                  Text(
-                                    _fmt(duration),
-                                    style: TextStyle(
-                                      color: widget.colors.textSecondary,
-                                      fontSize: 12,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                  PlayerLayoutReference.slot(
+                                    context,
+                                    MobilePlayerElementId.remaining,
+                                    Text(
+                                      formatPlayerTime(duration),
+                                      style: TextStyle(
+                                        color: widget.colors.textSecondary,
+                                        fontSize: 12,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -212,24 +239,20 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
       },
     );
   }
-
-  static String _fmt(Duration d) {
-    final m = d.inMinutes.toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
 }
 
-class _ProgressPainter extends CustomPainter {
-  _ProgressPainter({
+class PlayerSplitTrackPainter extends CustomPainter {
+  PlayerSplitTrackPainter({
     required this.fraction,
     required this.thumbAnim,
     required this.colors,
+    this.inset = 16,
   }) : super(repaint: thumbAnim);
 
   final double fraction;
   final Animation<double> thumbAnim;
   final AppColors colors;
+  final double inset;
 
   static const _trackHeight = 10.0;
   static const _thumbWidthNormal = 8.0;
@@ -239,12 +262,11 @@ class _ProgressPainter extends CustomPainter {
   static const _gapDragging = 6.0;
   static const _gapNormal = 4.0;
   static const _thumbWidthDragging = 4.0;
-  static const _margin = 16.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final centerY = size.height / 2;
-    final totalWidth = size.width - _margin * 2;
+    final totalWidth = size.width - inset * 2;
     final filledW = totalWidth * fraction.clamp(0.0, 1.0);
 
     final double t = thumbAnim.value;
@@ -257,15 +279,15 @@ class _ProgressPainter extends CustomPainter {
 
     final double thumbCornerRadius = 2 + 2 * t;
 
-    final double thumbX = _margin + filledW - thumbWidth / 2;
+    final double thumbX = inset + filledW - thumbWidth / 2;
     final double clampedThumbX = thumbX.clamp(
-      _margin,
-      _margin + totalWidth - thumbWidth,
+      inset,
+      inset + totalWidth - thumbWidth,
     );
 
-    if (clampedThumbX + thumbWidth + gap < _margin + totalWidth) {
+    if (clampedThumbX + thumbWidth + gap < inset + totalWidth) {
       final double trackStart = clampedThumbX + thumbWidth + gap;
-      final double trackWidth = (_margin + totalWidth) - trackStart;
+      final double trackWidth = (inset + totalWidth) - trackStart;
 
       final trackRect = RRect.fromRectAndCorners(
         Rect.fromLTWH(
@@ -284,12 +306,12 @@ class _ProgressPainter extends CustomPainter {
       canvas.drawRRect(trackRect, trackPaint);
     }
 
-    if (clampedThumbX > _margin + gap) {
-      final double filledWidth = clampedThumbX - gap - _margin;
+    if (clampedThumbX > inset + gap) {
+      final double filledWidth = clampedThumbX - gap - inset;
 
       final filledRect = RRect.fromRectAndCorners(
         Rect.fromLTWH(
-          _margin,
+          inset,
           centerY - _trackHeight / 2,
           filledWidth,
           _trackHeight,
@@ -317,9 +339,10 @@ class _ProgressPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ProgressPainter old) {
+  bool shouldRepaint(covariant PlayerSplitTrackPainter old) {
     return old.fraction != fraction ||
         old.thumbAnim.value != thumbAnim.value ||
-        old.colors != colors;
+        old.colors != colors ||
+        old.inset != inset;
   }
 }

@@ -399,12 +399,12 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
       milliseconds: (distance * 2.2).clamp(520, 900).round(),
     );
 
-    // Центрируем по реальному виджету строки: его геометрия учитывает
-    // фактические высоты и паддинги, в том числе после смены размера текста.
-    final lineContext = _lineKeys[target]?.currentContext;
-    if (lineContext != null && lineContext.mounted) {
-      Scrollable.ensureVisible(
-        lineContext,
+    // Центрируем строку внутри списка. Scrollable.ensureVisible также
+    // прокручивает родительские области, включая холст редактора.
+    final line = _lineKeys[target]?.currentContext?.findRenderObject();
+    if (line != null && line.attached) {
+      _scroll.position.ensureVisible(
+        line,
         alignment: 0.5,
         duration: animate ? duration : Duration.zero,
         curve: Curves.easeInOutCubic,
@@ -827,67 +827,78 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
     final colors = widget.colors;
     final total = _draft?.lines.length ?? 0;
     final done = _syncCurrent >= 0 ? _syncCurrent + 1 : 0;
-    return Stack(
-      children: [
-        Positioned.fill(child: _buildBody()),
-        if (_showActionButton)
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: AnimatedOpacity(
-              opacity: _actionButtonVisible ? 1 : 0,
-              duration: const Duration(milliseconds: 200),
-              child: IgnorePointer(
-                key: const Key('lyrics_action_gate'),
-                ignoring: !_actionButtonVisible,
-                child: _PillButton(
-                  colors: colors,
-                  keyValue: 'lyrics_action_button',
-                  label: _syncMode
-                      ? context.l10n.lyricsDone
-                      : (_status != LyricsFetchStatus.ok || _lyrics == null)
-                      ? context.l10n.lyricsAdd
-                      : (_lyrics!.synced
-                            ? context.l10n.lyricsResync
-                            : context.l10n.lyricsSync),
-                  icon: _syncMode
-                      ? Icons.check_rounded
-                      : (_status != LyricsFetchStatus.ok || _lyrics == null)
-                      ? Icons.edit_note_rounded
-                      : Icons.sync_rounded,
-                  onTap: _onActionButtonTap,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 220;
+        final inset = compact ? 4.0 : 12.0;
+        final showUndo = !compact || constraints.maxWidth >= 100;
+        return Stack(
+          children: [
+            Positioned.fill(child: _buildBody()),
+            if (_showActionButton)
+              Positioned(
+                right: inset,
+                bottom: inset,
+                child: AnimatedOpacity(
+                  opacity: _actionButtonVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: IgnorePointer(
+                    key: const Key('lyrics_action_gate'),
+                    ignoring: !_actionButtonVisible,
+                    child: _PillButton(
+                      colors: colors,
+                      keyValue: 'lyrics_action_button',
+                      iconOnly: compact,
+                      label: _syncMode
+                          ? context.l10n.lyricsDone
+                          : (_status != LyricsFetchStatus.ok || _lyrics == null)
+                          ? context.l10n.lyricsAdd
+                          : (_lyrics!.synced
+                                ? context.l10n.lyricsResync
+                                : context.l10n.lyricsSync),
+                      icon: _syncMode
+                          ? Icons.check_rounded
+                          : (_status != LyricsFetchStatus.ok || _lyrics == null)
+                          ? Icons.edit_note_rounded
+                          : Icons.sync_rounded,
+                      onTap: _onActionButtonTap,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        if (_syncMode) ...[
-          Positioned(
-            left: 12,
-            bottom: 12,
-            child: _PillButton(
-              colors: colors,
-              keyValue: 'lyrics_sync_undo_button',
-              label: context.l10n.undo,
-              icon: Icons.undo_rounded,
-              semanticsLabel: context.l10n.undoStamp,
-              enabled: _syncUndo.isNotEmpty,
-              onTap: _syncUndoStamp,
-            ),
-          ),
-          Positioned(
-            left: 96,
-            right: 96,
-            bottom: 12,
-            child: Center(
-              child: _PillLabel(
-                colors: colors,
-                keyValue: 'lyrics_sync_progress',
-                text: '$done / $total',
-              ),
-            ),
-          ),
-        ],
-      ],
+            if (_syncMode) ...[
+              if (showUndo)
+                Positioned(
+                  left: inset,
+                  bottom: inset,
+                  child: _PillButton(
+                    colors: colors,
+                    keyValue: 'lyrics_sync_undo_button',
+                    iconOnly: compact,
+                    label: context.l10n.undo,
+                    icon: Icons.undo_rounded,
+                    semanticsLabel: context.l10n.undoStamp,
+                    enabled: _syncUndo.isNotEmpty,
+                    onTap: _syncUndoStamp,
+                  ),
+                ),
+              if (!compact)
+                Positioned(
+                  left: 96,
+                  right: 96,
+                  bottom: 12,
+                  child: Center(
+                    child: _PillLabel(
+                      colors: colors,
+                      keyValue: 'lyrics_sync_progress',
+                      text: '$done / $total',
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -1156,6 +1167,7 @@ class _PillButton extends StatelessWidget {
     required this.onTap,
     this.semanticsLabel,
     this.enabled = true,
+    this.iconOnly = false,
   });
 
   final AppColors colors;
@@ -1165,6 +1177,7 @@ class _PillButton extends StatelessWidget {
   final VoidCallback? onTap;
   final String? semanticsLabel;
   final bool enabled;
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -1184,20 +1197,24 @@ class _PillButton extends StatelessWidget {
             onTap: enabled ? onTap : null,
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: iconOnly
+                  ? const EdgeInsets.all(10)
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(icon, size: 18, color: color),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                  if (!iconOnly) ...[
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1939,6 +1956,8 @@ class PlayerLyricsTrackRow extends StatelessWidget {
     this.artOpacity = 1.0,
     this.textOpacity = 1.0,
     this.lyricsTextKey,
+    this.titleKey,
+    this.artistKey,
   });
 
   /// Ключ малого слота обложки — точка посадки морф-полёта (оверлей и
@@ -1952,6 +1971,8 @@ class PlayerLyricsTrackRow extends StatelessWidget {
   /// слот обязан совпадать с глифами — иначе у коротких названий летящая
   /// копия и статика разъезжаются по горизонтали.
   final GlobalKey? lyricsTextKey;
+  final Key? titleKey;
+  final Key? artistKey;
 
   final AppColors colors;
   final String title;
@@ -1975,22 +1996,26 @@ class PlayerLyricsTrackRow extends StatelessWidget {
       children: [
         Opacity(
           opacity: artOpacity.clamp(0.0, 1.0),
-          child: Container(
-            key: smallArtKey,
-            width: kLyricsSmallArtSize,
-            height: kLyricsSmallArtSize,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: colors.elevated,
-              borderRadius: BorderRadius.circular(kLyricsSmallArtRadius),
+          child: Semantics(
+            image: true,
+            label: context.l10n.playerLayoutMiniArtwork,
+            child: Container(
+              key: smallArtKey,
+              width: kLyricsSmallArtSize,
+              height: kLyricsSmallArtSize,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.elevated,
+                borderRadius: BorderRadius.circular(kLyricsSmallArtRadius),
+              ),
+              child: artwork == null
+                  ? null
+                  : Image(
+                      image: artwork!,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
             ),
-            child: artwork == null
-                ? null
-                : Image(
-                    image: artwork!,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
           ),
         ),
         const SizedBox(width: 16),
@@ -2012,6 +2037,7 @@ class PlayerLyricsTrackRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      key: titleKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2022,6 +2048,7 @@ class PlayerLyricsTrackRow extends StatelessWidget {
                     ),
                     Text(
                       artist ?? '',
+                      key: artistKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

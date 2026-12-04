@@ -4155,6 +4155,864 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'ms'**
   String get millisecondsShort;
+
+  /// No description provided for @appearancePlayerLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Player layout'**
+  String get appearancePlayerLayout;
+
+  /// No description provided for @appearancePlayerLayoutSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen opened from the mini player'**
+  String get appearancePlayerLayoutSubtitle;
+
+  /// No description provided for @playerLayoutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Player layout'**
+  String get playerLayoutTitle;
+
+  /// No description provided for @playerLayoutCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Elements'**
+  String get playerLayoutCatalog;
+
+  /// No description provided for @playerLayoutVariants.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get playerLayoutVariants;
+
+  /// No description provided for @playerLayoutSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get playerLayoutSize;
+
+  /// No description provided for @playerLayoutActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get playerLayoutActions;
+
+  /// No description provided for @playerLayoutTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Template'**
+  String get playerLayoutTemplate;
+
+  /// No description provided for @playerLayoutPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get playerLayoutPreview;
+
+  /// No description provided for @playerLayoutApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get playerLayoutApply;
+
+  /// No description provided for @playerLayoutCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get playerLayoutCancel;
+
+  /// No description provided for @playerLayoutResetElement.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset element'**
+  String get playerLayoutResetElement;
+
+  /// No description provided for @playerLayoutHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get playerLayoutHide;
+
+  /// No description provided for @playerLayoutShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get playerLayoutShow;
+
+  /// No description provided for @playerLayoutMoveLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Move left'**
+  String get playerLayoutMoveLeft;
+
+  /// No description provided for @playerLayoutMoveRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Move right'**
+  String get playerLayoutMoveRight;
+
+  /// No description provided for @playerLayoutMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get playerLayoutMoveUp;
+
+  /// No description provided for @playerLayoutMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get playerLayoutMoveDown;
+
+  /// No description provided for @playerLayoutGrowWide.
+  ///
+  /// In en, this message translates to:
+  /// **'Wider'**
+  String get playerLayoutGrowWide;
+
+  /// No description provided for @playerLayoutGrowNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrower'**
+  String get playerLayoutGrowNarrow;
+
+  /// No description provided for @playerLayoutGrowTall.
+  ///
+  /// In en, this message translates to:
+  /// **'Taller'**
+  String get playerLayoutGrowTall;
+
+  /// No description provided for @playerLayoutGrowShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorter'**
+  String get playerLayoutGrowShort;
+
+  /// No description provided for @playerLayoutAlign.
+  ///
+  /// In en, this message translates to:
+  /// **'Alignment'**
+  String get playerLayoutAlign;
+
+  /// No description provided for @playerLayoutTimeMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get playerLayoutTimeMode;
+
+  /// No description provided for @playerLayoutOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'Elements overlap'**
+  String get playerLayoutOverlap;
+
+  /// No description provided for @playerLayoutOutsideCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside the layout'**
+  String get playerLayoutOutsideCanvas;
+
+  /// No description provided for @playerLayoutNoSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'No free space left'**
+  String get playerLayoutNoSpace;
+
+  /// No description provided for @playerLayoutScrollUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll up'**
+  String get playerLayoutScrollUp;
+
+  /// No description provided for @playerLayoutScrollDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll down'**
+  String get playerLayoutScrollDown;
+
+  /// No description provided for @playerLayoutScrollRail.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas scroll'**
+  String get playerLayoutScrollRail;
+
+  /// No description provided for @playerLayoutHiddenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden element'**
+  String get playerLayoutHiddenHint;
+
+  /// No description provided for @playerLayoutSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout applied'**
+  String get playerLayoutSaved;
+
+  /// No description provided for @playerLayoutSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the layout'**
+  String get playerLayoutSaveFailed;
+
+  /// No description provided for @playerLayoutUnsupportedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved layout uses a newer format. The standard view is shown.'**
+  String get playerLayoutUnsupportedVersion;
+
+  /// No description provided for @playerLayoutConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Layouts'**
+  String get playerLayoutConfigs;
+
+  /// No description provided for @playerLayoutInitial.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial'**
+  String get playerLayoutInitial;
+
+  /// No description provided for @playerLayoutModePlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Player'**
+  String get playerLayoutModePlayer;
+
+  /// No description provided for @playerLayoutModeLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'With lyrics'**
+  String get playerLayoutModeLyrics;
+
+  /// No description provided for @playerLayoutLyricsPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics panel'**
+  String get playerLayoutLyricsPanel;
+
+  /// No description provided for @playerLayoutMiniArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Mini artwork'**
+  String get playerLayoutMiniArtwork;
+
+  /// No description provided for @playerLayoutUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'My layout'**
+  String get playerLayoutUntitled;
+
+  /// No description provided for @playerLayoutModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get playerLayoutModified;
+
+  /// No description provided for @playerLayoutSaveAsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as new'**
+  String get playerLayoutSaveAsNew;
+
+  /// No description provided for @playerLayoutRenameConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename layout'**
+  String get playerLayoutRenameConfig;
+
+  /// No description provided for @playerLayoutDeleteConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete layout'**
+  String get playerLayoutDeleteConfig;
+
+  /// No description provided for @playerLayoutResetToInitial.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to initial'**
+  String get playerLayoutResetToInitial;
+
+  /// No description provided for @playerLayoutResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset layout?'**
+  String get playerLayoutResetTitle;
+
+  /// No description provided for @playerLayoutResetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the draft with the built-in Initial layout? Other saved layouts stay.'**
+  String get playerLayoutResetBody;
+
+  /// No description provided for @playerLayoutDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete layout?'**
+  String get playerLayoutDeleteTitle;
+
+  /// No description provided for @playerLayoutDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved layout will be removed. If it is active, the player will open Initial.'**
+  String get playerLayoutDeleteBody;
+
+  /// No description provided for @playerLayoutConfigName.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout name'**
+  String get playerLayoutConfigName;
+
+  /// No description provided for @playerLayoutDamagedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'A saved layout is damaged. Initial is open; other layouts are still available.'**
+  String get playerLayoutDamagedNotice;
+
+  /// No description provided for @playerLayoutDamagedNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout “{name}” is damaged. Initial is open; other layouts are still available.'**
+  String playerLayoutDamagedNamed(String name);
+
+  /// No description provided for @playerLayoutMissingActiveNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected layout was not found. Initial is open.'**
+  String get playerLayoutMissingActiveNotice;
+
+  /// No description provided for @playerLayoutReadFailedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The layout store could not be read. Initial is open.'**
+  String get playerLayoutReadFailedNotice;
+
+  /// No description provided for @playerLayoutInitialReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial cannot be renamed or deleted'**
+  String get playerLayoutInitialReadOnly;
+
+  /// No description provided for @playerLayoutConfigDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout deleted'**
+  String get playerLayoutConfigDeleted;
+
+  /// No description provided for @playerLayoutConfigRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout renamed'**
+  String get playerLayoutConfigRenamed;
+
+  /// No description provided for @playerLayoutSampleTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample track'**
+  String get playerLayoutSampleTrack;
+
+  /// No description provided for @playerLayoutEditorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an element to edit it. Drag to move, use the corner to resize.'**
+  String get playerLayoutEditorHint;
+
+  /// No description provided for @playerLayoutPreviewState.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview state'**
+  String get playerLayoutPreviewState;
+
+  /// No description provided for @playerLayoutPreviewPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get playerLayoutPreviewPaused;
+
+  /// No description provided for @playerLayoutPreviewPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing'**
+  String get playerLayoutPreviewPlaying;
+
+  /// No description provided for @playerLayoutPreviewLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get playerLayoutPreviewLoading;
+
+  /// No description provided for @playerLayoutPreviewSeeking.
+  ///
+  /// In en, this message translates to:
+  /// **'Seeking'**
+  String get playerLayoutPreviewSeeking;
+
+  /// No description provided for @playerLayoutTrackSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek'**
+  String get playerLayoutTrackSemantics;
+
+  /// No description provided for @playerLayoutMoreLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get playerLayoutMoreLabel;
+
+  /// No description provided for @playerLayoutUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get playerLayoutUndo;
+
+  /// No description provided for @playerLayoutRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get playerLayoutRedo;
+
+  /// No description provided for @playerLayoutGroupSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select several elements'**
+  String get playerLayoutGroupSelect;
+
+  /// No description provided for @playerLayoutGroupAlign.
+  ///
+  /// In en, this message translates to:
+  /// **'Group alignment'**
+  String get playerLayoutGroupAlign;
+
+  /// No description provided for @playerLayoutDistributeHorizontal.
+  ///
+  /// In en, this message translates to:
+  /// **'Distribute horizontally'**
+  String get playerLayoutDistributeHorizontal;
+
+  /// No description provided for @playerLayoutDistributeVertical.
+  ///
+  /// In en, this message translates to:
+  /// **'Distribute vertically'**
+  String get playerLayoutDistributeVertical;
+
+  /// No description provided for @playerLayoutAutoHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto height'**
+  String get playerLayoutAutoHeight;
+
+  /// No description provided for @playerLayoutFixedHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed height'**
+  String get playerLayoutFixedHeight;
+
+  /// No description provided for @playerLayoutStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Step'**
+  String get playerLayoutStep;
+
+  /// No description provided for @layoutElapsedValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Elapsed {time}'**
+  String layoutElapsedValue(String time);
+
+  /// No description provided for @layoutRemainingValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Left {time}'**
+  String layoutRemainingValue(String time);
+
+  /// No description provided for @layoutDurationValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration {time}'**
+  String layoutDurationValue(String time);
+
+  /// No description provided for @layoutRepeatOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get layoutRepeatOff;
+
+  /// No description provided for @layoutRepeatAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get layoutRepeatAll;
+
+  /// No description provided for @layoutRepeatOne.
+  ///
+  /// In en, this message translates to:
+  /// **'One'**
+  String get layoutRepeatOne;
+
+  /// No description provided for @layoutAlignLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get layoutAlignLeft;
+
+  /// No description provided for @layoutAlignCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get layoutAlignCenter;
+
+  /// No description provided for @layoutAlignRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get layoutAlignRight;
+
+  /// No description provided for @layoutAlignTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top'**
+  String get layoutAlignTop;
+
+  /// No description provided for @layoutAlignMiddle.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle'**
+  String get layoutAlignMiddle;
+
+  /// No description provided for @layoutAlignBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom'**
+  String get layoutAlignBottom;
+
+  /// No description provided for @layoutOverflowScroll.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll'**
+  String get layoutOverflowScroll;
+
+  /// No description provided for @layoutOverflowEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Ellipsis'**
+  String get layoutOverflowEllipsis;
+
+  /// No description provided for @layoutElementArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get layoutElementArtwork;
+
+  /// No description provided for @layoutElementTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Track title'**
+  String get layoutElementTitle;
+
+  /// No description provided for @layoutElementArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist'**
+  String get layoutElementArtist;
+
+  /// No description provided for @layoutElementPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous track'**
+  String get layoutElementPrevious;
+
+  /// No description provided for @layoutElementPlayPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Play / pause'**
+  String get layoutElementPlayPause;
+
+  /// No description provided for @layoutElementNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next track'**
+  String get layoutElementNext;
+
+  /// No description provided for @layoutElementRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get layoutElementRepeat;
+
+  /// No description provided for @layoutElementLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics'**
+  String get layoutElementLyrics;
+
+  /// No description provided for @layoutElementQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get layoutElementQueue;
+
+  /// No description provided for @layoutElementMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get layoutElementMore;
+
+  /// No description provided for @layoutElementTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress track'**
+  String get layoutElementTrack;
+
+  /// No description provided for @layoutElementMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Position marker'**
+  String get layoutElementMarker;
+
+  /// No description provided for @layoutElementElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Elapsed time'**
+  String get layoutElementElapsed;
+
+  /// No description provided for @layoutElementRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration / remaining'**
+  String get layoutElementRemaining;
+
+  /// No description provided for @layoutArtworkSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Square'**
+  String get layoutArtworkSquare;
+
+  /// No description provided for @layoutArtworkCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Rounded card'**
+  String get layoutArtworkCard;
+
+  /// No description provided for @layoutArtworkCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle'**
+  String get layoutArtworkCircle;
+
+  /// No description provided for @layoutTitleLargeCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Large centered'**
+  String get layoutTitleLargeCenter;
+
+  /// No description provided for @layoutTitleCompactLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact left'**
+  String get layoutTitleCompactLeft;
+
+  /// No description provided for @layoutTitleTwoLines.
+  ///
+  /// In en, this message translates to:
+  /// **'Two lines'**
+  String get layoutTitleTwoLines;
+
+  /// No description provided for @layoutArtistCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Centered'**
+  String get layoutArtistCenter;
+
+  /// No description provided for @layoutArtistCompactLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact left'**
+  String get layoutArtistCompactLeft;
+
+  /// No description provided for @layoutArtistSecondary.
+  ///
+  /// In en, this message translates to:
+  /// **'Secondary line'**
+  String get layoutArtistSecondary;
+
+  /// No description provided for @layoutNavDarkCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark circle'**
+  String get layoutNavDarkCircle;
+
+  /// No description provided for @layoutNavOutlineSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlined square'**
+  String get layoutNavOutlineSquare;
+
+  /// No description provided for @layoutNavFilledSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled square'**
+  String get layoutNavFilledSquare;
+
+  /// No description provided for @layoutNavArrowBare.
+  ///
+  /// In en, this message translates to:
+  /// **'Bare arrow'**
+  String get layoutNavArrowBare;
+
+  /// No description provided for @layoutPlayCapsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Horizontal capsule'**
+  String get layoutPlayCapsule;
+
+  /// No description provided for @layoutPlayCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle'**
+  String get layoutPlayCircle;
+
+  /// No description provided for @layoutPlayTallCapsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Tall capsule'**
+  String get layoutPlayTallCapsule;
+
+  /// No description provided for @layoutRepeatCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle'**
+  String get layoutRepeatCircle;
+
+  /// No description provided for @layoutRepeatOutlineSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlined square'**
+  String get layoutRepeatOutlineSquare;
+
+  /// No description provided for @layoutRepeatPill.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode capsule'**
+  String get layoutRepeatPill;
+
+  /// No description provided for @layoutLyricsQuotesCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quotes circle'**
+  String get layoutLyricsQuotesCircle;
+
+  /// No description provided for @layoutLyricsOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlined icon'**
+  String get layoutLyricsOutline;
+
+  /// No description provided for @layoutLyricsPill.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics capsule'**
+  String get layoutLyricsPill;
+
+  /// No description provided for @layoutQueueWidePill.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide capsule'**
+  String get layoutQueueWidePill;
+
+  /// No description provided for @layoutQueueCompactCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact circle'**
+  String get layoutQueueCompactCircle;
+
+  /// No description provided for @layoutQueuePill.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue capsule'**
+  String get layoutQueuePill;
+
+  /// No description provided for @layoutMoreCircleDots.
+  ///
+  /// In en, this message translates to:
+  /// **'Dots circle'**
+  String get layoutMoreCircleDots;
+
+  /// No description provided for @layoutMoreOutlineSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlined square'**
+  String get layoutMoreOutlineSquare;
+
+  /// No description provided for @layoutMorePill.
+  ///
+  /// In en, this message translates to:
+  /// **'More capsule'**
+  String get layoutMorePill;
+
+  /// No description provided for @layoutTrackSplitBar.
+  ///
+  /// In en, this message translates to:
+  /// **'Split bar'**
+  String get layoutTrackSplitBar;
+
+  /// No description provided for @layoutTrackThinLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Thin line'**
+  String get layoutTrackThinLine;
+
+  /// No description provided for @layoutTrackFilledCapsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled capsule'**
+  String get layoutTrackFilledCapsule;
+
+  /// No description provided for @layoutTrackSegments.
+  ///
+  /// In en, this message translates to:
+  /// **'Segments'**
+  String get layoutTrackSegments;
+
+  /// No description provided for @layoutMarkerBar.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical bar'**
+  String get layoutMarkerBar;
+
+  /// No description provided for @layoutMarkerDot.
+  ///
+  /// In en, this message translates to:
+  /// **'Dot'**
+  String get layoutMarkerDot;
+
+  /// No description provided for @layoutMarkerTouchOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'On touch only'**
+  String get layoutMarkerTouchOnly;
+
+  /// No description provided for @layoutTimeCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get layoutTimeCompact;
+
+  /// No description provided for @layoutTimeLabeled.
+  ///
+  /// In en, this message translates to:
+  /// **'With label'**
+  String get layoutTimeLabeled;
+
+  /// No description provided for @layoutTimeDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Full duration'**
+  String get layoutTimeDuration;
+
+  /// No description provided for @layoutTimeRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining'**
+  String get layoutTimeRemaining;
 }
 
 class _AppLocalizationsDelegate

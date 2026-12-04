@@ -48,7 +48,12 @@ class _StubPlayer implements PlayerServiceInterface {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-Widget _host(FakeLyricsOverrides overrides, {VoidCallback? onSyncLyrics}) {
+Widget _host(
+  FakeLyricsOverrides overrides, {
+  VoidCallback? onSyncLyrics,
+  VoidCallback? onShowLyrics,
+  VoidCallback? onShowQueue,
+}) {
   return ProviderScope(
     overrides: <Override>[
       lyricsOverridesProvider.overrideWithValue(overrides),
@@ -72,6 +77,8 @@ Widget _host(FakeLyricsOverrides overrides, {VoidCallback? onSyncLyrics}) {
           player: _StubPlayer(),
           insideSheet: false,
           onSyncLyrics: onSyncLyrics,
+          onShowLyrics: onShowLyrics,
+          onShowQueue: onShowQueue,
         ),
       ),
     ),
@@ -136,5 +143,38 @@ void main() {
 
     expect(called, 1);
     expect(overrides.saved, contains(_track.globalId));
+  });
+
+  testWidgets('скрытые команды Текст и Очередь доступны из меню', (
+    tester,
+  ) async {
+    final overrides = FakeLyricsOverrides();
+    addTearDown(overrides.dispose);
+    var lyrics = 0;
+    var queue = 0;
+
+    await tester.pumpWidget(
+      _host(
+        overrides,
+        onShowLyrics: () => lyrics++,
+        onShowQueue: () => queue++,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Lyrics'), findsOneWidget);
+    expect(find.text('Queue'), findsOneWidget);
+    expect(find.text('Show'), findsNWidgets(2));
+
+    await tester.tap(find.text('Lyrics'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(lyrics, 1);
+
+    await tester.tap(find.text('Queue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(queue, 1);
   });
 }

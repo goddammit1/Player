@@ -4,12 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../../core/providers.dart';
+import '../../core/providers/mobile_player_layout_provider.dart';
+import '../../core/mobile_player/player_layout.dart';
+import '../../core/mobile_player/player_layout_solver.dart';
 import '../../l10n/l10n.dart';
 import '../l10n/display_text.dart';
 import '../pages/player_page.dart';
-import '../pages/player/player_lyrics_panel.dart'
-    show kLyricsSmallArtRadius, kLyricsSmallArtSize;
+import '../pages/player/player_lyrics_panel.dart' show kLyricsSmallArtRadius;
 import '../pages/player/player_morph.dart';
+import '../pages/player/layout/player_layout_elements.dart'
+    show playerArtistStyle, playerTitleStyle;
 import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
@@ -55,15 +59,31 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
   Rect? _titleSlotRect;
   Rect? _miniTextRect;
 
+  /// Разнесённые строки: отдельные слоты и стили для названия и
+  /// исполнителя. Если строки соседние (стандартная композиция), оверлей
+  /// сохраняет общий полёт.
+  Rect? _artistSlotRect;
+  Rect? _miniTitleRect;
+  Rect? _miniArtistRect;
+  bool _textRowsSeparated = false;
+
   final GlobalKey _miniArtKey = GlobalKey();
   final GlobalKey _barKey = GlobalKey();
   final GlobalKey _miniTextKey = GlobalKey();
+  final GlobalKey _miniTitleKey = GlobalKey();
+  final GlobalKey _miniArtistKey = GlobalKey();
 
   /// Последнее осмысленное состояние воспроизведения. Стрим засеян пустым
   /// `PlaybackState()` (idle, playing = false), и это значение приходит при
   /// каждой новой подписке — принимать его за правду нельзя, иначе полёт
   /// обложки садится в масштаб паузы и на посадке был бы скачок размера.
   bool? _lastPlaying;
+
+  /// Явный режим текста песни из PlayerContent. Ширина слота для этого
+  /// больше не используется: маленькая обложка в пользовательской
+  /// раскладке не должна притворяться lyrics-режимом.
+  bool _lyricsMode = false;
+  double? _reducedMotionDragProgress;
 
   static const double _bottomDeadZone = 40;
   static const double _maxSystemVelocity = 2500;
@@ -88,6 +108,10 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
 
   void _expand() {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.value = 1;
+      return;
+    }
     final morphing =
         ref.read(playerOverlayAnimationProvider) ==
         PlayerOverlayAnimation.morphing;
@@ -96,6 +120,10 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
   }
 
   void _collapse() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.value = 0;
+      return;
+    }
     final morphing =
         ref.read(playerOverlayAnimationProvider) ==
         PlayerOverlayAnimation.morphing;
@@ -107,6 +135,9 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     _dragStartY = d.globalPosition.dy;
     _dragDistance = 0;
     _dragFromDeadZone = _dragStartY > _maxHeight - _bottomDeadZone;
+    _reducedMotionDragProgress = MediaQuery.disableAnimationsOf(context)
+        ? _ctrl.value
+        : null;
   }
 
   void _onDragUpdate(DragUpdateDetails d) {
@@ -115,11 +146,21 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
 
     final delta = d.primaryDelta!;
     _dragDistance += delta.abs();
-    _ctrl.value -= delta / _maxHeight;
+    final reducedProgress = _reducedMotionDragProgress;
+    if (reducedProgress == null) {
+      _ctrl.value -= delta / _maxHeight;
+    } else {
+      _reducedMotionDragProgress = (reducedProgress - delta / _maxHeight).clamp(
+        0.0,
+        1.0,
+      );
+    }
   }
 
   void _onDragEnd(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
+    final progress = _reducedMotionDragProgress ?? _ctrl.value;
+    _reducedMotionDragProgress = null;
 
     if (_dragFromDeadZone) {
       _dragFromDeadZone = false;
@@ -136,7 +177,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     } else if (v > flingThreshold) {
       _collapse();
     } else {
-      _ctrl.value > 0.5 ? _expand() : _collapse();
+      progress > 0.5 ? _expand() : _collapse();
     }
   }
 
@@ -194,8 +235,8 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
-                    child: IgnorePointer(
-                      ignoring: t < 0.9,
+                    child: PlayerTransitionLayer(
+                      interactive: t >= 0.9,
                       child: Opacity(
                         opacity: contentFade,
                         child: GestureDetector(
@@ -226,8 +267,8 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                     right: 0,
                     top: 0,
                     height: MorphStart.barLayerHeight(),
-                    child: IgnorePointer(
-                      ignoring: t > 0.1,
+                    child: PlayerTransitionLayer(
+                      interactive: t <= 0.1,
                       child: Opacity(
                         opacity: miniOpacity,
                         child: Align(
@@ -294,6 +335,56 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
   /// мини-баре, драг закрытия — на контенте; внутренние распознаватели
   /// (шторка очереди, её кнопка) выигрывают арену у внешних — страница
   /// вне окна и не-вертикальные жесты свободны.
+  /// Масштаб шрифта летящей копии для посадки в пользовательскую
+  /// раскладку. Название важнее: если оно скрыто, слот измерен по
+  /// исполнителю — масштаб берётся из его варианта.
+  double _customTextEndScale(MobilePlayerLayout layout) {
+    final title = layout[MobilePlayerElementId.title];
+    if (title.visible) {
+      return (playerTitleStyle(title.variant).fontSize ?? 22) / 16;
+    }
+    final artist = layout[MobilePlayerElementId.artist];
+    return (playerArtistStyle(artist.variant).fontSize ?? 16) / 16;
+  }
+
+  double _titleEndScale(MobilePlayerLayout layout) {
+    final title = layout[MobilePlayerElementId.title];
+    return (playerTitleStyle(title.variant).fontSize ?? 22) / 16;
+  }
+
+  double _artistEndScale(MobilePlayerLayout layout) {
+    final artist = layout[MobilePlayerElementId.artist];
+    // Летящая строка исполнителя набрана 12 pt — масштаб до целевого.
+    return (playerArtistStyle(artist.variant).fontSize ?? 16) / 12;
+  }
+
+  Widget _textFlightCopy({
+    required Offset center,
+    required double scale,
+    required double opacity,
+    required Size box,
+    required Widget child,
+  }) {
+    return Positioned.fromRect(
+      rect: Rect.fromCenter(
+        center: center,
+        width: box.width,
+        height: box.height,
+      ),
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!,
+        child: Transform.scale(
+          scale: scale,
+          alignment: Alignment.center,
+          child: Opacity(
+            opacity: opacity,
+            child: ExcludeSemantics(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMorphing({
     required double t,
     required dynamic player,
@@ -317,6 +408,8 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
         final mini = measureRect(_miniArtKey, context);
         final surface = measureRect(_barKey, context);
         final text = measureRect(_miniTextKey, context);
+        final miniTitle = measureRect(_miniTitleKey, context);
+        final miniArtist = measureRect(_miniArtistKey, context);
         var changed = false;
         if (mini != null && mini != _miniArtRect) {
           _miniArtRect = mini;
@@ -330,6 +423,14 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
           _miniTextRect = text;
           changed = true;
         }
+        if (miniTitle != null && miniTitle != _miniTitleRect) {
+          _miniTitleRect = miniTitle;
+          changed = true;
+        }
+        if (miniArtist != null && miniArtist != _miniArtistRect) {
+          _miniArtistRect = miniArtist;
+          changed = true;
+        }
         if (changed) setState(() {});
       });
     }
@@ -337,12 +438,25 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     // Летящая обложка. Замер слота присылает PlayerContent
     // (onArtSlotMeasured); без обоих замеров полёт не рисуется —
     // обложка просто проявится на посадке.
+    // Пользовательская раскладка определяет конечный радиус обложки и
+    // масштаб шрифта заголовка: полёт обязан сесть в то, что рендерит
+    // живой элемент, иначе на посадке будет скачок.
+    final config = ref.watch(mobilePlayerLayoutProvider).activeConfig;
+    final toLyrics =
+        _lyricsMode &&
+        config.lyricsLayout == null &&
+        !usesCustomGridLayout(config.layout);
+    final customLayout = _lyricsMode && !toLyrics
+        ? config.lyricsLayout ??
+              MobilePlayerLayoutTemplates.lyricsFrom(config.layout)
+        : config.layout;
+
     Widget? flight;
+    final inFlight = t > 0 && t < 1;
     final slot = _artSlotRect;
+    final artworkInFlight = inFlight && slot != null;
     // Lyrics-режим определяет посадку ОБОИХ полётов (слоты меняются
-    // режимом синхронно): малая обложка ряда — ширина 64, у большого
-    // слота она заведомо больше.
-    final toLyrics = slot != null && slot.width <= kLyricsSmallArtSize + 0.5;
+    // режимом синхронно): малая обложка ряда — ширина 64.
     final miniArt =
         _miniArtRect ??
         Rect.fromLTWH(
@@ -357,12 +471,15 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
       // Lyrics-режим: слот — малая обложка ряда (64, r=12, без паузного
       // масштаба) — посадка должна совпасть с тем, что рендерит ряд.
       // Конечное состояние = то, что рендерит живая обложка (пауза
-      // уменьшает её: AnimatedScale 0.93 / радиус 30), иначе на посадке
-      // был бы скачок размера. Константы синхронизированы с
-      // PlayerContent._buildArtwork.
-      const pausedScale = 0.93;
-      const pausedRadius = 30.0;
-      const playingRadius = 15.0;
+      // уменьшает её: AnimatedScale 0.96 / увеличенный радиус), иначе на
+      // посадке был бы скачок размера.
+      final customRadius = MobilePlayerLayoutSolver.artworkRadius(
+        customLayout[MobilePlayerElementId.artwork].variant,
+        to.width,
+      );
+      final customPausedRadius = MobilePlayerLayoutSolver.pausedArtworkRadius(
+        customRadius,
+      );
       // Positioned — прямой ребёнок Stack в PlayerMorphCard, поэтому стоит
       // снаружи StreamBuilder (ParentDataWidget нельзя прятать внутрь билдера).
       flight = Positioned.fromRect(
@@ -376,14 +493,19 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                 data.processingState != AudioProcessingState.idle;
             final playing = known ? data.playing : (_lastPlaying ?? true);
             if (known) _lastPlaying = playing;
+            if (!artworkInFlight) return const SizedBox.shrink();
             final f = MorphArtFlight.compute(
               from,
               to,
               t,
-              endScale: toLyrics || playing ? 1.0 : pausedScale,
+              endScale: _lyricsMode || playing
+                  ? 1.0
+                  : MobilePlayerLayoutSolver.artworkPausedScale,
               endRadius: toLyrics
                   ? kLyricsSmallArtRadius
-                  : (playing ? playingRadius : pausedRadius),
+                  : (_lyricsMode || playing
+                        ? customRadius
+                        : customPausedRadius),
             );
             if (f == null) return const SizedBox.shrink();
             // Рендер и клип внутри масштабированного Transform: радиус
@@ -406,17 +528,19 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                       ),
                     ],
                   ),
-                  child: Artwork(
-                    url: item.artUri?.toString(),
-                    // Тот же trackId и ключ декода (600), что у обложки
-                    // на раскладке (player_interactive_artwork.dart): поток
-                    // уже прогрет скрытым слотом ещё до первого полёта —
-                    // без плейсхолдера и фейда.
-                    trackId: item.extras?['trackId'] as String? ?? item.id,
-                    size: to.width,
-                    aspectRatio: to.width / to.height,
-                    borderRadius: 10,
-                    memCacheSize: 600,
+                  child: ExcludeSemantics(
+                    child: Artwork(
+                      url: item.artUri?.toString(),
+                      // Тот же trackId и ключ декода (600), что у обложки
+                      // на раскладке (player_interactive_artwork.dart): поток
+                      // уже прогрет скрытым слотом ещё до первого полёта —
+                      // без плейсхолдера и фейда.
+                      trackId: item.extras?['trackId'] as String? ?? item.id,
+                      size: to.width,
+                      aspectRatio: to.width / to.height,
+                      borderRadius: 10,
+                      memCacheSize: 600,
+                    ),
                   ),
                 ),
               ),
@@ -426,58 +550,97 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
       );
     }
 
-    // Летящий текстовый блок (title+artist): центр мини-блока лерпится к
-    // центру блока раскладки плеера, шрифт дорастает 16 → 22; текст
-    // растворяется на отрезке MorphTextFlight.fadeStart..fadeEnd
-    // (0.35..0.6) — до въезда страничного заголовка (кроссфейд).
-    // Без обоих замеров полёта нет — текст
-    // просто кроссфейдится слоями (как обложка без слота).
+    // Летящий текстовый блок. Для соседних строк стандартной
+    // композиции сохраняем общий полёт; для разнесённых (и если одна из
+    // строк скрыта) летят две отдельные копии со своими стилями.
     Widget? textFlight;
-    final titleSlot = _titleSlotRect;
-    if (titleSlot != null && t > 0 && t < 1) {
-      final miniText =
-          _miniTextRect ??
-          Rect.fromLTWH(
-            bar.left + MorphStart.textInBar.left,
-            bar.top + MorphStart.textInBar.top,
-            MorphStart.textInBar.width,
-            MorphStart.textInBar.height,
+    var titleInFlight = false;
+    var artistInFlight = false;
+    if (inFlight) {
+      if (_textRowsSeparated && !toLyrics) {
+        final flights = <Widget>[];
+        final titleSlot = _titleSlotRect;
+        final miniTitle = _miniTitleRect ?? _miniTextRect;
+        if (titleSlot != null && miniTitle != null) {
+          final f = MorphTextFlight.compute(
+            miniTitle,
+            titleSlot,
+            t,
+            endScale: _titleEndScale(customLayout),
           );
-      final f = MorphTextFlight.compute(
-        miniText,
-        titleSlot,
-        t,
-        // Lyrics-режим: посадка — текст малого ряда (20/16), а не
-        // страничный заголовок (22/16).
-        endScale: toLyrics ? 20 / 16 : MorphTextFlight.endScale,
-      );
-      if (f != null) {
-        // Бокс НЕ масштабирован: текст laid out в габаритах мини-блока
-        // (левое выравнивание = оригиналу в баре), масштаб шрифта даёт
-        // Transform.scale вокруг центра бокса (центр = точке лерпа).
-        textFlight = Positioned.fromRect(
-          rect: Rect.fromCenter(
-            center: f.center,
-            width: miniText.width,
-            height: miniText.height,
-          ),
-          // Летящая копия не лежит под Material (в баре его даёт
-          // _MiniBar → Material), поэтому без явного стиля Text берёт
-          // fallback MaterialApp: monospace с жёлтым двойным
-          // подчёркиванием (видны только decoration — color/size
-          // перекрыты в _MiniTextLines). Тот же bodyMedium, что и в баре.
-          child: DefaultTextStyle(
-            style: Theme.of(context).textTheme.bodyMedium!,
-            child: Transform.scale(
-              scale: f.scale,
-              alignment: Alignment.center,
-              child: Opacity(
+          if (f != null) {
+            titleInFlight = true;
+            flights.add(
+              _textFlightCopy(
+                center: f.center,
+                scale: f.scale,
                 opacity: f.opacity,
-                child: _MiniTextLines(item: item, colors: colors),
+                box: miniTitle.size,
+                child: _MiniTitleLine(item: item, colors: colors),
               ),
-            ),
-          ),
-        );
+            );
+          }
+        }
+        final artistSlot = _artistSlotRect;
+        final miniArtist = _miniArtistRect ?? _miniTextRect;
+        if (artistSlot != null && miniArtist != null) {
+          final f = MorphTextFlight.compute(
+            miniArtist,
+            artistSlot,
+            t,
+            endScale: _artistEndScale(customLayout),
+          );
+          if (f != null) {
+            artistInFlight = true;
+            flights.add(
+              _textFlightCopy(
+                center: f.center,
+                scale: f.scale,
+                opacity: f.opacity,
+                box: miniArtist.size,
+                child: _MiniArtistLine(item: item, colors: colors),
+              ),
+            );
+          }
+        }
+        if (flights.isNotEmpty) {
+          textFlight = Positioned.fill(
+            child: Stack(clipBehavior: Clip.none, children: flights),
+          );
+        }
+      } else {
+        final titleSlot = _titleSlotRect;
+        if (titleSlot != null) {
+          final miniText =
+              _miniTextRect ??
+              Rect.fromLTWH(
+                bar.left + MorphStart.textInBar.left,
+                bar.top + MorphStart.textInBar.top,
+                MorphStart.textInBar.width,
+                MorphStart.textInBar.height,
+              );
+          final f = MorphTextFlight.compute(
+            miniText,
+            titleSlot,
+            t,
+            // Lyrics-режим: посадка — текст малого ряда (20/16), а не
+            // страничный заголовок (22/16). В пользовательской раскладке
+            // масштаб берётся из варианта названия, а если название скрыто —
+            // из варианта исполнителя (слот измерен по нему).
+            endScale: toLyrics ? 20 / 16 : _customTextEndScale(customLayout),
+          );
+          if (f != null) {
+            titleInFlight = true;
+            artistInFlight = true;
+            textFlight = _textFlightCopy(
+              center: f.center,
+              scale: f.scale,
+              opacity: f.opacity,
+              box: miniText.size,
+              child: _MiniTextLines(item: item, colors: colors),
+            );
+          }
+        }
       }
     }
 
@@ -502,7 +665,9 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
           active: t > 0,
           // Летящая копия прикрывает слот весь полёт; на посадке (t == 1)
           // сама прозрачность дропается — совпадает пиксель-в-пиксель.
-          artworkHidden: t > 0 && t < 1,
+          artworkHidden: artworkInFlight,
+          titleInFlight: titleInFlight,
+          artistInFlight: artistInFlight,
           // Прогресс полёта — статичным слоям, скрытым на время полёта
           // (текст ряда в lyrics), для синхронного проявления.
           flightT: t,
@@ -516,6 +681,36 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
           onTitleSlotMeasured: (rect) {
             if (rect != _titleSlotRect && mounted) {
               setState(() => _titleSlotRect = rect);
+            }
+          },
+          onArtistSlotMeasured: (rect) {
+            if (rect != _artistSlotRect && mounted) {
+              setState(() => _artistSlotRect = rect);
+            }
+          },
+          onTextRowsSeparated: (value) {
+            if (value != _textRowsSeparated && mounted) {
+              setState(() => _textRowsSeparated = value);
+            }
+          },
+          onArtSlotMissing: () {
+            if (_artSlotRect != null && mounted) {
+              setState(() => _artSlotRect = null);
+            }
+          },
+          onTitleSlotMissing: () {
+            if (_titleSlotRect != null && mounted) {
+              setState(() => _titleSlotRect = null);
+            }
+          },
+          onArtistSlotMissing: () {
+            if (_artistSlotRect != null && mounted) {
+              setState(() => _artistSlotRect = null);
+            }
+          },
+          onLyricsModeChanged: (value) {
+            if (value != _lyricsMode && mounted) {
+              setState(() => _lyricsMode = value);
             }
           },
         ),
@@ -559,13 +754,16 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                     colors: colors,
                     // Полёт рисует летящая копия со стартовой точки
                     // мини-версии — свою на время полёта прячем.
-                    artOpacity: t > 0 ? 0 : 1,
+                    artOpacity: artworkInFlight ? 0 : 1,
                     artKey: _miniArtKey,
                     barKey: _barKey,
                     // Живой текст прячется на время полёта — его
                     // заменяет летящая копия (как у обложки).
-                    textOpacity: t > 0 ? 0 : 1,
+                    titleOpacity: titleInFlight ? 0 : 1,
+                    artistOpacity: artistInFlight ? 0 : 1,
                     textKey: _miniTextKey,
+                    titleKey: _miniTitleKey,
+                    artistKey: _miniArtistKey,
                     // Контур гаснет быстро (первые 12% пути), чтобы не
                     // спорить с обложкой, которая начинает движение.
                     strokeOpacity: (1 - t / 0.12).clamp(0.0, 1.0),
@@ -592,8 +790,11 @@ class _MiniBar extends StatelessWidget {
     this.artOpacity = 1.0,
     this.artKey,
     this.barKey,
-    this.textOpacity = 1.0,
+    this.titleOpacity = 1.0,
+    this.artistOpacity = 1.0,
     this.textKey,
+    this.titleKey,
+    this.artistKey,
     this.strokeOpacity = 1.0,
   });
 
@@ -612,13 +813,17 @@ class _MiniBar extends StatelessWidget {
   /// стартового окна морфа — без «обрезок»/зазоров по краям.
   final GlobalKey? barKey;
 
-  /// Прозрачность текстового блока (морфинг прячет его, пока летит
-  /// копия в раскладку плеера).
-  final double textOpacity;
+  /// Строка исчезает из мини-бара, пока летит её копия.
+  final double titleOpacity;
+  final double artistOpacity;
 
   /// Ключ на текстовый блок (title+artist): стартовая точка полёта
   /// текста. Замер — tight-рект по глифам (см. Align в build).
   final GlobalKey? textKey;
+
+  /// Ключи отдельных строк для раздельного полёта.
+  final GlobalKey? titleKey;
+  final GlobalKey? artistKey;
 
   /// Прозрачность обводки. Морф гасит её быстро, чтобы контур не спорил
   /// с летящей обложкой.
@@ -679,21 +884,22 @@ class _MiniBar extends StatelessWidget {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Opacity(
-                              opacity: textOpacity,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                // Align снимает ширинные constraints:
-                                // замер по textKey даёт tight-рект по
-                                // глифам (ширина = ширине заголовка), а
-                                // не всего Expanded — от него стартует
-                                // и масштабируется полёт текста.
-                                child: KeyedSubtree(
-                                  key: textKey,
-                                  child: _MiniTextLines(
-                                    item: item,
-                                    colors: colors,
-                                  ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              // Align снимает ширинные constraints:
+                              // замер по textKey даёт tight-рект по
+                              // глифам (ширина = ширине заголовка), а
+                              // не всего Expanded — от него стартует
+                              // и масштабируется полёт текста.
+                              child: KeyedSubtree(
+                                key: textKey,
+                                child: _MiniTextLines(
+                                  item: item,
+                                  colors: colors,
+                                  titleOpacity: titleOpacity,
+                                  artistOpacity: artistOpacity,
+                                  titleKey: titleKey,
+                                  artistKey: artistKey,
                                 ),
                               ),
                             ),
@@ -726,10 +932,21 @@ class _MiniBar extends StatelessWidget {
 /// иначе старт полёта был бы виден как скачок. Размер — по содержимому
 /// (в баре центрируется Align'ом, в полёте заполняет tight-бокс).
 class _MiniTextLines extends StatelessWidget {
-  const _MiniTextLines({required this.item, required this.colors});
+  const _MiniTextLines({
+    required this.item,
+    required this.colors,
+    this.titleOpacity = 1.0,
+    this.artistOpacity = 1.0,
+    this.titleKey,
+    this.artistKey,
+  });
 
   final MediaItem item;
   final dynamic colors;
+  final GlobalKey? titleKey;
+  final GlobalKey? artistKey;
+  final double titleOpacity;
+  final double artistOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -738,29 +955,65 @@ class _MiniTextLines extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          item.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-            letterSpacing: 0,
+        Opacity(
+          opacity: titleOpacity,
+          child: KeyedSubtree(
+            key: titleKey,
+            child: _MiniTitleLine(item: item, colors: colors),
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          displayMediaArtist(context, item),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colors.textSecondary,
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
+        Opacity(
+          opacity: artistOpacity,
+          child: KeyedSubtree(
+            key: artistKey,
+            child: _MiniArtistLine(item: item, colors: colors),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MiniTitleLine extends StatelessWidget {
+  const _MiniTitleLine({required this.item, required this.colors});
+
+  final MediaItem item;
+  final dynamic colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      item.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontWeight: FontWeight.w700,
+        fontSize: 16,
+        letterSpacing: 0,
+      ),
+    );
+  }
+}
+
+class _MiniArtistLine extends StatelessWidget {
+  const _MiniArtistLine({required this.item, required this.colors});
+
+  final MediaItem item;
+  final dynamic colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      displayMediaArtist(context, item),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: colors.textSecondary,
+        fontWeight: FontWeight.w600,
+        fontSize: 12,
+      ),
     );
   }
 }

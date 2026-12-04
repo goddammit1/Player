@@ -2362,4 +2362,450 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get millisecondsShort => 'ms';
+
+  @override
+  String get appearancePlayerLayout => 'Player layout';
+
+  @override
+  String get appearancePlayerLayoutSubtitle =>
+      'Screen opened from the mini player';
+
+  @override
+  String get playerLayoutTitle => 'Player layout';
+
+  @override
+  String get playerLayoutCatalog => 'Elements';
+
+  @override
+  String get playerLayoutVariants => 'View';
+
+  @override
+  String get playerLayoutSize => 'Size';
+
+  @override
+  String get playerLayoutActions => 'Actions';
+
+  @override
+  String get playerLayoutTemplate => 'Template';
+
+  @override
+  String get playerLayoutPreview => 'Preview';
+
+  @override
+  String get playerLayoutApply => 'Apply';
+
+  @override
+  String get playerLayoutCancel => 'Cancel';
+
+  @override
+  String get playerLayoutResetElement => 'Reset element';
+
+  @override
+  String get playerLayoutHide => 'Hide';
+
+  @override
+  String get playerLayoutShow => 'Show';
+
+  @override
+  String get playerLayoutMoveLeft => 'Move left';
+
+  @override
+  String get playerLayoutMoveRight => 'Move right';
+
+  @override
+  String get playerLayoutMoveUp => 'Move up';
+
+  @override
+  String get playerLayoutMoveDown => 'Move down';
+
+  @override
+  String get playerLayoutGrowWide => 'Wider';
+
+  @override
+  String get playerLayoutGrowNarrow => 'Narrower';
+
+  @override
+  String get playerLayoutGrowTall => 'Taller';
+
+  @override
+  String get playerLayoutGrowShort => 'Shorter';
+
+  @override
+  String get playerLayoutAlign => 'Alignment';
+
+  @override
+  String get playerLayoutTimeMode => 'Time';
+
+  @override
+  String get playerLayoutOverlap => 'Elements overlap';
+
+  @override
+  String get playerLayoutOutsideCanvas => 'Outside the layout';
+
+  @override
+  String get playerLayoutNoSpace => 'No free space left';
+
+  @override
+  String get playerLayoutScrollUp => 'Scroll up';
+
+  @override
+  String get playerLayoutScrollDown => 'Scroll down';
+
+  @override
+  String get playerLayoutScrollRail => 'Canvas scroll';
+
+  @override
+  String get playerLayoutHiddenHint => 'Hidden element';
+
+  @override
+  String get playerLayoutSaved => 'Layout applied';
+
+  @override
+  String get playerLayoutSaveFailed => 'Could not save the layout';
+
+  @override
+  String get playerLayoutUnsupportedVersion =>
+      'The saved layout uses a newer format. The standard view is shown.';
+
+  @override
+  String get playerLayoutConfigs => 'Layouts';
+
+  @override
+  String get playerLayoutInitial => 'Initial';
+
+  @override
+  String get playerLayoutModePlayer => 'Player';
+
+  @override
+  String get playerLayoutModeLyrics => 'With lyrics';
+
+  @override
+  String get playerLayoutLyricsPanel => 'Lyrics panel';
+
+  @override
+  String get playerLayoutMiniArtwork => 'Mini artwork';
+
+  @override
+  String get playerLayoutUntitled => 'My layout';
+
+  @override
+  String get playerLayoutModified => 'Modified';
+
+  @override
+  String get playerLayoutSaveAsNew => 'Save as new';
+
+  @override
+  String get playerLayoutRenameConfig => 'Rename layout';
+
+  @override
+  String get playerLayoutDeleteConfig => 'Delete layout';
+
+  @override
+  String get playerLayoutResetToInitial => 'Reset to initial';
+
+  @override
+  String get playerLayoutResetTitle => 'Reset layout?';
+
+  @override
+  String get playerLayoutResetBody =>
+      'Replace the draft with the built-in Initial layout? Other saved layouts stay.';
+
+  @override
+  String get playerLayoutDeleteTitle => 'Delete layout?';
+
+  @override
+  String get playerLayoutDeleteBody =>
+      'The saved layout will be removed. If it is active, the player will open Initial.';
+
+  @override
+  String get playerLayoutConfigName => 'Layout name';
+
+  @override
+  String get playerLayoutDamagedNotice =>
+      'A saved layout is damaged. Initial is open; other layouts are still available.';
+
+  @override
+  String playerLayoutDamagedNamed(String name) {
+    return 'Layout “$name” is damaged. Initial is open; other layouts are still available.';
+  }
+
+  @override
+  String get playerLayoutMissingActiveNotice =>
+      'The selected layout was not found. Initial is open.';
+
+  @override
+  String get playerLayoutReadFailedNotice =>
+      'The layout store could not be read. Initial is open.';
+
+  @override
+  String get playerLayoutInitialReadOnly =>
+      'Initial cannot be renamed or deleted';
+
+  @override
+  String get playerLayoutConfigDeleted => 'Layout deleted';
+
+  @override
+  String get playerLayoutConfigRenamed => 'Layout renamed';
+
+  @override
+  String get playerLayoutSampleTrack => 'Sample track';
+
+  @override
+  String get playerLayoutEditorHint =>
+      'Tap an element to edit it. Drag to move, use the corner to resize.';
+
+  @override
+  String get playerLayoutPreviewState => 'Preview state';
+
+  @override
+  String get playerLayoutPreviewPaused => 'Paused';
+
+  @override
+  String get playerLayoutPreviewPlaying => 'Playing';
+
+  @override
+  String get playerLayoutPreviewLoading => 'Loading';
+
+  @override
+  String get playerLayoutPreviewSeeking => 'Seeking';
+
+  @override
+  String get playerLayoutTrackSemantics => 'Seek';
+
+  @override
+  String get playerLayoutMoreLabel => 'More';
+
+  @override
+  String get playerLayoutUndo => 'Undo';
+
+  @override
+  String get playerLayoutRedo => 'Redo';
+
+  @override
+  String get playerLayoutGroupSelect => 'Select several elements';
+
+  @override
+  String get playerLayoutGroupAlign => 'Group alignment';
+
+  @override
+  String get playerLayoutDistributeHorizontal => 'Distribute horizontally';
+
+  @override
+  String get playerLayoutDistributeVertical => 'Distribute vertically';
+
+  @override
+  String get playerLayoutAutoHeight => 'Auto height';
+
+  @override
+  String get playerLayoutFixedHeight => 'Fixed height';
+
+  @override
+  String get playerLayoutStep => 'Step';
+
+  @override
+  String layoutElapsedValue(String time) {
+    return 'Elapsed $time';
+  }
+
+  @override
+  String layoutRemainingValue(String time) {
+    return 'Left $time';
+  }
+
+  @override
+  String layoutDurationValue(String time) {
+    return 'Duration $time';
+  }
+
+  @override
+  String get layoutRepeatOff => 'Off';
+
+  @override
+  String get layoutRepeatAll => 'All';
+
+  @override
+  String get layoutRepeatOne => 'One';
+
+  @override
+  String get layoutAlignLeft => 'Left';
+
+  @override
+  String get layoutAlignCenter => 'Center';
+
+  @override
+  String get layoutAlignRight => 'Right';
+
+  @override
+  String get layoutAlignTop => 'Top';
+
+  @override
+  String get layoutAlignMiddle => 'Middle';
+
+  @override
+  String get layoutAlignBottom => 'Bottom';
+
+  @override
+  String get layoutOverflowScroll => 'Scroll';
+
+  @override
+  String get layoutOverflowEllipsis => 'Ellipsis';
+
+  @override
+  String get layoutElementArtwork => 'Cover';
+
+  @override
+  String get layoutElementTitle => 'Track title';
+
+  @override
+  String get layoutElementArtist => 'Artist';
+
+  @override
+  String get layoutElementPrevious => 'Previous track';
+
+  @override
+  String get layoutElementPlayPause => 'Play / pause';
+
+  @override
+  String get layoutElementNext => 'Next track';
+
+  @override
+  String get layoutElementRepeat => 'Repeat';
+
+  @override
+  String get layoutElementLyrics => 'Lyrics';
+
+  @override
+  String get layoutElementQueue => 'Queue';
+
+  @override
+  String get layoutElementMore => 'More';
+
+  @override
+  String get layoutElementTrack => 'Progress track';
+
+  @override
+  String get layoutElementMarker => 'Position marker';
+
+  @override
+  String get layoutElementElapsed => 'Elapsed time';
+
+  @override
+  String get layoutElementRemaining => 'Duration / remaining';
+
+  @override
+  String get layoutArtworkSquare => 'Square';
+
+  @override
+  String get layoutArtworkCard => 'Rounded card';
+
+  @override
+  String get layoutArtworkCircle => 'Circle';
+
+  @override
+  String get layoutTitleLargeCenter => 'Large centered';
+
+  @override
+  String get layoutTitleCompactLeft => 'Compact left';
+
+  @override
+  String get layoutTitleTwoLines => 'Two lines';
+
+  @override
+  String get layoutArtistCenter => 'Centered';
+
+  @override
+  String get layoutArtistCompactLeft => 'Compact left';
+
+  @override
+  String get layoutArtistSecondary => 'Secondary line';
+
+  @override
+  String get layoutNavDarkCircle => 'Dark circle';
+
+  @override
+  String get layoutNavOutlineSquare => 'Outlined square';
+
+  @override
+  String get layoutNavFilledSquare => 'Filled square';
+
+  @override
+  String get layoutNavArrowBare => 'Bare arrow';
+
+  @override
+  String get layoutPlayCapsule => 'Horizontal capsule';
+
+  @override
+  String get layoutPlayCircle => 'Circle';
+
+  @override
+  String get layoutPlayTallCapsule => 'Tall capsule';
+
+  @override
+  String get layoutRepeatCircle => 'Circle';
+
+  @override
+  String get layoutRepeatOutlineSquare => 'Outlined square';
+
+  @override
+  String get layoutRepeatPill => 'Mode capsule';
+
+  @override
+  String get layoutLyricsQuotesCircle => 'Quotes circle';
+
+  @override
+  String get layoutLyricsOutline => 'Outlined icon';
+
+  @override
+  String get layoutLyricsPill => 'Lyrics capsule';
+
+  @override
+  String get layoutQueueWidePill => 'Wide capsule';
+
+  @override
+  String get layoutQueueCompactCircle => 'Compact circle';
+
+  @override
+  String get layoutQueuePill => 'Queue capsule';
+
+  @override
+  String get layoutMoreCircleDots => 'Dots circle';
+
+  @override
+  String get layoutMoreOutlineSquare => 'Outlined square';
+
+  @override
+  String get layoutMorePill => 'More capsule';
+
+  @override
+  String get layoutTrackSplitBar => 'Split bar';
+
+  @override
+  String get layoutTrackThinLine => 'Thin line';
+
+  @override
+  String get layoutTrackFilledCapsule => 'Filled capsule';
+
+  @override
+  String get layoutTrackSegments => 'Segments';
+
+  @override
+  String get layoutMarkerBar => 'Vertical bar';
+
+  @override
+  String get layoutMarkerDot => 'Dot';
+
+  @override
+  String get layoutMarkerTouchOnly => 'On touch only';
+
+  @override
+  String get layoutTimeCompact => 'Compact';
+
+  @override
+  String get layoutTimeLabeled => 'With label';
+
+  @override
+  String get layoutTimeDuration => 'Full duration';
+
+  @override
+  String get layoutTimeRemaining => 'Remaining';
 }

@@ -1,0 +1,1323 @@
+// lib/ui/pages/player/layout/player_layout_elements.dart
+//
+// Элементы пользовательской раскладки. Каждый элемент — самодостаточный
+// виджет: вариант оформления задаёт только его внешний вид и способ
+// нажатия, а команды идут в тот же PlayerServiceInterface, что и у
+// штатного плеера. Нажатие анимируется ВНУТРИ прямоугольника элемента,
+// поэтому соседние элементы не сдвигаются.
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:audio_service/audio_service.dart'
+    show AudioProcessingState, MediaItem;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart' show LoopMode;
+import 'package:marquee/marquee.dart';
+
+import '../../../../core/lyrics/lyrics_providers.dart';
+import '../../../../core/mobile_player/player_layout.dart';
+import '../../../../core/mobile_player/player_layout_solver.dart';
+import '../../../../core/platform/haptic_helper.dart';
+import '../../../../core/player_conversions.dart';
+import '../../../../core/player_service_interface.dart';
+import '../../../../core/providers/global_theme_provider.dart';
+import '../../../../core/track_actions.dart';
+import '../../../../l10n/l10n.dart';
+import '../../../../sources/soulseek_models.dart';
+import '../../../l10n/display_text.dart';
+import '../../../widgets/queue_sheet.dart';
+import '../../../widgets/track_settings_sheet.dart';
+import '../../player/player_interactive_artwork.dart';
+import '../../player/play_pause_icon.dart';
+import 'player_layout_playback.dart';
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Общие помощники
+// ─────────────────────────────────────────────────────────────────────────
+
+TextAlign textAlignOf(String? align) {
+  switch (align) {
+    case 'left':
+      return TextAlign.left;
+    case 'right':
+      return TextAlign.right;
+    case 'center':
+    default:
+      return TextAlign.center;
+  }
+}
+
+Alignment alignmentOf(String? align) {
+  switch (align) {
+    case 'left':
+      return Alignment.centerLeft;
+    case 'right':
+      return Alignment.centerRight;
+    case 'center':
+    default:
+      return Alignment.center;
+  }
+}
+
+/// Resolves the same inherited font metrics for measurement and rendering.
+TextStyle resolvePlayerLayoutTextStyle(BuildContext context, TextStyle style) {
+  final resolved = DefaultTextStyle.of(context).style.merge(style);
+  return resolved.copyWith(
+    inherit: false,
+    fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+  );
+}
+
+const playerTimeLabelStyle = TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w500,
+  fontFeatures: [FontFeature.tabularFigures()],
+);
+
+double _shapeRadius(String variant, Size size) {
+  switch (variant) {
+    case 'circle':
+    case 'quotes_circle':
+    case 'compact_circle':
+    case 'circle_dots':
+      return size.shortestSide / 2;
+    case 'outline_square':
+    case 'filled_square':
+      return 14;
+    case 'outline':
+      return 14;
+    case 'pill':
+    case 'wide_pill':
+      return size.height / 2;
+    default:
+      return 14;
+  }
+}
+
+/// Нажатие масштабирует содержимое внутри отведённого прямоугольника;
+/// размеры самого элемента не меняются, соседи не сдвигаются.
+class _PressScale extends StatefulWidget {
+  const _PressScale({
+    required this.enabled,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool enabled;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _pressed = false;
+  bool _focused = false;
+  final FocusNode _focusNode = FocusNode(debugLabel: 'player_layout_button');
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _down(PointerDownEvent event) {
+    if (!widget.enabled) return;
+    setState(() => _pressed = true);
+  }
+
+  void _up(PointerEvent event) {
+    if (!_pressed) return;
+    setState(() => _pressed = false);
+  }
+
+  void _activate() {
+    if (!widget.enabled) return;
+    widget.onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focusColor = Theme.of(context).colorScheme.primary;
+    return FocusableActionDetector(
+      key: const Key('player_layout_button_focus'),
+      enabled: widget.enabled,
+      focusNode: _focusNode,
+      onShowFocusHighlight: (value) {
+        if (value != _focused) setState(() => _focused = value);
+      },
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _activate();
+            return null;
+          },
+        ),
+      },
+      child: Listener(
+        onPointerDown: _down,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled ? widget.onTap : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: _focused
+                ? BoxDecoration(
+                    border: Border.all(color: focusColor, width: 2),
+                    borderRadius: BorderRadius.circular(16),
+                  )
+                : const BoxDecoration(),
+            child: AnimatedScale(
+              scale: _pressed ? 0.94 : 1.0,
+              duration: Duration(milliseconds: _pressed ? 100 : 380),
+              curve: _pressed ? Curves.easeInOutQuart : Curves.easeOutBack,
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Обложка
+// ─────────────────────────────────────────────────────────────────────────
+
+class PlayerLayoutArtwork extends StatelessWidget {
+  const PlayerLayoutArtwork({
+    super.key,
+    required this.item,
+    required this.player,
+    required this.playback,
+    required this.radius,
+    required this.interactive,
+    this.scaleOnPause = true,
+  });
+
+  final MediaItem item;
+  final PlayerServiceInterface player;
+  final PlayerLayoutPlayback playback;
+  final double radius;
+  final bool interactive;
+  final bool scaleOnPause;
+
+  @override
+  Widget build(BuildContext context) {
+    return PlaybackStateBuilder(
+      playback: playback,
+      builder: (context, state) {
+        // idle-состояние при подписке — не повод менять вид обложки.
+        final known = state.processingState != AudioProcessingState.idle;
+        final playing = !scaleOnPause || !known || state.playing;
+        final effectiveRadius = playing
+            ? radius
+            : MobilePlayerLayoutSolver.pausedArtworkRadius(radius);
+        return AnimatedScale(
+          scale: playing ? 1.0 : MobilePlayerLayoutSolver.artworkPausedScale,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(effectiveRadius),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.15),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: IgnorePointer(
+              ignoring: !interactive,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = math.min(
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
+                  return PlayerInteractiveArtwork(
+                    item: item,
+                    size: size,
+                    aspectRatio: 1,
+                    player: player,
+                    borderRadius: effectiveRadius,
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Название и исполнитель
+// ─────────────────────────────────────────────────────────────────────────
+
+TextStyle playerTitleStyle(String variant) {
+  switch (variant) {
+    case 'compact_left':
+      return const TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+        height: 1.25,
+      );
+    case 'two_lines':
+      return const TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+        height: 1.3,
+      );
+    case 'large_center':
+    default:
+      return const TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
+        height: 1.25,
+      );
+  }
+}
+
+TextStyle playerArtistStyle(String variant) {
+  switch (variant) {
+    case 'compact_left':
+      return const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        height: 1.3,
+      );
+    case 'secondary':
+      return const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        height: 1.3,
+      );
+    case 'center':
+    default:
+      return const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        height: 1.3,
+      );
+  }
+}
+
+class PlayerLayoutTitle extends StatelessWidget {
+  const PlayerLayoutTitle({
+    super.key,
+    required this.text,
+    required this.variant,
+    required this.align,
+    required this.overflow,
+    required this.colors,
+  });
+
+  final String text;
+  final String variant;
+  final String? align;
+  final String? overflow;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = resolvePlayerLayoutTextStyle(
+      context,
+      playerTitleStyle(variant).copyWith(color: colors.textPrimary),
+    );
+    final twoLines = variant == 'two_lines';
+    final alignValue = align ?? 'center';
+    final scroll =
+        overflow == 'scroll' &&
+        !twoLines &&
+        !MediaQuery.disableAnimationsOf(context);
+
+    if (scroll) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: base),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          if (painter.width <= constraints.maxWidth) {
+            painter.dispose();
+            return Align(
+              alignment: alignmentOf(alignValue),
+              child: Text(
+                text,
+                maxLines: 1,
+                textAlign: textAlignOf(alignValue),
+                style: base,
+              ),
+            );
+          }
+          painter.dispose();
+          return SizedBox(
+            width: constraints.maxWidth,
+            height: constraints.maxHeight,
+            child: Marquee(
+              text: text,
+              style: base,
+              scrollAxis: Axis.horizontal,
+              blankSpace: 60,
+              velocity: 30,
+              pauseAfterRound: const Duration(seconds: 2),
+              accelerationDuration: const Duration(milliseconds: 400),
+              accelerationCurve: Curves.easeOut,
+              decelerationDuration: const Duration(milliseconds: 400),
+              decelerationCurve: Curves.easeIn,
+              fadingEdgeStartFraction: 0.04,
+              fadingEdgeEndFraction: 0.04,
+            ),
+          );
+        },
+      );
+    }
+
+    return Align(
+      alignment: alignmentOf(alignValue),
+      child: Text(
+        text,
+        maxLines: twoLines ? 2 : 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlignOf(alignValue),
+        style: base,
+      ),
+    );
+  }
+}
+
+class PlayerLayoutArtist extends StatelessWidget {
+  const PlayerLayoutArtist({
+    super.key,
+    required this.item,
+    required this.variant,
+    required this.align,
+    required this.colors,
+  });
+
+  final MediaItem item;
+  final String variant;
+  final String? align;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = variant == 'secondary'
+        ? colors.textTertiary
+        : colors.textSecondary;
+    return Align(
+      alignment: alignmentOf(align ?? 'center'),
+      child: Text(
+        displayMediaArtist(context, item),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlignOf(align ?? 'center'),
+        style: resolvePlayerLayoutTextStyle(
+          context,
+          playerArtistStyle(variant).copyWith(color: color),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Транспорт: назад / воспроизведение / вперёд
+// ─────────────────────────────────────────────────────────────────────────
+
+class PlayerLayoutNavButton extends ConsumerStatefulWidget {
+  const PlayerLayoutNavButton({
+    super.key,
+    required this.forward,
+    required this.variant,
+    required this.player,
+    required this.playback,
+    required this.colors,
+  });
+
+  final bool forward;
+  final String variant;
+  final PlayerServiceInterface player;
+  final PlayerLayoutPlayback playback;
+  final AppColors colors;
+
+  @override
+  ConsumerState<PlayerLayoutNavButton> createState() =>
+      _PlayerLayoutNavButtonState();
+}
+
+class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
+  StreamSubscription<Duration>? _positionSub;
+  Duration _position = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _position = widget.playback.position;
+    if (widget.playback.interactive) {
+      _positionSub = widget.player.positionStream.listen(
+        (position) => _position = position,
+        onError: (Object _) {},
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _positionSub?.cancel();
+    super.dispose();
+  }
+
+  void _seekBy(Duration delta) {
+    final target = _position + delta;
+    unawaited(
+      widget.player.seek(target < Duration.zero ? Duration.zero : target),
+    );
+    HapticHelper.light(ref: ref);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final syncMode = ref.watch(lyricsSyncModeProvider);
+    final icon = syncMode
+        ? (widget.forward ? Icons.forward_5_rounded : Icons.replay_5_rounded)
+        : (widget.forward
+              ? Icons.skip_next_rounded
+              : Icons.skip_previous_rounded);
+    final label = syncMode
+        ? (widget.forward ? context.l10n.forward5 : context.l10n.rewind5)
+        : (widget.forward
+              ? context.l10n.nextTrack
+              : context.l10n.previousTrack);
+
+    final bare = widget.variant == 'arrow_bare';
+    final outlined = widget.variant == 'outline_square';
+    final filled = widget.variant == 'filled_square';
+
+    return Semantics(
+      button: true,
+      label: label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          return _PressScale(
+            enabled: widget.playback.interactive,
+            onTap: () {
+              if (syncMode) {
+                _seekBy(
+                  widget.forward
+                      ? const Duration(seconds: 5)
+                      : const Duration(seconds: -5),
+                );
+              } else {
+                HapticHelper.light(ref: ref);
+                widget.forward
+                    ? widget.player.skipToNext()
+                    : widget.player.skipToPrevious();
+              }
+            },
+            child: Center(
+              child: SizedBox(
+                width: bare ? size.width : size.shortestSide,
+                height: bare ? size.height : size.shortestSide,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: bare
+                        ? Colors.transparent
+                        : (filled
+                              ? widget.colors.elevatedHi
+                              : widget.colors.elevated),
+                    shape: outlined || bare
+                        ? BoxShape.rectangle
+                        : BoxShape.circle,
+                    borderRadius: outlined ? BorderRadius.circular(14) : null,
+                    border: outlined
+                        ? Border.all(color: widget.colors.outline, width: 1)
+                        : null,
+                  ),
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      color: widget.colors.textPrimary,
+                      size: math.min(
+                        bare ? 34 : 28,
+                        size.shortestSide * (bare ? 0.5 : 0.46),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PlayerLayoutPlayPause extends ConsumerWidget {
+  const PlayerLayoutPlayPause({
+    super.key,
+    required this.variant,
+    required this.player,
+    required this.playback,
+    required this.colors,
+  });
+
+  final String variant;
+  final PlayerServiceInterface player;
+  final PlayerLayoutPlayback playback;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PlaybackStateBuilder(
+      playback: playback,
+      builder: (context, state) {
+        final loading =
+            state.processingState == AudioProcessingState.loading ||
+            state.processingState == AudioProcessingState.buffering;
+        final playing = state.playing;
+        return Semantics(
+          button: true,
+          label: playing ? context.l10n.pause : context.l10n.play,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = Size(constraints.maxWidth, constraints.maxHeight);
+              final double visualWidth;
+              final double visualHeight;
+              final BoxShape shape;
+              final BorderRadius? radius;
+              switch (variant) {
+                case 'circle':
+                  final side = size.shortestSide;
+                  visualWidth = side;
+                  visualHeight = side;
+                  shape = BoxShape.circle;
+                  radius = null;
+                case 'tall_capsule':
+                  visualWidth = math.min(size.width, size.height * 0.62);
+                  visualHeight = size.height;
+                  shape = BoxShape.rectangle;
+                  radius = BorderRadius.circular(visualWidth / 2);
+                case 'capsule':
+                default:
+                  visualWidth = size.width;
+                  visualHeight = size.height;
+                  shape = BoxShape.rectangle;
+                  radius = BorderRadius.circular(visualHeight / 2);
+              }
+              final iconSize = math.min(
+                26.0,
+                math.min(visualWidth, visualHeight) * 0.36,
+              );
+              return _PressScale(
+                enabled: playback.interactive,
+                onTap: () {
+                  playing ? player.pause() : player.play();
+                  HapticHelper.medium(ref: ref);
+                },
+                child: Center(
+                  child: SizedBox(
+                    width: visualWidth,
+                    height: visualHeight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.elevatedHi,
+                        shape: shape,
+                        borderRadius: radius,
+                      ),
+                      child: Center(
+                        child: loading
+                            ? SizedBox(
+                                width: iconSize,
+                                height: iconSize,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: colors.textPrimary,
+                                ),
+                              )
+                            : PlayPauseIcon(
+                                playing: playing,
+                                color: colors.textPrimary,
+                                size: iconSize,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Повтор / текст / очередь / ещё
+// ─────────────────────────────────────────────────────────────────────────
+
+String repeatModeLabel(BuildContext context, LoopMode mode) {
+  switch (mode) {
+    case LoopMode.one:
+      return context.l10n.layoutRepeatOne;
+    case LoopMode.all:
+      return context.l10n.layoutRepeatAll;
+    case LoopMode.off:
+      return context.l10n.layoutRepeatOff;
+  }
+}
+
+class PlayerLayoutRepeatButton extends ConsumerWidget {
+  const PlayerLayoutRepeatButton({
+    super.key,
+    required this.variant,
+    required this.player,
+    required this.playback,
+    required this.colors,
+  });
+
+  final String variant;
+  final PlayerServiceInterface player;
+  final PlayerLayoutPlayback playback;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return LoopModeBuilder(
+      playback: playback,
+      builder: (context, mode) {
+        final active = mode != LoopMode.off;
+        final pill = variant == 'pill';
+        final icon = mode == LoopMode.one
+            ? Icons.repeat_one_rounded
+            : Icons.repeat_rounded;
+        final label = repeatModeLabel(context, mode);
+        return Semantics(
+          button: true,
+          toggled: active,
+          label: '${context.l10n.repeat}: $label',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = Size(constraints.maxWidth, constraints.maxHeight);
+              final side = size.shortestSide;
+              final circular = variant == 'circle';
+              final square = variant == 'outline_square';
+              final visualWidth = circular || square ? side : size.width;
+              final visualHeight = circular || square ? side : size.height;
+              return _PressScale(
+                enabled: playback.interactive,
+                onTap: () {
+                  HapticHelper.light(ref: ref);
+                  player.cycleLoopMode();
+                },
+                child: Center(
+                  child: SizedBox(
+                    width: visualWidth,
+                    height: visualHeight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: active ? colors.elevatedHi : colors.elevated,
+                        shape: circular ? BoxShape.circle : BoxShape.rectangle,
+                        borderRadius: circular
+                            ? null
+                            : BorderRadius.circular(
+                                square ? 14 : visualHeight / 2,
+                              ),
+                        border: square
+                            ? Border.all(color: colors.outline, width: 1)
+                            : null,
+                      ),
+                      child: Center(
+                        child: pill
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      icon,
+                                      size: math.min(20, side * 0.3),
+                                      color: colors.textPrimary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: colors.textPrimary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Icon(
+                                icon,
+                                size: math.min(26, side * 0.42),
+                                color: colors.textPrimary,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class PlayerLayoutLyricsButton extends StatelessWidget {
+  const PlayerLayoutLyricsButton({
+    super.key,
+    required this.variant,
+    required this.active,
+    required this.colors,
+    required this.onTap,
+    required this.enabled,
+  });
+
+  final String variant;
+  final bool active;
+  final AppColors colors;
+  final VoidCallback? onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = variant == 'pill';
+    final label = context.l10n.lyricsToggle;
+    return Semantics(
+      button: true,
+      toggled: active,
+      label: label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          final side = size.shortestSide;
+          final circular = variant == 'quotes_circle';
+          final square = variant == 'outline';
+          final visualWidth = circular || square ? side : size.width;
+          final visualHeight = circular || square ? side : size.height;
+          return _PressScale(
+            enabled: enabled,
+            onTap: onTap,
+            child: Center(
+              child: SizedBox(
+                width: visualWidth,
+                height: visualHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: active ? colors.elevatedHi : colors.elevated,
+                    shape: circular ? BoxShape.circle : BoxShape.rectangle,
+                    borderRadius: circular
+                        ? null
+                        : BorderRadius.circular(square ? 14 : visualHeight / 2),
+                    border: square
+                        ? Border.all(color: colors.outline, width: 1)
+                        : null,
+                  ),
+                  child: Center(
+                    child: pill
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.format_quote_rounded,
+                                  size: math.min(20, side * 0.3),
+                                  color: colors.textPrimary,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Icon(
+                            Icons.format_quote_rounded,
+                            size: math.min(26, side * 0.42),
+                            color: colors.textPrimary,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PlayerLayoutQueueButton extends ConsumerStatefulWidget {
+  const PlayerLayoutQueueButton({
+    super.key,
+    required this.variant,
+    required this.colors,
+    required this.queueCtrl,
+    required this.interactive,
+  });
+
+  final String variant;
+  final AppColors colors;
+  final QueueSheetController queueCtrl;
+  final bool interactive;
+
+  @override
+  ConsumerState<PlayerLayoutQueueButton> createState() =>
+      _PlayerLayoutQueueButtonState();
+}
+
+class _PlayerLayoutQueueButtonState
+    extends ConsumerState<PlayerLayoutQueueButton> {
+  bool _queueDragged = false;
+  double _startFingerY = 0;
+  double _startValue = 0;
+
+  void _open() {
+    HapticHelper.tripleTick(ref: ref);
+    widget.queueCtrl.openPart();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = widget.variant == 'compact_circle';
+    final labeled = widget.variant == 'pill';
+    final label = context.l10n.queue;
+    return Semantics(
+      button: true,
+      label: label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          final side = size.shortestSide;
+          final radius = _shapeRadius(widget.variant, size);
+          return _PressScale(
+            enabled: widget.interactive,
+            onTap: _open,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: widget.interactive
+                  ? (d) {
+                      _queueDragged = false;
+                      _startFingerY = d.globalPosition.dy;
+                      _startValue = widget.queueCtrl.value;
+                    }
+                  : null,
+              onVerticalDragUpdate: widget.interactive
+                  ? (d) {
+                      final rawDy = _startFingerY - d.globalPosition.dy;
+                      final dy = rawDy > 10
+                          ? rawDy - 10
+                          : (rawDy < -10 ? rawDy + 10 : 0);
+                      if (!_queueDragged && rawDy > 5) _queueDragged = true;
+                      if (_queueDragged && dy != 0) {
+                        const dragDistanceForFullOpen = 690.0;
+                        final valueShift = dy / dragDistanceForFullOpen;
+                        widget.queueCtrl.setValue(
+                          (_startValue + valueShift).clamp(0.0, 1.0),
+                        );
+                      }
+                    }
+                  : null,
+              onVerticalDragEnd: widget.interactive
+                  ? (d) {
+                      if (_queueDragged) {
+                        widget.queueCtrl.settle(
+                          d.primaryVelocity ?? 0,
+                          fromButton: true,
+                        );
+                        _queueDragged = false;
+                      }
+                    }
+                  : null,
+              child: Center(
+                child: SizedBox(
+                  width: compact ? side : size.width,
+                  height: compact ? side : size.height,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: widget.colors.elevated,
+                      shape: compact ? BoxShape.circle : BoxShape.rectangle,
+                      borderRadius: compact
+                          ? null
+                          : BorderRadius.circular(radius),
+                    ),
+                    child: Center(
+                      child: labeled
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.queue_music_rounded,
+                                    size: math.min(20, size.shortestSide * 0.3),
+                                    color: widget.colors.textPrimary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: widget.colors.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Icon(
+                              Icons.queue_music_rounded,
+                              size: math.min(
+                                compact ? 26 : 28,
+                                side * (compact ? 0.42 : 0.36),
+                              ),
+                              color: widget.colors.textPrimary,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PlayerLayoutMoreButton extends ConsumerStatefulWidget {
+  const PlayerLayoutMoreButton({
+    super.key,
+    required this.variant,
+    required this.item,
+    required this.colors,
+    required this.interactive,
+    required this.onSyncLyrics,
+    this.onShowLyrics,
+    this.onShowQueue,
+  });
+
+  final String variant;
+  final MediaItem item;
+  final AppColors colors;
+  final bool interactive;
+  final VoidCallback? onSyncLyrics;
+  final VoidCallback? onShowLyrics;
+  final VoidCallback? onShowQueue;
+
+  @override
+  ConsumerState<PlayerLayoutMoreButton> createState() =>
+      _PlayerLayoutMoreButtonState();
+}
+
+class _PlayerLayoutMoreButtonState
+    extends ConsumerState<PlayerLayoutMoreButton> {
+  bool _downloading = false;
+  StreamSubscription<SoulseekTransferEvent>? _transferSub;
+  int _transferGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchTransfers();
+  }
+
+  @override
+  void didUpdateWidget(PlayerLayoutMoreButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id) _watchTransfers();
+  }
+
+  @override
+  void dispose() {
+    _transferSub?.cancel();
+    super.dispose();
+  }
+
+  void _watchTransfers() {
+    _transferSub?.cancel();
+    _transferSub = null;
+    _downloading = false;
+    final generation = ++_transferGeneration;
+    final track = PlayerConversions.trackFromExtras(widget.item);
+    final source = TrackActions.soulseekSource(track);
+    final downloadId = TrackActions.soulseekDownloadId(track);
+    if (source == null || downloadId == null) return;
+    var sawEvent = false;
+    _transferSub = TrackActions.soulseekTransfers(track).listen((event) {
+      sawEvent = true;
+      _setDownloading(!event.state.isTerminal);
+    }, onError: (Object _) {});
+    source.getTransfer(downloadId).then((info) {
+      if (generation != _transferGeneration || sawEvent) return;
+      _setDownloading(info != null && !info.state.isTerminal);
+    }, onError: (Object _) {});
+  }
+
+  void _setDownloading(bool value) {
+    if (!mounted || value == _downloading) return;
+    setState(() => _downloading = value);
+  }
+
+  void _open(BuildContext context) {
+    HapticHelper.tripleTick(ref: ref);
+    showTrackSettingsSheet(
+      context,
+      track: PlayerConversions.trackFromExtras(widget.item),
+      currentMediaItem: widget.item,
+      onSyncLyrics: widget.onSyncLyrics,
+      onShowLyrics: widget.onShowLyrics,
+      onShowQueue: widget.onShowQueue,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = widget.variant == 'pill';
+    final outlined = widget.variant == 'outline_square';
+    final label = context.l10n.moreActions;
+    return Semantics(
+      button: true,
+      label: label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          final side = size.shortestSide;
+          final circular = widget.variant == 'circle_dots';
+          final visualWidth = circular || outlined ? side : size.width;
+          final visualHeight = circular || outlined ? side : size.height;
+          return _PressScale(
+            enabled: widget.interactive,
+            onTap: () => _open(context),
+            child: Center(
+              child: SizedBox(
+                width: visualWidth,
+                height: visualHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: outlined
+                        ? Colors.transparent
+                        : widget.colors.elevated,
+                    shape: circular ? BoxShape.circle : BoxShape.rectangle,
+                    borderRadius: circular
+                        ? null
+                        : BorderRadius.circular(
+                            outlined ? 14 : visualHeight / 2,
+                          ),
+                    border: outlined
+                        ? Border.all(color: widget.colors.outline, width: 1)
+                        : null,
+                  ),
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: pill
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.more_horiz_rounded,
+                                      size: math.min(
+                                        20,
+                                        size.shortestSide * 0.3,
+                                      ),
+                                      color: widget.colors.textPrimary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        context.l10n.playerLayoutMoreLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: widget.colors.textPrimary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Icon(
+                                outlined
+                                    ? Icons.more_vert_rounded
+                                    : Icons.more_horiz_rounded,
+                                size: math.min(26, size.shortestSide * 0.42),
+                                color: widget.colors.textPrimary,
+                              ),
+                      ),
+                      if (_downloading)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: IgnorePointer(
+                            child: Container(
+                              key: const Key('player_layout_menu_badge'),
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.redAccent,
+                                border: Border.all(
+                                  color: widget.colors.background,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Отметки времени
+// ─────────────────────────────────────────────────────────────────────────
+
+class PlayerLayoutTimeLabel extends StatelessWidget {
+  const PlayerLayoutTimeLabel({
+    super.key,
+    required this.id,
+    required this.variant,
+    required this.align,
+    required this.timeMode,
+    required this.playback,
+    required this.fallbackDuration,
+    required this.colors,
+  });
+
+  final MobilePlayerElementId id;
+  final String variant;
+  final String? align;
+  final String? timeMode;
+  final PlayerLayoutPlayback playback;
+  final Duration? fallbackDuration;
+  final AppColors colors;
+
+  bool get _isElapsed => id == MobilePlayerElementId.elapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = resolvePlayerLayoutTextStyle(
+      context,
+      playerTimeLabelStyle.copyWith(
+        color: _isElapsed ? colors.textPrimary : colors.textSecondary,
+      ),
+    );
+    return PositionBuilder(
+      playback: playback,
+      builder: (context, position) {
+        return DurationBuilder(
+          playback: playback,
+          builder: (context, streamDuration) {
+            final duration = streamDuration ?? fallbackDuration;
+            final hasDuration = duration != null && duration > Duration.zero;
+            return ValueListenableBuilder<double?>(
+              valueListenable: playback.dragFraction,
+              builder: (context, dragFraction, _) {
+                final effectivePosition = hasDuration && dragFraction != null
+                    ? duration * dragFraction
+                    : position;
+                final remaining = hasDuration
+                    ? duration - effectivePosition
+                    : null;
+                final String value;
+                final remainingMode = timeMode ?? variant;
+                if (_isElapsed) {
+                  value = formatPlayerTime(effectivePosition);
+                } else if (!hasDuration) {
+                  value = '—:—';
+                } else if (remainingMode == 'remaining') {
+                  value = '-${formatPlayerTime(remaining!)}';
+                } else {
+                  value = formatPlayerTime(duration);
+                }
+                final labeled = variant == 'labeled';
+                final text = !labeled
+                    ? value
+                    : _isElapsed
+                    ? context.l10n.layoutElapsedValue(value)
+                    : remainingMode == 'remaining'
+                    ? context.l10n.layoutRemainingValue(value)
+                    : context.l10n.layoutDurationValue(value);
+                return Align(
+                  alignment: alignmentOf(align),
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: textAlignOf(align),
+                    style: style,
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}

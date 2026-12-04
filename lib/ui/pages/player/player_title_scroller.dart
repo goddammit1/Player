@@ -3,13 +3,19 @@
 // Бегущая строка заголовка трека (marquee), если текст шире доступной ширины.
 // Вынесена из player_page.dart (декомпозиция монолита, план §1.3).
 
-import 'package:marquee/marquee.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:marquee/marquee.dart';
 
 import '../../../core/providers/global_theme_provider.dart';
 
 class PlayerTitleScroller extends StatelessWidget {
-  const PlayerTitleScroller({super.key, required this.text, required this.colors});
+  const PlayerTitleScroller({
+    super.key,
+    required this.text,
+    required this.colors,
+  });
   final String text;
   final AppColors colors;
 
@@ -21,17 +27,21 @@ class PlayerTitleScroller extends StatelessWidget {
       fontWeight: FontWeight.w700,
       letterSpacing: -0.4,
     );
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final textWidth = painter.width;
+    final height = math.max(30.0, painter.height);
+    painter.dispose();
 
     return SizedBox(
-      height: 30,
+      height: height,
       child: LayoutBuilder(
         builder: (_, c) {
-          final tp = TextPainter(
-            text: TextSpan(text: text, style: style),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout();
-          if (tp.width <= c.maxWidth) {
+          if (textWidth <= c.maxWidth) {
             return Center(child: Text(text, maxLines: 1, style: style));
           }
           return Marquee(

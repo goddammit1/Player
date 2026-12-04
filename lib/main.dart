@@ -23,6 +23,7 @@ import 'core/backup/playlist_backup.dart';
 import 'core/repositories/playlist_repository.dart';
 import 'core/repositories/track_metadata_repository.dart';
 import 'core/providers.dart';
+import 'core/providers/mobile_player_layout_provider.dart';
 import 'core/soulseek_settings_repository.dart';
 import 'core/session_log_buffer.dart';
 import 'core/youtube_cache.dart';
@@ -172,6 +173,10 @@ Future<void> main() async {
       // на мгновение перекрывается системным.
       final initialLanguage = await AppLanguageNotifier.loadStored();
 
+      // Раскладку плеера тоже читаем до первого кадра: иначе при старте
+      // на мгновение показывается «Как сейчас» вместо сохранённой мозаики.
+      final initialLayout = await MobilePlayerLayoutNotifier.preload();
+
       runApp(
         ProviderScope(
           overrides: [
@@ -179,6 +184,7 @@ Future<void> main() async {
             appLanguageProvider.overrideWith(
               (ref) => AppLanguageNotifier(initial: initialLanguage),
             ),
+            mobilePlayerLayoutProvider.overrideWith((ref) => initialLayout),
           ],
           child: const PlayerApp(),
         ),

@@ -874,5 +874,60 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'компактный слот 120x120: текст и иконки синхронизации без overflow',
+      (tester) async {
+        final player = _FakePlayer();
+        addTearDown(player.dispose);
+        final repo = _FixedLyricsRepository(
+          LyricsFetchResult.ok(_syncedLyrics()),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              lyricsOverridesProvider.overrideWithValue(
+                const NoopLyricsOverrides(),
+              ),
+              vibrationEnabledProvider.overrideWith(
+                (ref) => VibrationNotifier.seeded(true),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 120,
+                    height: 120,
+                    child: PlayerLyricsField(
+                      colors: AppColors.fixed,
+                      item: _item,
+                      player: player,
+                      service: repo,
+                      syncRequest: 1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpAsync(tester);
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('lyrics_action_button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('lyrics_sync_undo_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('lyrics_sync_progress')), findsNothing);
+        expect(
+          find.text('Done'),
+          findsNothing,
+          reason: 'в компактном слоте только иконка',
+        );
+      },
+    );
   });
 }

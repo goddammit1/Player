@@ -11,11 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/providers.dart';
+import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
+import 'player/layout/mobile_player_editor_page.dart';
 
 class AppearancePage extends ConsumerWidget {
   const AppearancePage({super.key});
@@ -848,6 +850,35 @@ class _PlayerEffectsSection extends ConsumerWidget {
       title: context.l10n.appearancePlayer,
       colors: colors,
       children: [
+        ListTile(
+          leading: Icon(
+            Icons.dashboard_customize_outlined,
+            color: colors.textPrimary,
+          ),
+          title: Text(
+            context.l10n.appearancePlayerLayout,
+            style: TextStyle(color: colors.textPrimary),
+          ),
+          subtitle: Text(
+            context.l10n.appearancePlayerLayoutSubtitle,
+            style: TextStyle(color: colors.textSecondary),
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: colors.textSecondary,
+          ),
+          onTap: () {
+            final state = ref.read(mobilePlayerLayoutProvider);
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MobilePlayerEditorPage(
+                  initialLayout: state.layout,
+                  initialConfigId: state.activeConfig.id,
+                ),
+              ),
+            );
+          },
+        ),
         ListTile(
           leading: Icon(
             Icons.brightness_medium_rounded,

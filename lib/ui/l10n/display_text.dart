@@ -27,3 +27,11 @@ String displayMediaArtist(BuildContext context, MediaItem? media) {
         extras?['artistIsFallback'] == true || extras?['artistUnknown'] == true,
   );
 }
+
+String formatPlayerTime(Duration duration) {
+  final total = duration.inSeconds;
+  final hours = total ~/ 3600;
+  final minutes = ((total % 3600) ~/ 60).toString().padLeft(2, '0');
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+}

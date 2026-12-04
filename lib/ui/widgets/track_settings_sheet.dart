@@ -39,6 +39,8 @@ Future<void> showTrackSettingsSheet(
   required Track track,
   MediaItem? currentMediaItem,
   VoidCallback? onSyncLyrics,
+  VoidCallback? onShowLyrics,
+  VoidCallback? onShowQueue,
 }) {
   // Поверх другой шторки не открываем. Контекст без маршрута (десктопный
   // плеер-бар выше Navigator'а, rootNavigatorKey) — допустим.
@@ -55,6 +57,8 @@ Future<void> showTrackSettingsSheet(
       track: track,
       currentMediaItem: currentMediaItem,
       onSyncLyrics: onSyncLyrics,
+      onShowLyrics: onShowLyrics,
+      onShowQueue: onShowQueue,
     ),
   );
 }
@@ -68,11 +72,20 @@ class _TrackSettingsSheet extends ConsumerStatefulWidget {
     required this.track,
     this.currentMediaItem,
     this.onSyncLyrics,
+    this.onShowLyrics,
+    this.onShowQueue,
   });
 
   final Track track;
   final MediaItem? currentMediaItem;
   final VoidCallback? onSyncLyrics;
+
+  /// Пользовательская раскладка скрыла кнопку «Текст» — команда
+  /// доступна из меню трека.
+  final VoidCallback? onShowLyrics;
+
+  /// Пользовательская раскладка скрыла кнопку «Очередь».
+  final VoidCallback? onShowQueue;
 
   @override
   ConsumerState<_TrackSettingsSheet> createState() =>
@@ -274,6 +287,8 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
                   colors: colors,
                   player: player, // <--- передаем player
                   onSyncLyrics: widget.onSyncLyrics,
+                  onShowLyrics: widget.onShowLyrics,
+                  onShowQueue: widget.onShowQueue,
                   onTrackUpdated: (updated) => setState(() {
                     _editedTrack = updated;
                     // Обложка из старого имени больше не актуальна.
@@ -764,6 +779,8 @@ class TrackActionsGroup extends ConsumerStatefulWidget {
     required this.player,
     this.insideSheet = true,
     this.onSyncLyrics,
+    this.onShowLyrics,
+    this.onShowQueue,
     this.tileColor,
     this.separatorColor,
     this.onTrackUpdated,
@@ -776,6 +793,12 @@ class TrackActionsGroup extends ConsumerStatefulWidget {
 
   /// Есть владелец, который умеет открыть lyrics-панель в sync-режиме.
   final VoidCallback? onSyncLyrics;
+
+  /// Команда «Текст», скрытая пользовательской раскладкой.
+  final VoidCallback? onShowLyrics;
+
+  /// Команда «Очередь», скрытая пользовательской раскладкой.
+  final VoidCallback? onShowQueue;
 
   /// Вызывается после сохранения ручного переименования, чтобы владелец
   /// группы обновил заголовок/действия без переоткрытия шторки.
@@ -1106,6 +1129,26 @@ class _TrackActionsGroupState extends ConsumerState<TrackActionsGroup> {
                     : context.l10n.artistAndTitle,
                 onTap: () => _editInfo(context),
               ),
+              if (widget.onShowLyrics != null)
+                _SettingsTileData(
+                  icon: Icons.format_quote_rounded,
+                  title: context.l10n.lyricsToggle,
+                  subtitle: context.l10n.playerLayoutShow,
+                  onTap: () {
+                    widget.onShowLyrics!();
+                    Navigator.of(context).maybePop();
+                  },
+                ),
+              if (widget.onShowQueue != null)
+                _SettingsTileData(
+                  icon: Icons.queue_music_rounded,
+                  title: context.l10n.queue,
+                  subtitle: context.l10n.playerLayoutShow,
+                  onTap: () {
+                    widget.onShowQueue!();
+                    Navigator.of(context).maybePop();
+                  },
+                ),
               _SettingsTileData(
                 icon: Icons.format_quote_rounded,
                 title: context.l10n.editLyrics,

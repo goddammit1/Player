@@ -20,12 +20,17 @@ class PlayerInteractiveArtwork extends ConsumerStatefulWidget {
     required this.size,
     required this.aspectRatio,
     required this.player,
+    this.borderRadius = 10,
   });
 
   final MediaItem item;
   final double size;
   final double aspectRatio;
   final PlayerServiceInterface player;
+
+  /// Радиус обрезки обложки. Пользовательская раскладка передаёт радиус
+  /// своего варианта (квадрат / карточка / круг), штатная — 10.
+  final double borderRadius;
 
   @override
   ConsumerState<PlayerInteractiveArtwork> createState() =>
@@ -80,7 +85,7 @@ class _PlayerInteractiveArtworkState
       behavior: HitTestBehavior.opaque,
       onTap: _toggleOverlay,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
         child: SizedBox(
           width: widget.size,
           height: widget.size,
@@ -91,7 +96,7 @@ class _PlayerInteractiveArtworkState
                 url: widget.item.artUri?.toString(),
                 trackId: trackId,
                 size: widget.size,
-                borderRadius: 10,
+                borderRadius: widget.borderRadius,
                 memCacheSize: 600,
                 aspectRatio: widget.aspectRatio,
               ),
@@ -128,6 +133,9 @@ class _PlayerInteractiveArtworkState
                                   SizedBox(height: 10),
                                   Text(
                                     context.l10n.changeAlbum,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 18,
@@ -158,15 +166,20 @@ class _PlayerInteractiveArtworkState
                                       size: 24,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      context.l10n.restoreOriginal,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.8,
+                                    Flexible(
+                                      child: Text(
+                                        context.l10n.restoreOriginal,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.8,
+                                          ),
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w400,
+                                          letterSpacing: -0.2,
                                         ),
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w400,
-                                        letterSpacing: -0.2,
                                       ),
                                     ),
                                   ],

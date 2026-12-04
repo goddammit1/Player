@@ -2381,4 +2381,450 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get millisecondsShort => 'мс';
+
+  @override
+  String get appearancePlayerLayout => 'Раскладка плеера';
+
+  @override
+  String get appearancePlayerLayoutSubtitle =>
+      'Экран, который открывается из мини-плеера';
+
+  @override
+  String get playerLayoutTitle => 'Раскладка плеера';
+
+  @override
+  String get playerLayoutCatalog => 'Элементы';
+
+  @override
+  String get playerLayoutVariants => 'Вид';
+
+  @override
+  String get playerLayoutSize => 'Размер';
+
+  @override
+  String get playerLayoutActions => 'Действия';
+
+  @override
+  String get playerLayoutTemplate => 'Шаблон';
+
+  @override
+  String get playerLayoutPreview => 'Предпросмотр';
+
+  @override
+  String get playerLayoutApply => 'Применить';
+
+  @override
+  String get playerLayoutCancel => 'Отмена';
+
+  @override
+  String get playerLayoutResetElement => 'Сбросить элемент';
+
+  @override
+  String get playerLayoutHide => 'Скрыть';
+
+  @override
+  String get playerLayoutShow => 'Показать';
+
+  @override
+  String get playerLayoutMoveLeft => 'Сдвинуть влево';
+
+  @override
+  String get playerLayoutMoveRight => 'Сдвинуть вправо';
+
+  @override
+  String get playerLayoutMoveUp => 'Сдвинуть вверх';
+
+  @override
+  String get playerLayoutMoveDown => 'Сдвинуть вниз';
+
+  @override
+  String get playerLayoutGrowWide => 'Шире';
+
+  @override
+  String get playerLayoutGrowNarrow => 'Уже';
+
+  @override
+  String get playerLayoutGrowTall => 'Выше';
+
+  @override
+  String get playerLayoutGrowShort => 'Ниже';
+
+  @override
+  String get playerLayoutAlign => 'Выравнивание';
+
+  @override
+  String get playerLayoutTimeMode => 'Время';
+
+  @override
+  String get playerLayoutOverlap => 'Элементы пересекаются';
+
+  @override
+  String get playerLayoutOutsideCanvas => 'За границей раскладки';
+
+  @override
+  String get playerLayoutNoSpace => 'Свободного места не осталось';
+
+  @override
+  String get playerLayoutScrollUp => 'Прокрутить вверх';
+
+  @override
+  String get playerLayoutScrollDown => 'Прокрутить вниз';
+
+  @override
+  String get playerLayoutScrollRail => 'Прокрутка холста';
+
+  @override
+  String get playerLayoutHiddenHint => 'Скрытый элемент';
+
+  @override
+  String get playerLayoutSaved => 'Раскладка применена';
+
+  @override
+  String get playerLayoutSaveFailed => 'Не удалось сохранить раскладку';
+
+  @override
+  String get playerLayoutUnsupportedVersion =>
+      'Сохранённая раскладка новее поддерживаемой версии. Показан стандартный вид.';
+
+  @override
+  String get playerLayoutConfigs => 'Раскладки';
+
+  @override
+  String get playerLayoutInitial => 'Исходная';
+
+  @override
+  String get playerLayoutModePlayer => 'Плеер';
+
+  @override
+  String get playerLayoutModeLyrics => 'С текстом песни';
+
+  @override
+  String get playerLayoutLyricsPanel => 'Поле текста песни';
+
+  @override
+  String get playerLayoutMiniArtwork => 'Мини-обложка';
+
+  @override
+  String get playerLayoutUntitled => 'Моя раскладка';
+
+  @override
+  String get playerLayoutModified => 'Изменено';
+
+  @override
+  String get playerLayoutSaveAsNew => 'Сохранить как новую';
+
+  @override
+  String get playerLayoutRenameConfig => 'Переименовать раскладку';
+
+  @override
+  String get playerLayoutDeleteConfig => 'Удалить раскладку';
+
+  @override
+  String get playerLayoutResetToInitial => 'Сбросить к исходной';
+
+  @override
+  String get playerLayoutResetTitle => 'Сбросить раскладку?';
+
+  @override
+  String get playerLayoutResetBody =>
+      'Заменить черновик встроенной «Исходной»? Остальные сохранённые раскладки останутся.';
+
+  @override
+  String get playerLayoutDeleteTitle => 'Удалить раскладку?';
+
+  @override
+  String get playerLayoutDeleteBody =>
+      'Сохранённая раскладка будет удалена. Если она активна, плеер откроет «Исходную».';
+
+  @override
+  String get playerLayoutConfigName => 'Название раскладки';
+
+  @override
+  String get playerLayoutDamagedNotice =>
+      'Сохранённая раскладка повреждена. Открыта «Исходная», остальные раскладки доступны.';
+
+  @override
+  String playerLayoutDamagedNamed(String name) {
+    return 'Раскладка «$name» повреждена. Открыта «Исходная», остальные раскладки доступны.';
+  }
+
+  @override
+  String get playerLayoutMissingActiveNotice =>
+      'Выбранная раскладка не найдена. Открыта «Исходная».';
+
+  @override
+  String get playerLayoutReadFailedNotice =>
+      'Не удалось прочитать хранилище раскладок. Открыта «Исходная».';
+
+  @override
+  String get playerLayoutInitialReadOnly =>
+      '«Исходную» нельзя переименовать или удалить';
+
+  @override
+  String get playerLayoutConfigDeleted => 'Раскладка удалена';
+
+  @override
+  String get playerLayoutConfigRenamed => 'Раскладка переименована';
+
+  @override
+  String get playerLayoutSampleTrack => 'Пример трека';
+
+  @override
+  String get playerLayoutEditorHint =>
+      'Коснитесь элемента, чтобы изменить его. Перетаскивание двигает, угол меняет размер.';
+
+  @override
+  String get playerLayoutPreviewState => 'Состояние предпросмотра';
+
+  @override
+  String get playerLayoutPreviewPaused => 'Пауза';
+
+  @override
+  String get playerLayoutPreviewPlaying => 'Играет';
+
+  @override
+  String get playerLayoutPreviewLoading => 'Загрузка';
+
+  @override
+  String get playerLayoutPreviewSeeking => 'Перемотка';
+
+  @override
+  String get playerLayoutTrackSemantics => 'Перемотка';
+
+  @override
+  String get playerLayoutMoreLabel => 'Ещё';
+
+  @override
+  String get playerLayoutUndo => 'Отменить';
+
+  @override
+  String get playerLayoutRedo => 'Повторить';
+
+  @override
+  String get playerLayoutGroupSelect => 'Выбрать несколько элементов';
+
+  @override
+  String get playerLayoutGroupAlign => 'Выравнивание группы';
+
+  @override
+  String get playerLayoutDistributeHorizontal => 'Распределить по горизонтали';
+
+  @override
+  String get playerLayoutDistributeVertical => 'Распределить по вертикали';
+
+  @override
+  String get playerLayoutAutoHeight => 'Высота по тексту';
+
+  @override
+  String get playerLayoutFixedHeight => 'Фиксированная высота';
+
+  @override
+  String get playerLayoutStep => 'Шаг';
+
+  @override
+  String layoutElapsedValue(String time) {
+    return 'Прошло $time';
+  }
+
+  @override
+  String layoutRemainingValue(String time) {
+    return 'Осталось $time';
+  }
+
+  @override
+  String layoutDurationValue(String time) {
+    return 'Длительность $time';
+  }
+
+  @override
+  String get layoutRepeatOff => 'Выкл.';
+
+  @override
+  String get layoutRepeatAll => 'Вся очередь';
+
+  @override
+  String get layoutRepeatOne => 'Один трек';
+
+  @override
+  String get layoutAlignLeft => 'Слева';
+
+  @override
+  String get layoutAlignCenter => 'По центру';
+
+  @override
+  String get layoutAlignRight => 'Справа';
+
+  @override
+  String get layoutAlignTop => 'Сверху';
+
+  @override
+  String get layoutAlignMiddle => 'Посередине';
+
+  @override
+  String get layoutAlignBottom => 'Снизу';
+
+  @override
+  String get layoutOverflowScroll => 'Прокрутка';
+
+  @override
+  String get layoutOverflowEllipsis => 'Многоточие';
+
+  @override
+  String get layoutElementArtwork => 'Обложка';
+
+  @override
+  String get layoutElementTitle => 'Название трека';
+
+  @override
+  String get layoutElementArtist => 'Исполнитель';
+
+  @override
+  String get layoutElementPrevious => 'Предыдущий трек';
+
+  @override
+  String get layoutElementPlayPause => 'Воспроизведение / пауза';
+
+  @override
+  String get layoutElementNext => 'Следующий трек';
+
+  @override
+  String get layoutElementRepeat => 'Повтор';
+
+  @override
+  String get layoutElementLyrics => 'Текст песни';
+
+  @override
+  String get layoutElementQueue => 'Очередь';
+
+  @override
+  String get layoutElementMore => 'Ещё';
+
+  @override
+  String get layoutElementTrack => 'Дорожка трека';
+
+  @override
+  String get layoutElementMarker => 'Маркер позиции';
+
+  @override
+  String get layoutElementElapsed => 'Прошедшее время';
+
+  @override
+  String get layoutElementRemaining => 'Длительность / остаток';
+
+  @override
+  String get layoutArtworkSquare => 'Квадрат';
+
+  @override
+  String get layoutArtworkCard => 'Мягкая карточка';
+
+  @override
+  String get layoutArtworkCircle => 'Круг';
+
+  @override
+  String get layoutTitleLargeCenter => 'Крупное по центру';
+
+  @override
+  String get layoutTitleCompactLeft => 'Компактное слева';
+
+  @override
+  String get layoutTitleTwoLines => 'В две строки';
+
+  @override
+  String get layoutArtistCenter => 'По центру';
+
+  @override
+  String get layoutArtistCompactLeft => 'Компактно слева';
+
+  @override
+  String get layoutArtistSecondary => 'Вторичная строка';
+
+  @override
+  String get layoutNavDarkCircle => 'Тёмный круг';
+
+  @override
+  String get layoutNavOutlineSquare => 'Контурный квадрат';
+
+  @override
+  String get layoutNavFilledSquare => 'Заполненный квадрат';
+
+  @override
+  String get layoutNavArrowBare => 'Стрелка без фона';
+
+  @override
+  String get layoutPlayCapsule => 'Горизонтальная капсула';
+
+  @override
+  String get layoutPlayCircle => 'Круг';
+
+  @override
+  String get layoutPlayTallCapsule => 'Высокая капсула';
+
+  @override
+  String get layoutRepeatCircle => 'Круг';
+
+  @override
+  String get layoutRepeatOutlineSquare => 'Контурный квадрат';
+
+  @override
+  String get layoutRepeatPill => 'Капсула с режимом';
+
+  @override
+  String get layoutLyricsQuotesCircle => 'Круг с кавычками';
+
+  @override
+  String get layoutLyricsOutline => 'Контурная иконка';
+
+  @override
+  String get layoutLyricsPill => 'Капсула «Текст»';
+
+  @override
+  String get layoutQueueWidePill => 'Широкая капсула';
+
+  @override
+  String get layoutQueueCompactCircle => 'Компактный круг';
+
+  @override
+  String get layoutQueuePill => 'Капсула «Очередь»';
+
+  @override
+  String get layoutMoreCircleDots => 'Круг с троеточием';
+
+  @override
+  String get layoutMoreOutlineSquare => 'Контурный квадрат';
+
+  @override
+  String get layoutMorePill => 'Капсула «Ещё»';
+
+  @override
+  String get layoutTrackSplitBar => 'Разрезанная полоса';
+
+  @override
+  String get layoutTrackThinLine => 'Тонкая линия';
+
+  @override
+  String get layoutTrackFilledCapsule => 'Заполненная капсула';
+
+  @override
+  String get layoutTrackSegments => 'Сегменты';
+
+  @override
+  String get layoutMarkerBar => 'Вертикальный штрих';
+
+  @override
+  String get layoutMarkerDot => 'Круглая точка';
+
+  @override
+  String get layoutMarkerTouchOnly => 'Только при касании';
+
+  @override
+  String get layoutTimeCompact => 'Компактное';
+
+  @override
+  String get layoutTimeLabeled => 'С подписью';
+
+  @override
+  String get layoutTimeDuration => 'Полная длительность';
+
+  @override
+  String get layoutTimeRemaining => 'Остаток';
 }

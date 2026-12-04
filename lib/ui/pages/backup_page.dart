@@ -15,6 +15,7 @@ import '../../core/backup/playlist_backup.dart';
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/repositories/playlist_repository.dart';
 import '../../core/providers.dart';
+import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../l10n/known_error_l10n.dart';
@@ -157,6 +158,9 @@ class BackupPage extends ConsumerWidget {
                             await HistoryRepository.instance.reload();
                             await ref
                                 .read(appThemeModeProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(mobilePlayerLayoutProvider.notifier)
                                 .reload();
                             await ref
                                 .read(historyLimitProvider.notifier)

@@ -11,10 +11,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/lyrics/lyrics_providers.dart';
+import '../../../core/mobile_player/player_layout.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../l10n/l10n.dart';
+import 'layout/player_layout_reference.dart';
 import 'play_pause_icon.dart';
 
 class PlayerControls extends ConsumerStatefulWidget {
@@ -245,10 +247,16 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   @override
   Widget build(BuildContext context) {
     final syncMode = ref.watch(lyricsSyncModeProvider);
+    final preview = PlayerLayoutReference.maybeOf(context)?.playback;
     return StreamBuilder<PlaybackState>(
-      stream: widget.player.playbackState,
+      stream: preview == null
+          ? widget.player.playbackState
+          : preview.playbackStream,
+      initialData: preview?.playback,
       builder: (context, snap) {
-        final st = snap.data;
+        final st = preview != null && preview.playbackStream == null
+            ? preview.playback
+            : snap.data;
         final loading =
             st != null &&
             (st.processingState == AudioProcessingState.loading ||
@@ -275,99 +283,121 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                 _playButtonExpanded * playExpanded -
                 _playWidthSideReduction * (prevExpanded + nextExpanded);
 
-            return Row(
-              // <<< ИСПРАВЛЕНИЕ БАГА:
-              // mainAxisSize.min сжимает Row до содержимого, и родитель
-              // центрует его. Без этого Row растягивался на всю ширину
-              // и прижимал кнопки влево (mainAxisAlignment по умолчанию
-              // = start), из-за чего на экранах шире 360 px блок был
-              // смещён влево.
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(width: _gapSmall),
-                _buildSideButton(
-                  width: prevWidth,
-                  icon: syncMode
-                      ? Icons.replay_5_rounded
-                      : Icons.skip_previous_rounded,
-                  semanticLabel: syncMode
-                      ? context.l10n.rewind5
-                      : context.l10n.previousTrack,
-                  onTap: syncMode
-                      ? () => _seekBy(const Duration(seconds: -5))
-                      : () {
-                          widget.player.skipToPrevious();
-                          HapticHelper.light(ref: ref);
-                        },
-                  onPointerDown: _onPrevPointerDown,
-                  onPointerUp: _onPrevPointerUp,
-                  onPointerCancel: _onPrevPointerCancel,
-                ),
-                const SizedBox(width: _gapMedium),
-                Semantics(
-                  button: true,
-                  label: playing ? context.l10n.pause : context.l10n.play,
-                  child: Listener(
-                    onPointerDown: _onPlayPointerDown,
-                    onPointerUp: _onPlayPointerUp,
-                    onPointerCancel: _onPlayPointerCancel,
-                    child: GestureDetector(
-                      onTap: () {
-                        playing ? widget.player.pause() : widget.player.play();
-                        HapticHelper.medium(ref: ref);
-                      },
-                      child: Material(
-                        color: widget.colors.elevatedHi,
-                        // Радиус меняется мгновенно вместе со статусом — без
-                        // задержки морфа, как и было изначально.
-                        borderRadius: BorderRadius.circular(
-                          playing ? _playRadiusPlaying : _playRadiusPaused,
-                        ),
-                        child: SizedBox(
-                          width: playWidth,
-                          height: _buttonHeight,
-                          child: Center(
-                            child: loading
-                                ? SizedBox(
-                                    width: _progressIndicatorSize,
-                                    height: _progressIndicatorSize,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.4,
-                                      color: widget.colors.textPrimary,
-                                    ),
-                                  )
-                                : PlayPauseIcon(
-                                    playing: playing,
-                                    color: widget.colors.textPrimary,
-                                    size: _morphIconSize,
-                                  ),
+            return IgnorePointer(
+              ignoring: preview != null,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  // <<< ИСПРАВЛЕНИЕ БАГА:
+                  // mainAxisSize.min сжимает Row до содержимого, и родитель
+                  // центрует его. Без этого Row растягивался на всю ширину
+                  // и прижимал кнопки влево (mainAxisAlignment по умолчанию
+                  // = start), из-за чего на экранах шире 360 px блок был
+                  // смещён влево.
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(width: _gapSmall),
+                    PlayerLayoutReference.slot(
+                      context,
+                      MobilePlayerElementId.previous,
+                      _buildSideButton(
+                        width: prevWidth,
+                        icon: syncMode
+                            ? Icons.replay_5_rounded
+                            : Icons.skip_previous_rounded,
+                        semanticLabel: syncMode
+                            ? context.l10n.rewind5
+                            : context.l10n.previousTrack,
+                        onTap: syncMode
+                            ? () => _seekBy(const Duration(seconds: -5))
+                            : () {
+                                widget.player.skipToPrevious();
+                                HapticHelper.light(ref: ref);
+                              },
+                        onPointerDown: _onPrevPointerDown,
+                        onPointerUp: _onPrevPointerUp,
+                        onPointerCancel: _onPrevPointerCancel,
+                      ),
+                    ),
+                    const SizedBox(width: _gapMedium),
+                    PlayerLayoutReference.slot(
+                      context,
+                      MobilePlayerElementId.playPause,
+                      Semantics(
+                        button: true,
+                        label: playing ? context.l10n.pause : context.l10n.play,
+                        child: Listener(
+                          onPointerDown: _onPlayPointerDown,
+                          onPointerUp: _onPlayPointerUp,
+                          onPointerCancel: _onPlayPointerCancel,
+                          child: GestureDetector(
+                            onTap: () {
+                              playing
+                                  ? widget.player.pause()
+                                  : widget.player.play();
+                              HapticHelper.medium(ref: ref);
+                            },
+                            child: Material(
+                              color: widget.colors.elevatedHi,
+                              // Радиус меняется мгновенно вместе со статусом — без
+                              // задержки морфа, как и было изначально.
+                              borderRadius: BorderRadius.circular(
+                                playing
+                                    ? _playRadiusPlaying
+                                    : _playRadiusPaused,
+                              ),
+                              child: SizedBox(
+                                width: playWidth,
+                                height: _buttonHeight,
+                                child: Center(
+                                  child: loading
+                                      ? SizedBox(
+                                          width: _progressIndicatorSize,
+                                          height: _progressIndicatorSize,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.4,
+                                            color: widget.colors.textPrimary,
+                                          ),
+                                        )
+                                      : PlayPauseIcon(
+                                          playing: playing,
+                                          color: widget.colors.textPrimary,
+                                          size: _morphIconSize,
+                                        ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: _gapMedium),
+                    PlayerLayoutReference.slot(
+                      context,
+                      MobilePlayerElementId.next,
+                      _buildSideButton(
+                        width: nextWidth,
+                        icon: syncMode
+                            ? Icons.forward_5_rounded
+                            : Icons.skip_next_rounded,
+                        semanticLabel: syncMode
+                            ? context.l10n.forward5
+                            : context.l10n.nextTrack,
+                        onTap: syncMode
+                            ? () => _seekBy(const Duration(seconds: 5))
+                            : () {
+                                HapticHelper.light(ref: ref);
+                                widget.player.skipToNext();
+                              },
+                        onPointerDown: _onNextPointerDown,
+                        onPointerUp: _onNextPointerUp,
+                        onPointerCancel: _onNextPointerCancel,
+                      ),
+                    ),
+                    const SizedBox(width: _gapSmall),
+                  ],
                 ),
-                const SizedBox(width: _gapMedium),
-                _buildSideButton(
-                  width: nextWidth,
-                  icon: syncMode
-                      ? Icons.forward_5_rounded
-                      : Icons.skip_next_rounded,
-                  semanticLabel: syncMode
-                      ? context.l10n.forward5
-                      : context.l10n.nextTrack,
-                  onTap: syncMode
-                      ? () => _seekBy(const Duration(seconds: 5))
-                      : () {
-                          HapticHelper.light(ref: ref);
-                          widget.player.skipToNext();
-                        },
-                  onPointerDown: _onNextPointerDown,
-                  onPointerUp: _onNextPointerUp,
-                  onPointerCancel: _onNextPointerCancel,
-                ),
-                const SizedBox(width: _gapSmall),
-              ],
+              ),
             );
           },
         );
