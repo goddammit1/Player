@@ -1,0 +1,118 @@
+{
+  "contract": "../../mobile_player_customization.md",
+  "capturedAt": "2026-12-03",
+  "targetViewports": [
+    "320x700",
+    "360x800",
+    "430x932",
+    "800x360"
+  ],
+  "harness": {
+    "method": "Flutter widget test, RepaintBoundary.toImage(pixelRatio: 2)",
+    "fonts": "Geist + Material Icons",
+    "locale": "ru",
+    "palette": "AppColors.fixed",
+    "artwork": "empty state (placeholder)",
+    "notes": "Плоский фон; градиент, blur-тема, системные вставки, морфинг и TalkBack проверяются на устройстве."
+  },
+  "renderedEvidence": [
+    {
+      "viewport": "360x800",
+      "artifact": "after-vertical-360.png",
+      "observation": "Заголовок, исполнитель, транспорт, дорожка и нижний ряд не обрезаны.",
+      "status": "pass"
+    },
+    {
+      "viewport": "320x700, 200%",
+      "artifact": "after-vertical-320-large.png",
+      "observation": "Длинный заголовок использует вариант-бегущую строку; метки времени и действия не обрезаны.",
+      "status": "pass"
+    },
+    {
+      "viewport": "430x932",
+      "artifact": "after-vertical-430.png",
+      "observation": "Центрированная композиция сохраняет поля и читаемость.",
+      "status": "pass"
+    },
+    {
+      "viewport": "360x800",
+      "artifact": "after-mosaic-360.png",
+      "observation": "Высокая капсула выровнена по краям пары стрелок, зазор между стрелками сохранён.",
+      "status": "pass"
+    },
+    {
+      "viewport": "320x700, 200%",
+      "artifact": "after-mosaic-320-large.png",
+      "observation": "Правая колонка перестроена под обложку, таймкоды 0:49 и 2:15 видны целиком, транспорт на первом экране.",
+      "status": "pass"
+    },
+    {
+      "viewport": "430x932",
+      "artifact": "after-mosaic-430.png",
+      "observation": "Капсула остаётся высокой, стрелки не соприкасаются.",
+      "status": "pass"
+    },
+    {
+      "viewport": "800x360",
+      "artifact": "after-vertical-landscape.png",
+      "observation": "Обложка ограничена по высоте, кнопки воспроизведения видны на первом экране.",
+      "status": "pass"
+    },
+    {
+      "viewport": "360x800",
+      "artifact": "after-editor-360.png",
+      "observation": "Панель стоит отдельной секцией, заголовок страницы виден, варианты читаются.",
+      "status": "pass"
+    },
+    {
+      "viewport": "360x800",
+      "artifact": "after-editor-360-bottom.png",
+      "observation": "Прокрутка из заголовка панели открывает нижний ряд холста.",
+      "status": "pass"
+    },
+    {
+      "viewport": "320x700, 200%",
+      "artifact": "after-editor-320-large.png",
+      "observation": "Заголовок переносится, подписи вариантов переносятся, все варианты различимы.",
+      "status": "pass"
+    },
+    {
+      "viewport": "320x700, 200%",
+      "artifact": "after-editor-320-large-bottom.png",
+      "observation": "Нижний ряд доступен с открытой панелью при 200% текста.",
+      "status": "pass"
+    }
+  ],
+  "accessibility": {
+    "status": "partial",
+    "evidence": "Таймкоды не срезаются на 200%, кнопки и дорожка активируются с клавиатуры, цели не меньше 48x48. TalkBack и уменьшенное движение ещё предстоит проверить на устройстве."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "320/360/430 dp, 200% текста и альбомная ориентация проверены рендерами; панель не перекрывает холст, транспорт в альбомной ориентации на первом экране."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "untested"
+    },
+    "empty": {
+      "status": "pass",
+      "evidence": "Все кадры после исправлений сняты без обложки: плейсхолдер, силуэт и отступы сохраняются."
+    },
+    "error": {
+      "status": "untested",
+      "evidence": "Виджет-тест проверяет повтор записи; визуальная оценка ошибки на устройстве ещё предстоит."
+    },
+    "partial": {
+      "status": "untested"
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Виджет-тест проверяет применение черновика и сохранение действующей раскладки."
+    },
+    "permission": {
+      "status": "not-applicable",
+      "reason": "Редактирование и сохранение раскладки выполняются в настройках приложения и не требуют отдельного системного разрешения."
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "contract": "../../mobile_player_customization.md",
+  "targetViewports": [
+    "320x700",
+    "360x800",
+    "430x932",
+    "800x360"
+  ],
+  "renderedEvidence": [
+    {
+      "viewport": "360x800",
+      "artifact": "review-vertical-360.png",
+      "observation": "Вертикальная иерархия читается."
+    },
+    {
+      "viewport": "360x800",
+      "artifact": "review-mosaic-360.png",
+      "observation": "Капсула воспроизведения заканчивается выше нижней стрелки."
+    },
+    {
+      "viewport": "320x700",
+      "artifact": "review-mosaic-320-large.png",
+      "observation": "На 200% нижние части цифр срезаны."
+    },
+    {
+      "viewport": "430x932",
+      "artifact": "review-mosaic-430.png",
+      "observation": "Кнопки навигации соприкасаются."
+    },
+    {
+      "viewport": "800x360",
+      "artifact": "review-vertical-landscape.png",
+      "observation": "На первом экране нет транспорта."
+    },
+    {
+      "viewport": "360x800",
+      "artifact": "review-editor-360.png",
+      "observation": "Панель закрывает нижний ряд."
+    },
+    {
+      "viewport": "320x700",
+      "artifact": "review-editor-320-large.png",
+      "observation": "На 200% панель частично закрывает транспорт, заголовок исчезает."
+    }
+  ],
+  "accessibility": {
+    "status": "fail",
+    "evidence": "Обрезанные таймкоды на 200%, у транспорта отсутствует клавиатурный фокус. TalkBack ещё предстоит проверить."
+  },
+  "responsive": {
+    "status": "fail",
+    "evidence": "Панель накрывает редактор, в альбомной ориентации транспорт за пределами первого экрана."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "untested"
+    },
+    "empty": {
+      "status": "untested"
+    },
+    "error": {
+      "status": "untested",
+      "evidence": "Виджет-тест проверяет повтор записи, визуальная оценка ошибки на устройстве ещё предстоит."
+    },
+    "partial": {
+      "status": "untested"
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Виджет-тест проверяет применение черновика и сохранение действующей раскладки."
+    },
+    "permission": {
+      "status": "not-applicable",
+      "reason": "Редактирование и сохранение раскладки выполняются в настройках приложения и не требуют отдельного системного разрешения."
+    }
+  }
+}

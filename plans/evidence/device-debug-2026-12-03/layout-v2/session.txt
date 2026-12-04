@@ -1,0 +1,10 @@
+﻿date=2026-12-03T15:26:19.5873012+03:00
+device=192.168.1.68:33281
+model=PLC110
+android=16 API 36
+size=Physical size: 1080x2378
+density=Physical density: 560 Override density: 480
+package=io.github.goddammit1.player.debug
+version=4.2.0+2039 (debug, free geometry v2)
+app_pid=14861
+logcat_pid=33500

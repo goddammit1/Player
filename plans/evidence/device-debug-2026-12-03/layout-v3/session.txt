@@ -1,0 +1,9 @@
+﻿Date: 2026-12-03
+Package: io.github.goddammit1.player.debug
+Build: 4.2.0+2039 debug, editor work with shared bottom row and config selector
+Device: PLC110 serial 192.168.1.68:33281
+Display: 1080x2378, density 560 (override 480), font_scale 1.0
+Logging: full logcat + Flutter/AndroidRuntime/System.err, started after `adb logcat -c`
+Note: `PlayerContent` still uses `usesCustomGridLayout` and the stock lyrics scene;
+the shared bottom row is used for a stock repeat/lyrics/queue row. Selecting lyrics
+still resets a modified layout to the stock scene — known open defect.

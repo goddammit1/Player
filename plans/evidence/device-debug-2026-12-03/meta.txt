@@ -1,0 +1,10 @@
+﻿captured_at=2026-12-03T13:31:09.5093852+03:00
+device=PLC110
+android=16 (SDK 36)
+size=Physical size: 1080x2378
+density=Physical density: 560 Override density: 480
+font_scale=1.0
+package_version=    versionCode=2039 minSdk=24 targetSdk=36;     versionName=4.2.0
+app_pid=25907
+apk_sha256=D5453072E419BD3A45E980529383697FF2386F373C2863EF54ECF1688CD59CD0
+apk_bytes=261808724
