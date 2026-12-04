@@ -554,13 +554,17 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     }
     final rawDx = (x - origin.x) * width;
     final rawDy = y - origin.y;
+    // Обложка или дорожка во всю ширину двигается только по вертикали.
+    // Боковое движение пальца в таком жесте не выводит рамку за край.
+    final canMoveX = maxDx - minDx > 0.001;
+    final canMoveY = maxDy - minDy > 0.001;
     final outside =
-        _outside(rawDx, minDx, maxDx, snap: true) ||
-        _outside(rawDy, minDy, maxDy, snap: true);
-    final dx = _changesGridPosition(rawDx)
+        (canMoveX && _outside(rawDx, minDx, maxDx, snap: true)) ||
+        (canMoveY && _outside(rawDy, minDy, maxDy, snap: true));
+    final dx = canMoveX && _changesGridPosition(rawDx)
         ? (_snapToGrid(x * width) - origin.x * width).clamp(minDx, maxDx)
         : 0.0;
-    final dy = _changesGridPosition(rawDy)
+    final dy = canMoveY && _changesGridPosition(rawDy)
         ? (_snapToGrid(y) - origin.y).clamp(minDy, maxDy)
         : 0.0;
     var candidate = _gestureBase;
@@ -841,11 +845,22 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   void _setVariant(MobilePlayerElementId id, String variant) {
     final base = _layoutForEditing;
     var candidate = base[id].copyWith(variant: variant);
-    if (id == MobilePlayerElementId.remaining) {
+    if (id == MobilePlayerElementId.remaining &&
+        variant != PlayerElementVariants.timePill) {
       candidate = candidate.copyWith(timeMode: variant);
     }
     if (candidate == base[id]) return;
     _commit(base.withElement(id, candidate), keep: {id});
+  }
+
+  void _setRemainingTimeMode(String mode) {
+    const id = MobilePlayerElementId.remaining;
+    final placement = _draft[id];
+    if (placement.timeMode == mode) return;
+    _commit(
+      _draft.withElement(id, placement.copyWith(timeMode: mode)),
+      resolve: false,
+    );
   }
 
   void _toggleVisible(MobilePlayerElementId id) {
@@ -2051,6 +2066,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                       item: item,
                       player: player,
                       service: ref.read(lyricsServiceProvider),
+                      compact:
+                          (_placementPreview ??
+                                  _draft)[MobilePlayerElementId.lyricsPanel]
+                              .variant ==
+                          PlayerElementVariants.lyricsPanelCompact,
                     ),
                   )
                 : null,
@@ -2542,6 +2562,27 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                 selected: !placement.autoHeight,
                 onTap: () => _toggleAutoHeight(_selected),
               ),
+            if (_selected == MobilePlayerElementId.track)
+              _EditorToggle(
+                key: const Key('player_layout_marker_settings'),
+                label: context.l10n.playerLayoutMarkerSettings,
+                icon: Icons.vertical_align_center_rounded,
+                colors: colors,
+                enabled: true,
+                onTap: () => _select(MobilePlayerElementId.marker),
+              ),
+            if (_selected == MobilePlayerElementId.remaining &&
+                placement.variant == PlayerElementVariants.timePill)
+              for (final mode in [
+                PlayerElementVariants.timeDuration,
+                PlayerElementVariants.timeRemaining,
+              ])
+                _StepChip(
+                  label: _variantLabel(context, _selected, mode),
+                  selected: placement.timeMode == mode,
+                  colors: colors,
+                  onTap: () => _setRemainingTimeMode(mode),
+                ),
             if (_selected == MobilePlayerElementId.title &&
                 placement.variant != PlayerElementVariants.titleTwoLines) ...[
               _EditorToggle(
@@ -2894,10 +2935,13 @@ String _variantLabel(
   final l = context.l10n;
   switch (id) {
     case MobilePlayerElementId.lyricsPanel:
-      return l.playerLayoutLyricsPanel;
+      return variant == PlayerElementVariants.lyricsPanelCompact
+          ? l.layoutLyricsPanelCompact
+          : l.playerLayoutLyricsPanel;
     case MobilePlayerElementId.artwork:
       return switch (variant) {
         PlayerElementVariants.artworkSquare => l.layoutArtworkSquare,
+        PlayerElementVariants.artworkFrame => l.layoutArtworkFrame,
         PlayerElementVariants.artworkCard => l.layoutArtworkCard,
         PlayerElementVariants.artworkCircle => l.layoutArtworkCircle,
         _ => variant,
@@ -2907,6 +2951,7 @@ String _variantLabel(
         PlayerElementVariants.titleLargeCenter => l.layoutTitleLargeCenter,
         PlayerElementVariants.titleCompactLeft => l.layoutTitleCompactLeft,
         PlayerElementVariants.titleTwoLines => l.layoutTitleTwoLines,
+        PlayerElementVariants.titleBadge => l.layoutTitleBadge,
         _ => variant,
       };
     case MobilePlayerElementId.artist:
@@ -2920,6 +2965,7 @@ String _variantLabel(
       return switch (variant) {
         PlayerElementVariants.navDarkCircle => l.layoutNavDarkCircle,
         PlayerElementVariants.navOutlineSquare => l.layoutNavOutlineSquare,
+        PlayerElementVariants.navAccentSquare => l.layoutNavAccentSquare,
         PlayerElementVariants.navArrowBare => l.layoutNavArrowBare,
         _ => variant,
       };
@@ -2927,6 +2973,8 @@ String _variantLabel(
       return switch (variant) {
         PlayerElementVariants.navDarkCircle => l.layoutNavDarkCircle,
         PlayerElementVariants.navFilledSquare => l.layoutNavFilledSquare,
+        PlayerElementVariants.navOutlineSquare => l.layoutNavOutlineSquare,
+        PlayerElementVariants.navAccentSquare => l.layoutNavAccentSquare,
         PlayerElementVariants.navArrowBare => l.layoutNavArrowBare,
         _ => variant,
       };
@@ -2935,6 +2983,8 @@ String _variantLabel(
         PlayerElementVariants.playCapsule => l.layoutPlayCapsule,
         PlayerElementVariants.playCircle => l.layoutPlayCircle,
         PlayerElementVariants.playTallCapsule => l.layoutPlayTallCapsule,
+        PlayerElementVariants.playBare => l.layoutPlayBare,
+        PlayerElementVariants.playAccentSquare => l.layoutPlayAccentSquare,
         _ => variant,
       };
     case MobilePlayerElementId.repeat:
@@ -2943,6 +2993,7 @@ String _variantLabel(
         PlayerElementVariants.repeatOutlineSquare =>
           l.layoutRepeatOutlineSquare,
         PlayerElementVariants.repeatPill => l.layoutRepeatPill,
+        PlayerElementVariants.controlIconOnly => l.layoutControlIconOnly,
         _ => variant,
       };
     case MobilePlayerElementId.lyrics:
@@ -2950,6 +3001,7 @@ String _variantLabel(
         PlayerElementVariants.lyricsQuotesCircle => l.layoutLyricsQuotesCircle,
         PlayerElementVariants.lyricsOutline => l.layoutLyricsOutline,
         PlayerElementVariants.lyricsPill => l.layoutLyricsPill,
+        PlayerElementVariants.controlIconOnly => l.layoutControlIconOnly,
         _ => variant,
       };
     case MobilePlayerElementId.queue:
@@ -2957,6 +3009,7 @@ String _variantLabel(
         PlayerElementVariants.queueWidePill => l.layoutQueueWidePill,
         PlayerElementVariants.queueCompactCircle => l.layoutQueueCompactCircle,
         PlayerElementVariants.queuePill => l.layoutQueuePill,
+        PlayerElementVariants.controlIconOnly => l.layoutControlIconOnly,
         _ => variant,
       };
     case MobilePlayerElementId.more:
@@ -2964,6 +3017,7 @@ String _variantLabel(
         PlayerElementVariants.moreCircleDots => l.layoutMoreCircleDots,
         PlayerElementVariants.moreOutlineSquare => l.layoutMoreOutlineSquare,
         PlayerElementVariants.morePill => l.layoutMorePill,
+        PlayerElementVariants.controlIconOnly => l.layoutControlIconOnly,
         _ => variant,
       };
     case MobilePlayerElementId.track:
@@ -2972,12 +3026,17 @@ String _variantLabel(
         PlayerElementVariants.trackThinLine => l.layoutTrackThinLine,
         PlayerElementVariants.trackFilledCapsule => l.layoutTrackFilledCapsule,
         PlayerElementVariants.trackSegments => l.layoutTrackSegments,
+        PlayerElementVariants.trackWave => l.layoutTrackWave,
+        PlayerElementVariants.trackTicks => l.layoutTrackTicks,
+        PlayerElementVariants.trackAmplitude => l.layoutTrackAmplitude,
         _ => variant,
       };
     case MobilePlayerElementId.marker:
       return switch (variant) {
         PlayerElementVariants.markerBar => l.layoutMarkerBar,
         PlayerElementVariants.markerDot => l.layoutMarkerDot,
+        PlayerElementVariants.markerRing => l.layoutMarkerRing,
+        PlayerElementVariants.markerCapsule => l.layoutMarkerCapsule,
         PlayerElementVariants.markerTouchOnly => l.layoutMarkerTouchOnly,
         _ => variant,
       };
@@ -2985,12 +3044,14 @@ String _variantLabel(
       return switch (variant) {
         PlayerElementVariants.timeCompact => l.layoutTimeCompact,
         PlayerElementVariants.timeLabeled => l.layoutTimeLabeled,
+        PlayerElementVariants.timePill => l.layoutTimePill,
         _ => variant,
       };
     case MobilePlayerElementId.remaining:
       return switch (variant) {
         PlayerElementVariants.timeDuration => l.layoutTimeDuration,
         PlayerElementVariants.timeRemaining => l.layoutTimeRemaining,
+        PlayerElementVariants.timePill => l.layoutTimePill,
         _ => variant,
       };
   }
@@ -3281,6 +3342,8 @@ class _VariantTile extends StatelessWidget {
                       background: selected
                           ? colors.elevatedHi
                           : colors.elevated,
+                      accent: colors.accent,
+                      onAccent: colors.background,
                     ),
                   ),
                 ),
@@ -3317,20 +3380,53 @@ class _VariantPreview extends StatelessWidget {
     required this.variant,
     required this.colors,
     required this.background,
+    required this.accent,
+    required this.onAccent,
   });
 
   final MobilePlayerElementId id;
   final String variant;
   final Color colors;
   final Color background;
+  final Color accent;
+  final Color onAccent;
 
   @override
   Widget build(BuildContext context) {
     final spec = specFor(id);
     switch (spec.kind) {
       case MobilePlayerElementKind.panel:
+        if (variant == PlayerElementVariants.lyricsPanelCompact) {
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(width: 20, height: 2, color: background),
+              const SizedBox(height: 3),
+              Container(width: 32, height: 4, color: colors),
+              const SizedBox(height: 3),
+              Container(width: 25, height: 2, color: background),
+            ],
+          );
+        }
         return Icon(Icons.lyrics_outlined, size: 22, color: colors);
       case MobilePlayerElementKind.artwork:
+        if (variant == PlayerElementVariants.artworkFrame) {
+          return Container(
+            width: 28,
+            height: 28,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              border: Border.all(color: colors, width: 1.2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors,
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+          );
+        }
         final radius = variant == PlayerElementVariants.artworkCircle
             ? 12.0
             : (variant == PlayerElementVariants.artworkCard ? 8.0 : 2.0);
@@ -3358,7 +3454,18 @@ class _VariantPreview extends StatelessWidget {
             : Alignment.center;
         return Align(
           alignment: align,
-          child: Container(width: 30, height: 4, color: colors),
+          child: variant == PlayerElementVariants.titleBadge
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Container(width: 30, height: 4, color: colors),
+                  ),
+                )
+              : Container(width: 30, height: 4, color: colors),
         );
       case MobilePlayerElementKind.artist:
         return Align(
@@ -3373,30 +3480,9 @@ class _VariantPreview extends StatelessWidget {
           painter: _MiniTrackPainter(variant, colors, background),
         );
       case MobilePlayerElementKind.marker:
-        if (variant == PlayerElementVariants.markerDot) {
-          return Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: colors, shape: BoxShape.circle),
-          );
-        }
-        if (variant == PlayerElementVariants.markerTouchOnly) {
-          return Container(
-            width: 3,
-            height: 14,
-            color: colors.withValues(alpha: 0.5),
-          );
-        }
-        return Container(
-          width: 5,
-          height: 20,
-          decoration: BoxDecoration(
-            color: colors,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        );
+        return _markerPreview();
       case MobilePlayerElementKind.time:
-        return Text(
+        final time = Text(
           id == MobilePlayerElementId.elapsed ? '00:49' : '02:15',
           style: TextStyle(
             color: colors,
@@ -3404,6 +3490,18 @@ class _VariantPreview extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         );
+        return variant == PlayerElementVariants.timePill
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: time,
+                ),
+              )
+            : time;
       case MobilePlayerElementKind.control:
         return _controlPreview();
     }
@@ -3412,68 +3510,292 @@ class _VariantPreview extends StatelessWidget {
   Widget _controlPreview() {
     switch (id) {
       case MobilePlayerElementId.playPause:
-        final isCircle = variant == PlayerElementVariants.playCircle;
-        final isTall = variant == PlayerElementVariants.playTallCapsule;
-        final width = isTall ? 16.0 : (isCircle ? 22.0 : 42.0);
-        final height = isTall ? 32.0 : (isCircle ? 22.0 : 20.0);
-        return Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            color: colors,
-            shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius: isCircle ? null : BorderRadius.circular(height / 2),
-          ),
-          child: Icon(Icons.play_arrow_rounded, size: 14, color: background),
-        );
+        return _playPreview();
       case MobilePlayerElementId.repeat:
-        return Icon(Icons.repeat_rounded, size: 22, color: colors);
+        return _iconButtonPreview(Icons.repeat_rounded);
       case MobilePlayerElementId.lyrics:
-        return Icon(Icons.format_quote_rounded, size: 22, color: colors);
+        return _iconButtonPreview(Icons.format_quote_rounded);
       case MobilePlayerElementId.queue:
-        if (variant == PlayerElementVariants.queueCompactCircle) {
-          return Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(color: colors, shape: BoxShape.circle),
-            child: Icon(Icons.queue_music_rounded, size: 14, color: background),
-          );
-        }
-        final wide = variant == PlayerElementVariants.queueWidePill;
-        return Container(
-          width: wide ? 46 : 42,
-          height: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: colors,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.queue_music_rounded, size: 12, color: background),
-              if (!wide) ...[
-                const SizedBox(width: 3),
-                Container(width: 16, height: 2, color: background),
-              ],
-            ],
-          ),
-        );
+        return _queuePreview();
       case MobilePlayerElementId.more:
-        return Icon(
-          variant == PlayerElementVariants.moreOutlineSquare
-              ? Icons.more_vert_rounded
-              : Icons.more_horiz_rounded,
-          size: 22,
-          color: colors,
-        );
+        return _morePreview();
       case MobilePlayerElementId.previous:
-        return Icon(Icons.skip_previous_rounded, size: 22, color: colors);
+        return _navPreview(forward: false);
       case MobilePlayerElementId.next:
-        return Icon(Icons.skip_next_rounded, size: 22, color: colors);
+        return _navPreview(forward: true);
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _navPreview({required bool forward}) {
+    final icon = forward
+        ? Icons.skip_next_rounded
+        : Icons.skip_previous_rounded;
+    switch (variant) {
+      case PlayerElementVariants.navOutlineSquare:
+        return _outlinedIcon(icon, width: 22, height: 22, radius: 5);
+      case PlayerElementVariants.navAccentSquare:
+        return _filledIcon(
+          icon,
+          width: 22,
+          height: 22,
+          radius: 5,
+          fill: accent,
+          foreground: onAccent,
+        );
+      case PlayerElementVariants.navDarkCircle:
+      case PlayerElementVariants.navFilledSquare:
+        return _filledIcon(
+          icon,
+          width: 22,
+          height: 22,
+          radius: 11,
+          fill: colors,
+          foreground: background,
+        );
+      case PlayerElementVariants.navArrowBare:
+      default:
+        return Icon(icon, size: 22, color: colors);
+    }
+  }
+
+  Widget _playPreview() {
+    final icon = Icons.play_arrow_rounded;
+    switch (variant) {
+      case PlayerElementVariants.playCircle:
+        return _filledIcon(
+          icon,
+          width: 22,
+          height: 22,
+          radius: 11,
+          fill: colors,
+          foreground: background,
+        );
+      case PlayerElementVariants.playTallCapsule:
+        return _filledIcon(
+          icon,
+          width: 16,
+          height: 32,
+          radius: 8,
+          fill: colors,
+          foreground: background,
+        );
+      case PlayerElementVariants.playBare:
+        return Icon(icon, size: 28, color: colors);
+      case PlayerElementVariants.playAccentSquare:
+        return _filledIcon(
+          icon,
+          width: 25,
+          height: 25,
+          radius: 7,
+          fill: accent,
+          foreground: onAccent,
+        );
+      case PlayerElementVariants.playCapsule:
+      default:
+        return _filledIcon(
+          icon,
+          width: 42,
+          height: 20,
+          radius: 10,
+          fill: colors,
+          foreground: background,
+        );
+    }
+  }
+
+  Widget _iconButtonPreview(IconData icon) {
+    if (variant == PlayerElementVariants.controlIconOnly) {
+      return Icon(icon, size: 22, color: colors);
+    }
+    if (variant.endsWith('circle')) {
+      return _outlinedIcon(icon, width: 22, height: 22, radius: 11);
+    }
+    final square = variant.endsWith('square') || variant == 'outline';
+    if (square) {
+      return _outlinedIcon(icon, width: 22, height: 22, radius: 5);
+    }
+    return _outlinedIcon(icon, width: 40, height: 16, radius: 8);
+  }
+
+  Widget _queuePreview() {
+    if (variant == PlayerElementVariants.controlIconOnly) {
+      return Icon(Icons.queue_music_rounded, size: 22, color: colors);
+    }
+    if (variant == PlayerElementVariants.queueCompactCircle) {
+      return Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(color: colors, shape: BoxShape.circle),
+        child: Icon(Icons.queue_music_rounded, size: 14, color: background),
+      );
+    }
+    final wide = variant == PlayerElementVariants.queueWidePill;
+    return Container(
+      width: wide ? 46 : 42,
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: colors,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.queue_music_rounded, size: 12, color: background),
+          if (!wide) ...[
+            const SizedBox(width: 3),
+            Container(width: 16, height: 2, color: background),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _morePreview() {
+    if (variant == PlayerElementVariants.controlIconOnly) {
+      return Icon(Icons.more_horiz_rounded, size: 22, color: colors);
+    }
+    if (variant == PlayerElementVariants.morePill) {
+      return _outlinedIcon(
+        Icons.more_horiz_rounded,
+        width: 40,
+        height: 16,
+        radius: 8,
+      );
+    }
+    if (variant == PlayerElementVariants.moreOutlineSquare) {
+      return _outlinedIcon(
+        Icons.more_vert_rounded,
+        width: 22,
+        height: 22,
+        radius: 5,
+      );
+    }
+    return _outlinedIcon(
+      Icons.more_horiz_rounded,
+      width: 22,
+      height: 22,
+      radius: 11,
+    );
+  }
+
+  Widget _markerPreview() {
+    const width = 52.0;
+    const height = 18.0;
+    const left = 2.0;
+    const right = width - 2;
+    final x = left + (right - left) * 0.42;
+    final marker = switch (variant) {
+      PlayerElementVariants.markerDot => Container(
+        key: const Key('marker_preview_dot'),
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(color: colors, shape: BoxShape.circle),
+      ),
+      PlayerElementVariants.markerRing => Container(
+        key: const Key('marker_preview_ring'),
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: colors, width: 2),
+        ),
+      ),
+      PlayerElementVariants.markerCapsule => Container(
+        key: const Key('marker_preview_capsule'),
+        width: 15,
+        height: 7,
+        decoration: BoxDecoration(
+          color: colors,
+          borderRadius: BorderRadius.circular(3.5),
+        ),
+      ),
+      PlayerElementVariants.markerTouchOnly => Container(
+        key: const Key('marker_preview_touch'),
+        width: 3,
+        height: 14,
+        decoration: BoxDecoration(
+          color: accent,
+          borderRadius: BorderRadius.circular(1.5),
+        ),
+      ),
+      PlayerElementVariants.markerBar => Container(
+        key: const Key('marker_preview_bar'),
+        width: 4,
+        height: 16,
+        decoration: BoxDecoration(
+          color: colors,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+      _ => const SizedBox.shrink(),
+    };
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: left,
+            right: width - right,
+            top: height / 2 - 1,
+            child: Container(
+              height: 2,
+              decoration: BoxDecoration(
+                color: colors.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ),
+          Positioned(
+            left: x - 8,
+            top: 0,
+            width: 16,
+            height: height,
+            child: Center(child: marker),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filledIcon(
+    IconData icon, {
+    required double width,
+    required double height,
+    required double radius,
+    required Color fill,
+    required Color foreground,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(icon, size: height * 0.62, color: foreground),
+    );
+  }
+
+  Widget _outlinedIcon(
+    IconData icon, {
+    required double width,
+    required double height,
+    required double radius,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        border: Border.all(color: colors, width: 1.2),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(icon, size: height * 0.62, color: colors),
+    );
   }
 }
 
@@ -3539,6 +3861,96 @@ class _MiniTrackPainter extends CustomPainter {
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, const Radius.circular(1.5)),
             Paint()..color = i < 3 ? foreground : background,
+          );
+        }
+        break;
+      case PlayerElementVariants.trackWave:
+        final span = x - left;
+        canvas.drawLine(
+          Offset(x, centerY),
+          Offset(right, centerY),
+          Paint()
+            ..color = foreground.withValues(alpha: 0.3)
+            ..strokeWidth = 2.5
+            ..strokeCap = StrokeCap.round,
+        );
+        final path = Path()..moveTo(left, centerY);
+        final fadeOut = math.min(4.0, span * 0.32);
+        for (var dx = 0.5; dx < span; dx += 0.5) {
+          final envelope = math.min(
+            1.0,
+            math.min(dx / 4.0, (span - dx) / fadeOut),
+          );
+          path.lineTo(
+            left + dx,
+            centerY + math.sin(dx / 7.0 * 2 * math.pi) * 2.4 * envelope,
+          );
+        }
+        path.lineTo(x, centerY);
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = foreground
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0
+            ..strokeCap = StrokeCap.round,
+        );
+        break;
+      case PlayerElementVariants.trackAmplitude:
+        const heights = [4.0, 7.0, 13.0, 8.0, 12.0, 5.0, 9.0, 14.0, 7.0, 4.0];
+        final step = (right - left) / heights.length;
+        for (final (index, height) in heights.indexed) {
+          final center = left + (index + 0.5) * step;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: Offset(center, centerY),
+                width: 2,
+                height: height,
+              ),
+              const Radius.circular(1),
+            ),
+            Paint()
+              ..color = center <= x
+                  ? foreground
+                  : foreground.withValues(alpha: 0.3),
+          );
+        }
+        break;
+      case PlayerElementVariants.trackTicks:
+        canvas.drawLine(
+          Offset(left, centerY),
+          Offset(right, centerY),
+          Paint()
+            ..color = foreground.withValues(alpha: 0.3)
+            ..strokeWidth = 2.5
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawLine(
+          Offset(left, centerY),
+          Offset(x, centerY),
+          Paint()
+            ..color = foreground
+            ..strokeWidth = 2.5
+            ..strokeCap = StrokeCap.round,
+        );
+        for (var index = 0; index <= 4; index++) {
+          final tickX = left + (right - left) * index / 4;
+          final tickHeight = index == 0 || index == 4 ? 3.0 : 5.0;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                tickX - 0.75,
+                centerY - 4 - tickHeight,
+                1.5,
+                tickHeight,
+              ),
+              const Radius.circular(0.75),
+            ),
+            Paint()
+              ..color = index / 4 <= 0.42
+                  ? foreground
+                  : foreground.withValues(alpha: 0.3),
           );
         }
         break;
@@ -3629,6 +4041,7 @@ class _EditorIconAction extends StatelessWidget {
 
 class _EditorToggle extends StatelessWidget {
   const _EditorToggle({
+    super.key,
     required this.label,
     required this.icon,
     required this.colors,

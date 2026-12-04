@@ -4552,6 +4552,12 @@ abstract class AppLocalizations {
   /// **'Seek'**
   String get playerLayoutTrackSemantics;
 
+  /// No description provided for @playerLayoutMarkerSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Marker settings'**
+  String get playerLayoutMarkerSettings;
+
   /// No description provided for @playerLayoutMoreLabel.
   ///
   /// In en, this message translates to:
@@ -4786,6 +4792,12 @@ abstract class AppLocalizations {
   /// **'Square'**
   String get layoutArtworkSquare;
 
+  /// No description provided for @layoutArtworkFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'In frame'**
+  String get layoutArtworkFrame;
+
   /// No description provided for @layoutArtworkCard.
   ///
   /// In en, this message translates to:
@@ -4846,10 +4858,16 @@ abstract class AppLocalizations {
   /// **'Outlined square'**
   String get layoutNavOutlineSquare;
 
+  /// No description provided for @layoutNavAccentSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent square'**
+  String get layoutNavAccentSquare;
+
   /// No description provided for @layoutNavFilledSquare.
   ///
   /// In en, this message translates to:
-  /// **'Filled square'**
+  /// **'Filled circle'**
   String get layoutNavFilledSquare;
 
   /// No description provided for @layoutNavArrowBare.
@@ -4875,6 +4893,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tall capsule'**
   String get layoutPlayTallCapsule;
+
+  /// No description provided for @layoutPlayBare.
+  ///
+  /// In en, this message translates to:
+  /// **'Without backing'**
+  String get layoutPlayBare;
+
+  /// No description provided for @layoutPlayAccentSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent square'**
+  String get layoutPlayAccentSquare;
+
+  /// No description provided for @layoutControlIconOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon only'**
+  String get layoutControlIconOnly;
 
   /// No description provided for @layoutRepeatCircle.
   ///
@@ -4972,6 +5008,18 @@ abstract class AppLocalizations {
   /// **'Segments'**
   String get layoutTrackSegments;
 
+  /// No description provided for @layoutTrackWave.
+  ///
+  /// In en, this message translates to:
+  /// **'Wave'**
+  String get layoutTrackWave;
+
+  /// No description provided for @layoutTrackTicks.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticks'**
+  String get layoutTrackTicks;
+
   /// No description provided for @layoutMarkerBar.
   ///
   /// In en, this message translates to:
@@ -4983,6 +5031,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dot'**
   String get layoutMarkerDot;
+
+  /// No description provided for @layoutMarkerRing.
+  ///
+  /// In en, this message translates to:
+  /// **'Ring'**
+  String get layoutMarkerRing;
+
+  /// No description provided for @layoutMarkerCapsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Short capsule'**
+  String get layoutMarkerCapsule;
 
   /// No description provided for @layoutMarkerTouchOnly.
   ///
@@ -5013,6 +5073,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remaining'**
   String get layoutTimeRemaining;
+
+  /// No description provided for @layoutTimePill.
+  ///
+  /// In en, this message translates to:
+  /// **'Time in capsule'**
+  String get layoutTimePill;
+
+  /// No description provided for @layoutTitleBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Title on backing'**
+  String get layoutTitleBadge;
+
+  /// No description provided for @layoutLyricsPanelCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact lyrics'**
+  String get layoutLyricsPanelCompact;
+
+  /// No description provided for @layoutTrackAmplitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio waveform'**
+  String get layoutTrackAmplitude;
 }
 
 class _AppLocalizationsDelegate

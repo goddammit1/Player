@@ -257,6 +257,8 @@ abstract final class MobilePlayerLayoutSolver {
     switch (variant) {
       case PlayerElementVariants.artworkCircle:
         return width / 2;
+      case PlayerElementVariants.artworkFrame:
+        return artworkFrameRadius;
       case PlayerElementVariants.artworkCard:
         return 15;
       case PlayerElementVariants.artworkSquare:
@@ -264,6 +266,11 @@ abstract final class MobilePlayerLayoutSolver {
         return 4;
     }
   }
+
+  /// Внешний радиус варианта «В рамке» и толщина самой рамки. Внутренний
+  /// радиус повторяет внешний с учётом отступа.
+  static const double artworkFrameRadius = 18;
+  static const double artworkFrameInset = 5;
 
   /// Радиус на паузе: как в штатной ветке (15 → 30).
   static double pausedArtworkRadius(double radius) =>
@@ -433,11 +440,14 @@ abstract final class MobilePlayerLayoutSolver {
     final placed = <Rect>[];
     final changed = <MobilePlayerElementId, double>{};
     final processed = <MobilePlayerElementId>{};
+    // Маркер не имеет собственной рамки: если он пришёл в fixed, его нельзя
+    // ставить в очередь групп.
+    final fixedIds = fixed.where(frames.containsKey).toSet();
 
     void placeGroup(List<MobilePlayerElementId> ids) {
       if (ids.isEmpty) return;
       final rects = [for (final id in ids) frames[id]!.rect];
-      if (ids.any(fixed.contains)) {
+      if (ids.any(fixedIds.contains)) {
         for (final rect in rects) {
           placed.add(rect);
         }
@@ -479,21 +489,21 @@ abstract final class MobilePlayerLayoutSolver {
       // Fixed elements занимают свои места первыми.
       final fixedGroups = <List<MobilePlayerElementId>>[];
       final rest = <List<MobilePlayerElementId>>[];
-      for (final id in fixed) {
+      for (final id in fixedIds) {
         if (grouped.contains(id)) continue;
         fixedGroups.add([id]);
         grouped.add(id);
       }
       for (final group in groups) {
-        if (group.any(fixed.contains)) {
+        if (group.any(fixedIds.contains)) {
           if (canonical != null &&
               group.contains(MobilePlayerElementId.repeat)) {
             fixedGroups.add(group);
           } else {
             for (final id in group) {
-              if (fixed.contains(id)) fixedGroups.add([id]);
+              if (fixedIds.contains(id)) fixedGroups.add([id]);
             }
-            rest.add(group.where((id) => !fixed.contains(id)).toList());
+            rest.add(group.where((id) => !fixedIds.contains(id)).toList());
           }
         } else {
           rest.add(group);
@@ -504,7 +514,7 @@ abstract final class MobilePlayerLayoutSolver {
         processed.addAll(group);
       }
       for (final id in all) {
-        if (!grouped.contains(id) && !fixed.contains(id)) rest.add([id]);
+        if (!grouped.contains(id) && !fixedIds.contains(id)) rest.add([id]);
       }
       rest.sort((a, b) {
         final topA = a.map((id) => frames[id]!.rect.top).reduce(math.min);

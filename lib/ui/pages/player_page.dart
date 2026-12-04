@@ -747,6 +747,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                       player: player,
                       service: ref.read(lyricsServiceProvider),
                       syncRequest: _lyricsSyncRequest,
+                      compact:
+                          layout[MobilePlayerElementId.lyricsPanel].variant ==
+                          PlayerElementVariants.lyricsPanelCompact,
                     )
                   : null,
               onLyricsToggle: _toggleLyrics,

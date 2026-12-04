@@ -279,6 +279,12 @@ class LoudnessEnvelopeService {
   /// платформа не поддерживает извлечение.
   Stream<LoudnessEnvelope?> get envelopeStream => _subject.stream;
   LoudnessEnvelope? get envelope => _subject.value;
+  String? _observedTrackId;
+
+  /// Готовая огибающая принадлежит только треку с этим глобальным ID.
+  Stream<LoudnessEnvelope?> envelopeForTrack(String trackId) => envelopeStream
+      .map((_) => _observedTrackId == trackId ? envelope : null)
+      .distinct();
 
   /// Кэш по «путь|размер» → огибающая (сессия + персистентный JSON на диске).
   final Map<String, LoudnessEnvelope> _cache = {};
@@ -322,6 +328,10 @@ class LoudnessEnvelopeService {
   void observeTrack({required Track track, required PlaybackSource source}) {
     if (!_isSupported) return;
 
+    if (_observedTrackId != track.globalId) {
+      _observedTrackId = track.globalId;
+      _setCurrent(null);
+    }
     final gen = ++_generation;
 
     switch (source) {

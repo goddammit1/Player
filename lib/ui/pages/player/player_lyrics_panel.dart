@@ -74,6 +74,7 @@ class PlayerLyricsField extends ConsumerStatefulWidget {
     required this.item,
     required this.player,
     required this.service,
+    this.compact = false,
     this.syncRequest = 0,
     this.seekIgnoreWindow = const Duration(milliseconds: 250),
   });
@@ -82,6 +83,7 @@ class PlayerLyricsField extends ConsumerStatefulWidget {
   final MediaItem item;
   final PlayerServiceInterface player;
   final LyricsRepository service;
+  final bool compact;
 
   /// Увеличивается после «Save & sync»: панель входит в sync после загрузки.
   final int syncRequest;
@@ -156,6 +158,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
   TextScaler _textScaler = TextScaler.noScaling;
   TextDirection _textDirection = TextDirection.ltr;
   TextStyle? _layoutBaseStyle;
+  double? _layoutLinePadding;
   Lyrics? _layoutLyrics;
   List<double> _lineHeights = const <double>[];
   List<double> _lineOffsets = const <double>[];
@@ -764,9 +767,13 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
     TextScaler scaler,
     TextDirection direction,
     TextStyle baseStyle,
+    double linePadding,
+    bool compact,
   ) {
-    final top = math.min(108.0, height * 0.3);
-    final bottom = math.max(0.0, height - top - 72.0);
+    final top = compact
+        ? math.min(32.0, height * 0.2)
+        : math.min(108.0, height * 0.3);
+    final bottom = math.max(0.0, height - top - (compact ? 92.0 : 72.0));
     final paddingChanged =
         (top - _topPadding).abs() > 0.5 ||
         (bottom - _bottomPadding).abs() > 0.5;
@@ -779,7 +786,8 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
         (_layoutHeight - height).abs() > 0.5 ||
         _textScaler != scaler ||
         _textDirection != direction ||
-        _layoutBaseStyle != baseStyle;
+        _layoutBaseStyle != baseStyle ||
+        _layoutLinePadding != linePadding;
 
     if (layoutChanged) {
       _layoutLyrics = lyrics;
@@ -788,6 +796,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
       _textScaler = scaler;
       _textDirection = direction;
       _layoutBaseStyle = baseStyle;
+      _layoutLinePadding = linePadding;
 
       final heights = List<double>.filled(lyrics.lines.length, 0);
       final offsets = List<double>.filled(lyrics.lines.length, 0);
@@ -801,6 +810,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
           scaler: scaler,
           direction: direction,
           baseStyle: baseStyle,
+          pad: linePadding,
         );
         heights[i] = lineHeight;
         cumulative += lineHeight;
@@ -926,6 +936,10 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
       return _buildEmptyState();
     }
 
+    final compact = widget.compact && !_syncMode;
+    final linePadding = compact
+        ? 3.0
+        : (lyrics.synced ? _kSyncedPad : _kPlainPad);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -942,7 +956,16 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
         );
         final scaler = MediaQuery.textScalerOf(context);
         final direction = Directionality.of(context);
-        _prepareLayout(lyrics, width, height, scaler, direction, baseStyle);
+        _prepareLayout(
+          lyrics,
+          width,
+          height,
+          scaler,
+          direction,
+          baseStyle,
+          linePadding,
+          compact,
+        );
 
         final heights = _lineHeights.length == lyrics.lines.length
             ? _lineHeights
@@ -968,7 +991,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
               itemCount: lyrics.lines.length,
               itemBuilder: (context, index) {
                 final line = lyrics.lines[index];
-                final blur = _blurFor(index, enabled: blurEnabled);
+                final blur = _blurFor(index, enabled: blurEnabled && !compact);
                 final current = _syncMode && index == _syncCurrent;
                 final target = _syncMode && index == _syncCurrent + 1;
                 // Пустая строка-интерлюдия рисует три точки даже в sync-режиме,
@@ -989,7 +1012,8 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
                     target: target,
                     color: widget.colors.textPrimary,
                     inactiveColor: widget.colors.textSecondary,
-                    gradientEnabled: gradientEnabled,
+                    gradientEnabled: gradientEnabled && !compact,
+                    pad: interlude && !compact ? _kSyncedPad : linePadding,
                     blurSigma: blur,
                     baseStyle: baseStyle,
                     textScaler: scaler,
@@ -1344,6 +1368,7 @@ class _LyricsLineView extends StatefulWidget {
     required this.color,
     required this.inactiveColor,
     required this.gradientEnabled,
+    required this.pad,
     required this.blurSigma,
     required this.baseStyle,
     required this.textScaler,
@@ -1367,6 +1392,7 @@ class _LyricsLineView extends StatefulWidget {
   final Color color;
   final Color inactiveColor;
   final bool gradientEnabled;
+  final double pad;
   final double blurSigma;
   final TextStyle baseStyle;
   final TextScaler textScaler;
@@ -1647,6 +1673,7 @@ class _LyricsLineViewState extends State<_LyricsLineView>
                 color: widget.color,
                 inactiveColor: widget.inactiveColor,
                 gradientEnabled: widget.gradientEnabled,
+                pad: widget.pad,
                 blurSigma: widget.blurSigma,
                 plain: widget.plain,
                 active: widget.active,
@@ -1678,6 +1705,7 @@ class _LyricsLinePainter extends CustomPainter {
     required this.color,
     required this.inactiveColor,
     required this.gradientEnabled,
+    required this.pad,
     required this.blurSigma,
     required this.plain,
     required this.active,
@@ -1698,6 +1726,7 @@ class _LyricsLinePainter extends CustomPainter {
   final Color color;
   final Color inactiveColor;
   final bool gradientEnabled;
+  final double pad;
   final double blurSigma;
   final bool plain;
   final bool active;
@@ -1712,7 +1741,6 @@ class _LyricsLinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final alpha = opacity.value.clamp(0.0, 1.0).toDouble();
     final currentScale = scale.value;
-    final pad = plain ? _kPlainPad : _kSyncedPad;
     final contentHeight = math.max(0.0, size.height - pad * 2);
 
     canvas.save();
@@ -1851,6 +1879,7 @@ class _LyricsLinePainter extends CustomPainter {
         oldDelegate.color != color ||
         oldDelegate.inactiveColor != inactiveColor ||
         oldDelegate.gradientEnabled != gradientEnabled ||
+        oldDelegate.pad != pad ||
         oldDelegate.blurSigma != blurSigma ||
         oldDelegate.plain != plain ||
         oldDelegate.active != active ||
@@ -1924,8 +1953,8 @@ double _measureLineHeight(
   required TextScaler scaler,
   required TextDirection direction,
   required TextStyle baseStyle,
+  required double pad,
 }) {
-  final pad = plain ? _kPlainPad : _kSyncedPad;
   if (!plain && text.isEmpty) {
     return scaler.scale(baseStyle.fontSize ?? _kSyncedFontSize) * 0.9 + pad * 2;
   }
@@ -1939,7 +1968,9 @@ double _measureLineHeight(
     textDirection: direction,
     textScaler: scaler,
   )..layout(maxWidth: math.max(1.0, width / _kActiveScale));
-  return painter.height + pad * 2;
+  final height = painter.height + pad * 2;
+  painter.dispose();
+  return height;
 }
 
 /// Малый ряд lyrics-режима: обложка [kLyricsSmallArtSize]×

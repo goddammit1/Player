@@ -107,6 +107,130 @@ void main() {
       expect(changed[MobilePlayerElementId.previous], before);
     });
 
+    test('new variants extend the catalog without dropping saved ones', () {
+      expect(
+        specFor(MobilePlayerElementId.artwork).variants,
+        contains(PlayerElementVariants.artworkFrame),
+      );
+      for (final id in [
+        MobilePlayerElementId.previous,
+        MobilePlayerElementId.next,
+      ]) {
+        expect(
+          specFor(id).variants,
+          contains(PlayerElementVariants.navAccentSquare),
+        );
+        expect(
+          specFor(id).variants,
+          contains(PlayerElementVariants.navOutlineSquare),
+        );
+      }
+      // Старый идентификатор остаётся в каталоге: записанные раскладки
+      // должны читаться без подмены варианта.
+      expect(
+        specFor(MobilePlayerElementId.next).variants,
+        contains(PlayerElementVariants.navFilledSquare),
+      );
+      expect(
+        specFor(MobilePlayerElementId.playPause).variants,
+        containsAll([
+          PlayerElementVariants.playBare,
+          PlayerElementVariants.playAccentSquare,
+        ]),
+      );
+      for (final id in [
+        MobilePlayerElementId.repeat,
+        MobilePlayerElementId.lyrics,
+        MobilePlayerElementId.queue,
+        MobilePlayerElementId.more,
+      ]) {
+        expect(
+          specFor(id).variants,
+          contains(PlayerElementVariants.controlIconOnly),
+        );
+      }
+      expect(
+        specFor(MobilePlayerElementId.track).variants,
+        containsAll([
+          PlayerElementVariants.trackWave,
+          PlayerElementVariants.trackTicks,
+        ]),
+      );
+      expect(
+        specFor(MobilePlayerElementId.marker).variants,
+        containsAll([
+          PlayerElementVariants.markerRing,
+          PlayerElementVariants.markerCapsule,
+        ]),
+      );
+    });
+
+    test('time capsule keeps duration and remainder modes through JSON', () {
+      final base = MobilePlayerLayoutTemplates.current();
+      const id = MobilePlayerElementId.remaining;
+      for (final mode in [
+        PlayerElementVariants.timeDuration,
+        PlayerElementVariants.timeRemaining,
+      ]) {
+        final layout = base.withElement(
+          id,
+          base[id].copyWith(
+            variant: PlayerElementVariants.timePill,
+            timeMode: mode,
+          ),
+        );
+        final restored = MobilePlayerLayout.decode(layout.encode()).sanitized();
+        expect(restored[id].variant, PlayerElementVariants.timePill);
+        expect(restored[id].timeMode, mode);
+      }
+    });
+
+    test('legacy filled_square and new variants survive a round-trip', () {
+      final base = MobilePlayerLayoutTemplates.current();
+      final layout = base
+          .withElement(
+            MobilePlayerElementId.next,
+            base[MobilePlayerElementId.next].copyWith(
+              variant: PlayerElementVariants.navFilledSquare,
+            ),
+          )
+          .withElement(
+            MobilePlayerElementId.artwork,
+            base[MobilePlayerElementId.artwork].copyWith(
+              variant: PlayerElementVariants.artworkFrame,
+            ),
+          )
+          .withElement(
+            MobilePlayerElementId.marker,
+            base[MobilePlayerElementId.marker].copyWith(
+              variant: PlayerElementVariants.markerCapsule,
+            ),
+          );
+      final decoded = MobilePlayerLayout.decode(layout.encode()).sanitized();
+      expect(
+        decoded[MobilePlayerElementId.next].variant,
+        PlayerElementVariants.navFilledSquare,
+      );
+      expect(
+        decoded[MobilePlayerElementId.artwork].variant,
+        PlayerElementVariants.artworkFrame,
+      );
+      expect(
+        decoded[MobilePlayerElementId.marker].variant,
+        PlayerElementVariants.markerCapsule,
+      );
+    });
+
+    test('framed artwork keeps its outer radius', () {
+      expect(
+        MobilePlayerLayoutSolver.artworkRadius(
+          PlayerElementVariants.artworkFrame,
+          300,
+        ),
+        MobilePlayerLayoutSolver.artworkFrameRadius,
+      );
+    });
+
     test('default "as now" keeps the legacy player branch', () {
       expect(
         usesCustomGridLayout(MobilePlayerLayoutTemplates.current()),
@@ -632,6 +756,23 @@ void main() {
         );
       },
     );
+
+    test('resolveOverlaps tolerates a fixed marker without geometry', () {
+      final resolved = MobilePlayerLayoutSolver.resolveOverlaps(
+        layout: MobilePlayerLayoutTemplates.current().withElement(
+          MobilePlayerElementId.marker,
+          MobilePlayerLayoutTemplates.current()[MobilePlayerElementId.marker]
+              .copyWith(variant: PlayerElementVariants.markerRing),
+        ),
+        contentWidth: 400,
+        fixed: {MobilePlayerElementId.marker},
+      );
+      expect(resolved, isNotNull);
+      expect(
+        resolved![MobilePlayerElementId.marker].variant,
+        PlayerElementVariants.markerRing,
+      );
+    });
 
     test('compact height caps artwork and keeps transport on screen', () {
       final layout = MobilePlayerLayoutTemplates.vertical();

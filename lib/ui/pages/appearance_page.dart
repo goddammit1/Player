@@ -818,12 +818,21 @@ class _ViewModeOption extends StatelessWidget {
                 color: isSelected ? colors.textPrimary : colors.textTertiary,
               ),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? colors.textPrimary : colors.textTertiary,
-                  fontSize: 14,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected
+                          ? colors.textPrimary
+                          : colors.textTertiary,
+                      fontSize: 14,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                  ),
                 ),
               ),
             ],

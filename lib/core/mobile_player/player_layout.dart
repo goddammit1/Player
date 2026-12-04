@@ -83,6 +83,7 @@ enum MobilePlayerElementKind {
 abstract final class PlayerElementVariants {
   // Обложка.
   static const artworkSquare = 'square';
+  static const artworkFrame = 'frame';
   static const artworkCard = 'card';
   static const artworkCircle = 'circle';
 
@@ -90,6 +91,7 @@ abstract final class PlayerElementVariants {
   static const titleLargeCenter = 'large_center';
   static const titleCompactLeft = 'compact_left';
   static const titleTwoLines = 'two_lines';
+  static const titleBadge = 'badge';
 
   // Исполнитель.
   static const artistCenter = 'center';
@@ -99,6 +101,7 @@ abstract final class PlayerElementVariants {
   // Предыдущий / следующий.
   static const navDarkCircle = 'dark_circle';
   static const navOutlineSquare = 'outline_square';
+  static const navAccentSquare = 'accent_square';
   static const navFilledSquare = 'filled_square';
   static const navArrowBare = 'arrow_bare';
 
@@ -106,6 +109,11 @@ abstract final class PlayerElementVariants {
   static const playCapsule = 'capsule';
   static const playCircle = 'circle';
   static const playTallCapsule = 'tall_capsule';
+  static const playBare = 'bare';
+  static const playAccentSquare = 'accent_square';
+
+  /// Кнопки повтор/текст/очередь/ещё без подложки.
+  static const controlIconOnly = 'icon_only';
 
   // Повтор.
   static const repeatCircle = 'circle';
@@ -132,10 +140,15 @@ abstract final class PlayerElementVariants {
   static const trackThinLine = 'thin_line';
   static const trackFilledCapsule = 'filled_capsule';
   static const trackSegments = 'segments';
+  static const trackWave = 'wave';
+  static const trackTicks = 'ticks';
+  static const trackAmplitude = 'amplitude';
 
   // Маркер.
   static const markerBar = 'bar';
   static const markerDot = 'dot';
+  static const markerRing = 'ring';
+  static const markerCapsule = 'capsule';
   static const markerTouchOnly = 'touch_only';
 
   // Время.
@@ -143,6 +156,8 @@ abstract final class PlayerElementVariants {
   static const timeLabeled = 'labeled';
   static const timeDuration = 'duration';
   static const timeRemaining = 'remaining';
+  static const timePill = 'pill';
+  static const lyricsPanelCompact = 'compact';
 
   // Выравнивание.
   static const alignLeft = 'left';
@@ -207,7 +222,7 @@ class PlayerElementSpec {
 const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
   MobilePlayerElementId.lyricsPanel: PlayerElementSpec(
     kind: MobilePlayerElementKind.panel,
-    variants: ['panel'],
+    variants: ['panel', PlayerElementVariants.lyricsPanelCompact],
     defaultVariant: 'panel',
     minWidth: 120,
     minHeight: 112,
@@ -218,6 +233,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     kind: MobilePlayerElementKind.artwork,
     variants: [
       PlayerElementVariants.artworkSquare,
+      PlayerElementVariants.artworkFrame,
       PlayerElementVariants.artworkCard,
       PlayerElementVariants.artworkCircle,
     ],
@@ -233,6 +249,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.titleLargeCenter,
       PlayerElementVariants.titleCompactLeft,
       PlayerElementVariants.titleTwoLines,
+      PlayerElementVariants.titleBadge,
     ],
     defaultVariant: PlayerElementVariants.titleLargeCenter,
     minWidth: 56,
@@ -263,6 +280,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     variants: [
       PlayerElementVariants.navDarkCircle,
       PlayerElementVariants.navOutlineSquare,
+      PlayerElementVariants.navAccentSquare,
       PlayerElementVariants.navArrowBare,
     ],
     defaultVariant: PlayerElementVariants.navDarkCircle,
@@ -277,6 +295,8 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.playCapsule,
       PlayerElementVariants.playCircle,
       PlayerElementVariants.playTallCapsule,
+      PlayerElementVariants.playBare,
+      PlayerElementVariants.playAccentSquare,
     ],
     defaultVariant: PlayerElementVariants.playCapsule,
     minWidth: 48,
@@ -289,6 +309,8 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     variants: [
       PlayerElementVariants.navDarkCircle,
       PlayerElementVariants.navFilledSquare,
+      PlayerElementVariants.navOutlineSquare,
+      PlayerElementVariants.navAccentSquare,
       PlayerElementVariants.navArrowBare,
     ],
     defaultVariant: PlayerElementVariants.navDarkCircle,
@@ -303,6 +325,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.repeatCircle,
       PlayerElementVariants.repeatOutlineSquare,
       PlayerElementVariants.repeatPill,
+      PlayerElementVariants.controlIconOnly,
     ],
     defaultVariant: PlayerElementVariants.repeatCircle,
     minWidth: 48,
@@ -316,6 +339,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.lyricsQuotesCircle,
       PlayerElementVariants.lyricsOutline,
       PlayerElementVariants.lyricsPill,
+      PlayerElementVariants.controlIconOnly,
     ],
     defaultVariant: PlayerElementVariants.lyricsQuotesCircle,
     minWidth: 48,
@@ -329,6 +353,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.queueWidePill,
       PlayerElementVariants.queueCompactCircle,
       PlayerElementVariants.queuePill,
+      PlayerElementVariants.controlIconOnly,
     ],
     defaultVariant: PlayerElementVariants.queueWidePill,
     minWidth: 48,
@@ -342,6 +367,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.moreCircleDots,
       PlayerElementVariants.moreOutlineSquare,
       PlayerElementVariants.morePill,
+      PlayerElementVariants.controlIconOnly,
     ],
     defaultVariant: PlayerElementVariants.moreCircleDots,
     minWidth: 48,
@@ -356,6 +382,9 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
       PlayerElementVariants.trackThinLine,
       PlayerElementVariants.trackFilledCapsule,
       PlayerElementVariants.trackSegments,
+      PlayerElementVariants.trackWave,
+      PlayerElementVariants.trackTicks,
+      PlayerElementVariants.trackAmplitude,
     ],
     defaultVariant: PlayerElementVariants.trackSplitBar,
     minWidth: 136,
@@ -368,6 +397,8 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     variants: [
       PlayerElementVariants.markerBar,
       PlayerElementVariants.markerDot,
+      PlayerElementVariants.markerRing,
+      PlayerElementVariants.markerCapsule,
       PlayerElementVariants.markerTouchOnly,
     ],
     defaultVariant: PlayerElementVariants.markerBar,
@@ -381,6 +412,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     variants: [
       PlayerElementVariants.timeCompact,
       PlayerElementVariants.timeLabeled,
+      PlayerElementVariants.timePill,
     ],
     defaultVariant: PlayerElementVariants.timeCompact,
     minWidth: 48,
@@ -396,6 +428,7 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     variants: [
       PlayerElementVariants.timeDuration,
       PlayerElementVariants.timeRemaining,
+      PlayerElementVariants.timePill,
     ],
     defaultVariant: PlayerElementVariants.timeDuration,
     minWidth: 48,
@@ -837,7 +870,8 @@ class MobilePlayerLayout {
           placement = placement.copyWith(timeMode: spec.defaultVariant);
         }
       }
-      if (id == MobilePlayerElementId.remaining) {
+      if (id == MobilePlayerElementId.remaining &&
+          placement.variant != PlayerElementVariants.timePill) {
         // Для «Длительности / остатка» режим выражен самим вариантом:
         // хранимое поле остаётся согласованным с ним.
         placement = placement.copyWith(

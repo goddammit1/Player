@@ -1104,6 +1104,8 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               player: widget.player,
               playback: widget.playback,
               radius: geometry.artworkRadius,
+              variant: placement.variant,
+              colors: widget.colors,
               scaleOnPause: !hasLyricsPanel,
               interactive: widget.playback.interactive && !showLyrics,
             ),

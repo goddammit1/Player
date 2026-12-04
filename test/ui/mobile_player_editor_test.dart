@@ -1629,31 +1629,52 @@ void main() {
     expect(draftOf(tester), initial.sanitized());
   });
 
-  testWidgets('a full-width cover accepts slight sideways drift', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 1080);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final notifier = _RecordingNotifier(MobilePlayerLayoutTemplates.current());
-    await tester.pumpWidget(_host(notifier: notifier, player: _FakePlayer()));
-    await tester.pumpAndSettle();
+  for (final (id, verticalStep) in [
+    (MobilePlayerElementId.artwork, MobilePlayerBounds.gridStep),
+    (MobilePlayerElementId.track, -MobilePlayerBounds.gridStep),
+  ]) {
+    testWidgets(
+      'a full-width ${id.id} moves one grid step with sideways drift',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 1080);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final notifier = _RecordingNotifier(
+          MobilePlayerLayoutTemplates.current(),
+        );
+        await tester.pumpWidget(
+          _host(notifier: notifier, player: _FakePlayer()),
+        );
+        await tester.pumpAndSettle();
 
-    final cover = find.byKey(const Key('player_layout_gesture_artwork'));
-    final before = _elementTopDp(tester, 'artwork');
-    final unit = tester.getRect(find.byType(PlayerLayoutCanvas)).width / 400;
-    final drag = await tester.startGesture(tester.getCenter(cover));
-    await drag.moveBy(Offset(0, 24 * unit));
-    await drag.moveBy(Offset(3 * unit, 16 * unit));
-    await tester.pump();
-    expect(find.text('Outside the layout'), findsNothing);
-    final during = _elementTopDp(tester, 'artwork');
-    expect(during, greaterThan(before));
-    await drag.up();
-    await tester.pumpAndSettle();
-    expect(_elementTopDp(tester, 'artwork'), closeTo(during, 0.01));
-    expect(draftOf(tester)[MobilePlayerElementId.artwork].x, 0);
-  });
+        final element = find.byKey(Key('player_layout_gesture_${id.id}'));
+        final before = tester.getRect(element);
+        final top = _elementTopDp(tester, id.id);
+        final unit =
+            tester.getRect(find.byType(PlayerLayoutCanvas)).width / 400;
+        final step = MobilePlayerBounds.gridStep;
+        final target = ((top + verticalStep) / step).round() * step;
+        final drag = await tester.startGesture(before.center);
+        await drag.moveBy(Offset(0, 24 * unit * verticalStep.sign));
+        await drag.moveBy(Offset(step * unit, verticalStep * unit));
+        await tester.pump();
+
+        expect(find.text('Outside the layout'), findsNothing);
+        expect(_elementTopDp(tester, id.id), closeTo(target, 0.01));
+        expect(tester.getRect(element).left, closeTo(before.left, 0.01));
+        expect(tester.getRect(element).width, closeTo(before.width, 0.01));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(_elementTopDp(tester, id.id), closeTo(target, 0.01));
+
+        await tester.tap(find.text('Apply'));
+        await tester.pumpAndSettle();
+        expect(notifier.saved![id].x, 0);
+        expect(notifier.saved![id].w, 1);
+        expect(notifier.saved![id].y, closeTo(target, 0.01));
+      },
+    );
+  }
 
   testWidgets('a vertical drag preserves an off-grid horizontal position', (
     tester,
@@ -2195,5 +2216,124 @@ void main() {
     );
     expect(landscape.width, portrait.width);
     expect(landscape.height, greaterThan(0));
+  });
+
+  testWidgets('choosing a new artwork frame adds one undo step and applies', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final notifier = _RecordingNotifier(MobilePlayerLayoutTemplates.vertical());
+    await tester.pumpWidget(_host(notifier: notifier, player: _FakePlayer()));
+    await tester.pumpAndSettle();
+    await _expandPanel(tester);
+
+    final before = <MobilePlayerElementId, Rect>{
+      for (final id in MobilePlayerElementId.values)
+        if (find
+            .byKey(ValueKey('player_layout_element_${id.id}'))
+            .evaluate()
+            .isNotEmpty)
+          id: tester.getRect(
+            find.byKey(ValueKey('player_layout_element_${id.id}')),
+          ),
+    };
+    final frameCard = find.text('In frame');
+    await tester.ensureVisible(frameCard);
+    await tester.tap(frameCard);
+    await tester.pumpAndSettle();
+
+    expect(
+      draftOf(tester)[MobilePlayerElementId.artwork].variant,
+      PlayerElementVariants.artworkFrame,
+    );
+    // В пользовательской раскладке смена оформления не двигает соседние
+    // рамки: меняется только рисунок выбранного элемента.
+    for (final entry in before.entries) {
+      if (entry.key == MobilePlayerElementId.artwork) continue;
+      final after = tester.getRect(
+        find.byKey(ValueKey('player_layout_element_${entry.key.id}')),
+      );
+      expect(
+        after,
+        entry.value,
+        reason: 'the ${entry.key.id} frame must not move',
+      );
+    }
+
+    await tester.tap(find.byKey(const Key('player_layout_undo')));
+    await tester.pumpAndSettle();
+    expect(
+      draftOf(tester)[MobilePlayerElementId.artwork].variant,
+      PlayerElementVariants.artworkCard,
+    );
+    await tester.tap(find.byKey(const Key('player_layout_redo')));
+    await tester.pumpAndSettle();
+    expect(
+      draftOf(tester)[MobilePlayerElementId.artwork].variant,
+      PlayerElementVariants.artworkFrame,
+    );
+
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(
+      notifier.saved![MobilePlayerElementId.artwork].variant,
+      PlayerElementVariants.artworkFrame,
+    );
+  });
+
+  testWidgets('track settings link to the marker variants', (tester) async {
+    tester.view.physicalSize = const Size(400, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final notifier = _RecordingNotifier(MobilePlayerLayoutTemplates.current());
+    await tester.pumpWidget(_host(notifier: notifier, player: _FakePlayer()));
+    await tester.pumpAndSettle();
+    await _expandPanel(tester);
+
+    final catalog = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is ListView && widget.scrollDirection == Axis.horizontal,
+        )
+        .first;
+    final catalogScrollable = find.descendant(
+      of: catalog,
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Progress track'),
+      120,
+      scrollable: catalogScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Progress track'));
+    await tester.pumpAndSettle();
+    expect(find.text('Progress track'), findsWidgets);
+
+    final markerSettings = find.byKey(
+      const Key('player_layout_marker_settings'),
+    );
+    await tester.ensureVisible(markerSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(markerSettings);
+    await tester.pumpAndSettle();
+
+    final handle = tester.widget<Text>(
+      find.byKey(const Key('player_layout_handle_element')),
+    );
+    expect(handle.data, 'Position marker');
+    expect(find.text('Ring'), findsOneWidget);
+    expect(find.text('Short capsule'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Ring'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ring'));
+    await tester.pumpAndSettle();
+    expect(
+      draftOf(tester)[MobilePlayerElementId.marker].variant,
+      PlayerElementVariants.markerRing,
+    );
   });
 }

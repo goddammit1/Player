@@ -2592,6 +2592,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get playerLayoutTrackSemantics => 'Перемотка';
 
   @override
+  String get playerLayoutMarkerSettings => 'Настройки бегунка';
+
+  @override
   String get playerLayoutMoreLabel => 'Ещё';
 
   @override
@@ -2715,6 +2718,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get layoutArtworkSquare => 'Квадрат';
 
   @override
+  String get layoutArtworkFrame => 'В рамке';
+
+  @override
   String get layoutArtworkCard => 'Мягкая карточка';
 
   @override
@@ -2745,7 +2751,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get layoutNavOutlineSquare => 'Контурный квадрат';
 
   @override
-  String get layoutNavFilledSquare => 'Заполненный квадрат';
+  String get layoutNavAccentSquare => 'Акцентный квадрат';
+
+  @override
+  String get layoutNavFilledSquare => 'Залитый круг';
 
   @override
   String get layoutNavArrowBare => 'Стрелка без фона';
@@ -2758,6 +2767,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get layoutPlayTallCapsule => 'Высокая капсула';
+
+  @override
+  String get layoutPlayBare => 'Без подложки';
+
+  @override
+  String get layoutPlayAccentSquare => 'Акцентный квадрат';
+
+  @override
+  String get layoutControlIconOnly => 'Только иконка';
 
   @override
   String get layoutRepeatCircle => 'Круг';
@@ -2808,10 +2826,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get layoutTrackSegments => 'Сегменты';
 
   @override
+  String get layoutTrackWave => 'Волна';
+
+  @override
+  String get layoutTrackTicks => 'Шкала с рисками';
+
+  @override
   String get layoutMarkerBar => 'Вертикальный штрих';
 
   @override
   String get layoutMarkerDot => 'Круглая точка';
+
+  @override
+  String get layoutMarkerRing => 'Кольцо';
+
+  @override
+  String get layoutMarkerCapsule => 'Короткая капсула';
 
   @override
   String get layoutMarkerTouchOnly => 'Только при касании';
@@ -2827,4 +2857,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get layoutTimeRemaining => 'Остаток';
+
+  @override
+  String get layoutTimePill => 'Время в капсуле';
+
+  @override
+  String get layoutTitleBadge => 'Название на плашке';
+
+  @override
+  String get layoutLyricsPanelCompact => 'Компактный текст';
+
+  @override
+  String get layoutTrackAmplitude => 'Форма сигнала';
 }

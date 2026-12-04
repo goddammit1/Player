@@ -201,6 +201,8 @@ class PlayerLayoutArtwork extends StatelessWidget {
     required this.player,
     required this.playback,
     required this.radius,
+    required this.variant,
+    required this.colors,
     required this.interactive,
     this.scaleOnPause = true,
   });
@@ -209,6 +211,8 @@ class PlayerLayoutArtwork extends StatelessWidget {
   final PlayerServiceInterface player;
   final PlayerLayoutPlayback playback;
   final double radius;
+  final String variant;
+  final AppColors colors;
   final bool interactive;
   final bool scaleOnPause;
 
@@ -223,6 +227,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
         final effectiveRadius = playing
             ? radius
             : MobilePlayerLayoutSolver.pausedArtworkRadius(radius);
+        final framed = variant == PlayerElementVariants.artworkFrame;
         return AnimatedScale(
           scale: playing ? 1.0 : MobilePlayerLayoutSolver.artworkPausedScale,
           duration: const Duration(milliseconds: 400),
@@ -231,6 +236,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
             duration: const Duration(milliseconds: 400),
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
+              color: framed ? colors.elevated : null,
               borderRadius: BorderRadius.circular(effectiveRadius),
               boxShadow: [
                 BoxShadow(
@@ -247,12 +253,19 @@ class PlayerLayoutArtwork extends StatelessWidget {
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
+                  final inset = framed
+                      ? math.min(
+                          MobilePlayerLayoutSolver.artworkFrameInset,
+                          size * 0.12,
+                        )
+                      : 0.0;
                   return PlayerInteractiveArtwork(
                     item: item,
                     size: size,
                     aspectRatio: 1,
                     player: player,
-                    borderRadius: effectiveRadius,
+                    inset: inset,
+                    borderRadius: math.max(0.0, effectiveRadius - inset),
                   );
                 },
               ),
@@ -270,6 +283,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
 
 TextStyle playerTitleStyle(String variant) {
   switch (variant) {
+    case PlayerElementVariants.titleBadge:
     case 'compact_left':
       return const TextStyle(
         fontSize: 19,
@@ -342,11 +356,26 @@ class PlayerLayoutTitle extends StatelessWidget {
       playerTitleStyle(variant).copyWith(color: colors.textPrimary),
     );
     final twoLines = variant == 'two_lines';
+    final badge = variant == PlayerElementVariants.titleBadge;
     final alignValue = align ?? 'center';
     final scroll =
         overflow == 'scroll' &&
         !twoLines &&
         !MediaQuery.disableAnimationsOf(context);
+
+    Widget decorate(Widget child) => badge
+        ? DecoratedBox(
+            key: const Key('player_title_badge'),
+            decoration: BoxDecoration(
+              color: colors.elevated,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: child,
+            ),
+          )
+        : child;
 
     if (scroll) {
       return LayoutBuilder(
@@ -357,15 +386,17 @@ class PlayerLayoutTitle extends StatelessWidget {
             textScaler: MediaQuery.textScalerOf(context),
             maxLines: 1,
           )..layout();
-          if (painter.width <= constraints.maxWidth) {
+          if (painter.width + (badge ? 16 : 0) <= constraints.maxWidth) {
             painter.dispose();
             return Align(
               alignment: alignmentOf(alignValue),
-              child: Text(
-                text,
-                maxLines: 1,
-                textAlign: textAlignOf(alignValue),
-                style: base,
+              child: decorate(
+                Text(
+                  text,
+                  maxLines: 1,
+                  textAlign: textAlignOf(alignValue),
+                  style: base,
+                ),
               ),
             );
           }
@@ -373,19 +404,21 @@ class PlayerLayoutTitle extends StatelessWidget {
           return SizedBox(
             width: constraints.maxWidth,
             height: constraints.maxHeight,
-            child: Marquee(
-              text: text,
-              style: base,
-              scrollAxis: Axis.horizontal,
-              blankSpace: 60,
-              velocity: 30,
-              pauseAfterRound: const Duration(seconds: 2),
-              accelerationDuration: const Duration(milliseconds: 400),
-              accelerationCurve: Curves.easeOut,
-              decelerationDuration: const Duration(milliseconds: 400),
-              decelerationCurve: Curves.easeIn,
-              fadingEdgeStartFraction: 0.04,
-              fadingEdgeEndFraction: 0.04,
+            child: decorate(
+              Marquee(
+                text: text,
+                style: base,
+                scrollAxis: Axis.horizontal,
+                blankSpace: 60,
+                velocity: 30,
+                pauseAfterRound: const Duration(seconds: 2),
+                accelerationDuration: const Duration(milliseconds: 400),
+                accelerationCurve: Curves.easeOut,
+                decelerationDuration: const Duration(milliseconds: 400),
+                decelerationCurve: Curves.easeIn,
+                fadingEdgeStartFraction: 0.04,
+                fadingEdgeEndFraction: 0.04,
+              ),
             ),
           );
         },
@@ -394,12 +427,14 @@ class PlayerLayoutTitle extends StatelessWidget {
 
     return Align(
       alignment: alignmentOf(alignValue),
-      child: Text(
-        text,
-        maxLines: twoLines ? 2 : 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: textAlignOf(alignValue),
-        style: base,
+      child: decorate(
+        Text(
+          text,
+          maxLines: twoLines ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: textAlignOf(alignValue),
+          style: base,
+        ),
       ),
     );
   }
@@ -509,9 +544,12 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
               ? context.l10n.nextTrack
               : context.l10n.previousTrack);
 
-    final bare = widget.variant == 'arrow_bare';
-    final outlined = widget.variant == 'outline_square';
-    final filled = widget.variant == 'filled_square';
+    final bare = widget.variant == PlayerElementVariants.navArrowBare;
+    final outlined = widget.variant == PlayerElementVariants.navOutlineSquare;
+    final accent = widget.variant == PlayerElementVariants.navAccentSquare;
+    // Старый filled_square сохранён для записанных раскладок: он рисуется
+    // залитым кругом, как и до появления акцентного квадрата.
+    final filled = widget.variant == PlayerElementVariants.navFilledSquare;
 
     return Semantics(
       button: true,
@@ -543,13 +581,17 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                   decoration: BoxDecoration(
                     color: bare
                         ? Colors.transparent
-                        : (filled
-                              ? widget.colors.elevatedHi
-                              : widget.colors.elevated),
-                    shape: outlined || bare
+                        : (accent
+                              ? widget.colors.accent
+                              : (filled
+                                    ? widget.colors.elevatedHi
+                                    : widget.colors.elevated)),
+                    shape: outlined || bare || accent
                         ? BoxShape.rectangle
                         : BoxShape.circle,
-                    borderRadius: outlined ? BorderRadius.circular(14) : null,
+                    borderRadius: outlined || accent
+                        ? BorderRadius.circular(14)
+                        : null,
                     border: outlined
                         ? Border.all(color: widget.colors.outline, width: 1)
                         : null,
@@ -557,7 +599,9 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                   child: Center(
                     child: Icon(
                       icon,
-                      color: widget.colors.textPrimary,
+                      color: accent
+                          ? widget.colors.background
+                          : widget.colors.textPrimary,
                       size: math.min(
                         bare ? 34 : 28,
                         size.shortestSide * (bare ? 0.5 : 0.46),
@@ -603,33 +647,52 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final size = Size(constraints.maxWidth, constraints.maxHeight);
+              final bare = variant == PlayerElementVariants.playBare;
+              final accentSquare =
+                  variant == PlayerElementVariants.playAccentSquare;
               final double visualWidth;
               final double visualHeight;
               final BoxShape shape;
               final BorderRadius? radius;
               switch (variant) {
-                case 'circle':
+                case PlayerElementVariants.playCircle:
                   final side = size.shortestSide;
                   visualWidth = side;
                   visualHeight = side;
                   shape = BoxShape.circle;
                   radius = null;
-                case 'tall_capsule':
+                case PlayerElementVariants.playTallCapsule:
                   visualWidth = math.min(size.width, size.height * 0.62);
                   visualHeight = size.height;
                   shape = BoxShape.rectangle;
                   radius = BorderRadius.circular(visualWidth / 2);
-                case 'capsule':
+                case PlayerElementVariants.playBare:
+                  visualWidth = size.width;
+                  visualHeight = size.height;
+                  shape = BoxShape.rectangle;
+                  radius = null;
+                case PlayerElementVariants.playAccentSquare:
+                  final side = size.shortestSide;
+                  visualWidth = side;
+                  visualHeight = side;
+                  shape = BoxShape.rectangle;
+                  radius = BorderRadius.circular(math.min(18, side * 0.28));
+                case PlayerElementVariants.playCapsule:
                 default:
                   visualWidth = size.width;
                   visualHeight = size.height;
                   shape = BoxShape.rectangle;
                   radius = BorderRadius.circular(visualHeight / 2);
               }
-              final iconSize = math.min(
-                26.0,
-                math.min(visualWidth, visualHeight) * 0.36,
-              );
+              final iconSize = bare
+                  ? math.min(40.0, size.shortestSide * 0.55)
+                  : math.min(
+                      accentSquare ? 30.0 : 26.0,
+                      math.min(visualWidth, visualHeight) * 0.36,
+                    );
+              final foreground = accentSquare
+                  ? colors.background
+                  : colors.textPrimary;
               return _PressScale(
                 enabled: playback.interactive,
                 onTap: () {
@@ -642,7 +705,11 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                     height: visualHeight,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: colors.elevatedHi,
+                        color: bare
+                            ? Colors.transparent
+                            : (accentSquare
+                                  ? colors.accent
+                                  : colors.elevatedHi),
                         shape: shape,
                         borderRadius: radius,
                       ),
@@ -653,12 +720,12 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                                 height: iconSize,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.4,
-                                  color: colors.textPrimary,
+                                  color: foreground,
                                 ),
                               )
                             : PlayPauseIcon(
                                 playing: playing,
-                                color: colors.textPrimary,
+                                color: foreground,
                                 size: iconSize,
                               ),
                       ),
@@ -710,6 +777,7 @@ class PlayerLayoutRepeatButton extends ConsumerWidget {
       builder: (context, mode) {
         final active = mode != LoopMode.off;
         final pill = variant == 'pill';
+        final bare = variant == PlayerElementVariants.controlIconOnly;
         final icon = mode == LoopMode.one
             ? Icons.repeat_one_rounded
             : Icons.repeat_rounded;
@@ -724,8 +792,12 @@ class PlayerLayoutRepeatButton extends ConsumerWidget {
               final side = size.shortestSide;
               final circular = variant == 'circle';
               final square = variant == 'outline_square';
-              final visualWidth = circular || square ? side : size.width;
-              final visualHeight = circular || square ? side : size.height;
+              final visualWidth = bare
+                  ? size.width
+                  : (circular || square ? side : size.width);
+              final visualHeight = bare
+                  ? size.height
+                  : (circular || square ? side : size.height);
               return _PressScale(
                 enabled: playback.interactive,
                 onTap: () {
@@ -738,7 +810,9 @@ class PlayerLayoutRepeatButton extends ConsumerWidget {
                     height: visualHeight,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: active ? colors.elevatedHi : colors.elevated,
+                        color: bare
+                            ? Colors.transparent
+                            : (active ? colors.elevatedHi : colors.elevated),
                         shape: circular ? BoxShape.circle : BoxShape.rectangle,
                         borderRadius: circular
                             ? null
@@ -781,8 +855,13 @@ class PlayerLayoutRepeatButton extends ConsumerWidget {
                               )
                             : Icon(
                                 icon,
-                                size: math.min(26, side * 0.42),
-                                color: colors.textPrimary,
+                                size: math.min(
+                                  bare ? 28 : 26,
+                                  side * (bare ? 0.44 : 0.42),
+                                ),
+                                color: bare && active
+                                    ? colors.accent
+                                    : colors.textPrimary,
                               ),
                       ),
                     ),
@@ -816,6 +895,7 @@ class PlayerLayoutLyricsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pill = variant == 'pill';
+    final bare = variant == PlayerElementVariants.controlIconOnly;
     final label = context.l10n.lyricsToggle;
     return Semantics(
       button: true,
@@ -827,8 +907,12 @@ class PlayerLayoutLyricsButton extends StatelessWidget {
           final side = size.shortestSide;
           final circular = variant == 'quotes_circle';
           final square = variant == 'outline';
-          final visualWidth = circular || square ? side : size.width;
-          final visualHeight = circular || square ? side : size.height;
+          final visualWidth = bare
+              ? size.width
+              : (circular || square ? side : size.width);
+          final visualHeight = bare
+              ? size.height
+              : (circular || square ? side : size.height);
           return _PressScale(
             enabled: enabled,
             onTap: onTap,
@@ -838,7 +922,9 @@ class PlayerLayoutLyricsButton extends StatelessWidget {
                 height: visualHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: active ? colors.elevatedHi : colors.elevated,
+                    color: bare
+                        ? Colors.transparent
+                        : (active ? colors.elevatedHi : colors.elevated),
                     shape: circular ? BoxShape.circle : BoxShape.rectangle,
                     borderRadius: circular
                         ? null
@@ -877,8 +963,13 @@ class PlayerLayoutLyricsButton extends StatelessWidget {
                           )
                         : Icon(
                             Icons.format_quote_rounded,
-                            size: math.min(26, side * 0.42),
-                            color: colors.textPrimary,
+                            size: math.min(
+                              bare ? 28 : 26,
+                              side * (bare ? 0.44 : 0.42),
+                            ),
+                            color: bare && active
+                                ? colors.accent
+                                : colors.textPrimary,
                           ),
                   ),
                 ),
@@ -925,6 +1016,7 @@ class _PlayerLayoutQueueButtonState
   Widget build(BuildContext context) {
     final compact = widget.variant == 'compact_circle';
     final labeled = widget.variant == 'pill';
+    final bare = widget.variant == PlayerElementVariants.controlIconOnly;
     final label = context.l10n.queue;
     return Semantics(
       button: true,
@@ -979,7 +1071,7 @@ class _PlayerLayoutQueueButtonState
                   height: compact ? side : size.height,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: widget.colors.elevated,
+                      color: bare ? Colors.transparent : widget.colors.elevated,
                       shape: compact ? BoxShape.circle : BoxShape.rectangle,
                       borderRadius: compact
                           ? null
@@ -1018,8 +1110,8 @@ class _PlayerLayoutQueueButtonState
                           : Icon(
                               Icons.queue_music_rounded,
                               size: math.min(
-                                compact ? 26 : 28,
-                                side * (compact ? 0.42 : 0.36),
+                                bare ? 28 : (compact ? 26 : 28),
+                                side * (bare ? 0.44 : (compact ? 0.42 : 0.36)),
                               ),
                               color: widget.colors.textPrimary,
                             ),
@@ -1125,6 +1217,7 @@ class _PlayerLayoutMoreButtonState
   Widget build(BuildContext context) {
     final pill = widget.variant == 'pill';
     final outlined = widget.variant == 'outline_square';
+    final bare = widget.variant == PlayerElementVariants.controlIconOnly;
     final label = context.l10n.moreActions;
     return Semantics(
       button: true,
@@ -1134,8 +1227,12 @@ class _PlayerLayoutMoreButtonState
           final size = Size(constraints.maxWidth, constraints.maxHeight);
           final side = size.shortestSide;
           final circular = widget.variant == 'circle_dots';
-          final visualWidth = circular || outlined ? side : size.width;
-          final visualHeight = circular || outlined ? side : size.height;
+          final visualWidth = bare
+              ? size.width
+              : (circular || outlined ? side : size.width);
+          final visualHeight = bare
+              ? size.height
+              : (circular || outlined ? side : size.height);
           return _PressScale(
             enabled: widget.interactive,
             onTap: () => _open(context),
@@ -1145,7 +1242,7 @@ class _PlayerLayoutMoreButtonState
                 height: visualHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: outlined
+                    color: bare || outlined
                         ? Colors.transparent
                         : widget.colors.elevated,
                     shape: circular ? BoxShape.circle : BoxShape.rectangle,
@@ -1197,7 +1294,10 @@ class _PlayerLayoutMoreButtonState
                                 outlined
                                     ? Icons.more_vert_rounded
                                     : Icons.more_horiz_rounded,
-                                size: math.min(26, size.shortestSide * 0.42),
+                                size: math.min(
+                                  bare ? 28 : 26,
+                                  size.shortestSide * (bare ? 0.44 : 0.42),
+                                ),
                                 color: widget.colors.textPrimary,
                               ),
                       ),
@@ -1303,15 +1403,31 @@ class PlayerLayoutTimeLabel extends StatelessWidget {
                     : remainingMode == 'remaining'
                     ? context.l10n.layoutRemainingValue(value)
                     : context.l10n.layoutDurationValue(value);
+                final label = Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: textAlignOf(align),
+                  style: style,
+                );
                 return Align(
                   alignment: alignmentOf(align),
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: textAlignOf(align),
-                    style: style,
-                  ),
+                  child: variant == PlayerElementVariants.timePill
+                      ? DecoratedBox(
+                          key: ValueKey('player_time_pill_${id.id}'),
+                          decoration: BoxDecoration(
+                            color: colors.elevated,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: label,
+                            ),
+                          ),
+                        )
+                      : label,
                 );
               },
             );

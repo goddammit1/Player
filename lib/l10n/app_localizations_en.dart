@@ -2573,6 +2573,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerLayoutTrackSemantics => 'Seek';
 
   @override
+  String get playerLayoutMarkerSettings => 'Marker settings';
+
+  @override
   String get playerLayoutMoreLabel => 'More';
 
   @override
@@ -2696,6 +2699,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutArtworkSquare => 'Square';
 
   @override
+  String get layoutArtworkFrame => 'In frame';
+
+  @override
   String get layoutArtworkCard => 'Rounded card';
 
   @override
@@ -2726,7 +2732,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutNavOutlineSquare => 'Outlined square';
 
   @override
-  String get layoutNavFilledSquare => 'Filled square';
+  String get layoutNavAccentSquare => 'Accent square';
+
+  @override
+  String get layoutNavFilledSquare => 'Filled circle';
 
   @override
   String get layoutNavArrowBare => 'Bare arrow';
@@ -2739,6 +2748,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutPlayTallCapsule => 'Tall capsule';
+
+  @override
+  String get layoutPlayBare => 'Without backing';
+
+  @override
+  String get layoutPlayAccentSquare => 'Accent square';
+
+  @override
+  String get layoutControlIconOnly => 'Icon only';
 
   @override
   String get layoutRepeatCircle => 'Circle';
@@ -2789,10 +2807,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutTrackSegments => 'Segments';
 
   @override
+  String get layoutTrackWave => 'Wave';
+
+  @override
+  String get layoutTrackTicks => 'Ticks';
+
+  @override
   String get layoutMarkerBar => 'Vertical bar';
 
   @override
   String get layoutMarkerDot => 'Dot';
+
+  @override
+  String get layoutMarkerRing => 'Ring';
+
+  @override
+  String get layoutMarkerCapsule => 'Short capsule';
 
   @override
   String get layoutMarkerTouchOnly => 'On touch only';
@@ -2808,4 +2838,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutTimeRemaining => 'Remaining';
+
+  @override
+  String get layoutTimePill => 'Time in capsule';
+
+  @override
+  String get layoutTitleBadge => 'Title on backing';
+
+  @override
+  String get layoutLyricsPanelCompact => 'Compact lyrics';
+
+  @override
+  String get layoutTrackAmplitude => 'Audio waveform';
 }

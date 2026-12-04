@@ -22,6 +22,7 @@ import 'package:player/ui/pages/player/layout/player_layout_playback.dart';
 import 'package:player/ui/pages/player/layout/player_layout_track.dart';
 import 'package:player/ui/pages/player/play_pause_icon.dart';
 import 'package:player/ui/pages/player/player_background.dart';
+import 'package:player/ui/pages/player/player_interactive_artwork.dart';
 import 'package:player/ui/widgets/queue_sheet.dart';
 
 const _item = MediaItem(
@@ -1140,21 +1141,33 @@ void main() {
     expect(player.seeks, isEmpty);
   });
 
-  testWidgets('all four track variants seek from both ends', (tester) async {
-    for (final variant in [
-      PlayerElementVariants.trackSplitBar,
-      PlayerElementVariants.trackThinLine,
-      PlayerElementVariants.trackFilledCapsule,
-      PlayerElementVariants.trackSegments,
-    ]) {
+  testWidgets('track variants seek with every marker and without one', (
+    tester,
+  ) async {
+    const trackId = MobilePlayerElementId.track;
+    const markerId = MobilePlayerElementId.marker;
+    final base = MobilePlayerLayoutTemplates.current();
+    final combinations = [
+      for (final track in specFor(trackId).variants)
+        for (final marker in [null, ...specFor(markerId).variants])
+          (track, marker),
+    ];
+    for (final (variant, marker) in combinations) {
       final player = _FakePlayer();
       final queueCtrl = QueueSheetController(vsync: tester);
       addTearDown(queueCtrl.dispose);
-      final layout = MobilePlayerLayoutTemplates.current().withElement(
-        MobilePlayerElementId.track,
-        MobilePlayerLayoutTemplates.current()[MobilePlayerElementId.track]
-            .copyWith(variant: variant),
-      );
+      final layout = base
+          .withElement(
+            trackId,
+            base[trackId].copyWith(
+              variant: variant,
+              w: specFor(trackId).minWidth / MobilePlayerBounds.referenceWidth,
+            ),
+          )
+          .withElement(
+            markerId,
+            base[markerId].copyWith(variant: marker, visible: marker != null),
+          );
 
       await tester.pumpWidget(
         _host(
@@ -1172,26 +1185,322 @@ void main() {
       );
       await tester.pump();
 
-      final trackRect = tester.getRect(find.byType(PlayerLayoutTrack));
-      final left = trackRect.left + 16;
-      final width = trackRect.width - 32;
+      final track = find.byType(PlayerLayoutTrack);
+      final trackRect = tester.getRect(track);
+      final inset = tester.widget<PlayerLayoutTrack>(track).inset;
+      final left = trackRect.left + inset;
+      final width = trackRect.width - 2 * inset;
       await tester.tapAt(Offset(left + width * 0.05, trackRect.center.dy));
       await tester.pump();
       await tester.tapAt(Offset(left + width * 0.95, trackRect.center.dy));
       await tester.pump();
 
-      expect(player.seeks, hasLength(2), reason: variant);
+      final reason = '$variant with marker $marker';
+      expect(player.seeks, hasLength(2), reason: reason);
       expect(
         player.seeks.first.inMilliseconds,
         closeTo(10000, 300),
-        reason: variant,
+        reason: reason,
       );
       expect(
         player.seeks.last.inMilliseconds,
         closeTo(190000, 300),
-        reason: variant,
+        reason: reason,
       );
     }
+  });
+
+  testWidgets('ring and capsule markers are visible at both ends and middle', (
+    tester,
+  ) async {
+    for (final variant in [
+      PlayerElementVariants.markerRing,
+      PlayerElementVariants.markerCapsule,
+    ]) {
+      for (final position in [
+        Duration.zero,
+        const Duration(seconds: 100),
+        const Duration(seconds: 200),
+      ]) {
+        final player = _FakePlayer();
+        final dragFraction = ValueNotifier<double?>(null);
+        addTearDown(dragFraction.dispose);
+        final playback = PlayerLayoutPlayback(
+          playback: PlaybackState(
+            playing: true,
+            processingState: AudioProcessingState.ready,
+          ),
+          position: position,
+          duration: const Duration(seconds: 200),
+          loopMode: LoopMode.off,
+          interactive: true,
+          dragFraction: dragFraction,
+        );
+        final boundary = GlobalKey();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              vibrationEnabledProvider.overrideWith(
+                (ref) => VibrationNotifier.seeded(false),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: RepaintBoundary(
+                    key: boundary,
+                    child: SizedBox(
+                      width: 240,
+                      height: 48,
+                      child: PlayerLayoutTrack(
+                        item: _item,
+                        player: player,
+                        playback: playback,
+                        colors: AppColors.fixed,
+                        trackVariant: PlayerElementVariants.trackThinLine,
+                        markerVariant: variant,
+                        markerVisible: true,
+                        fallbackDuration: _item.duration,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rect = tester.getRect(find.byType(PlayerLayoutTrack));
+        final fraction = position.inMilliseconds / 200000;
+        final local = Offset(
+          rect.left + 16 + (rect.width - 32) * fraction - rect.left,
+          rect.center.dy - rect.top,
+        );
+        final color = await tester.runAsync(() async {
+          final image = await tester
+              .renderObject<RenderRepaintBoundary>(find.byKey(boundary))
+              .toImage();
+          try {
+            final bytes = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            final index =
+                (local.dy.round() * image.width + local.dx.round()) * 4;
+            return Color.fromARGB(
+              255,
+              bytes.getUint8(index),
+              bytes.getUint8(index + 1),
+              bytes.getUint8(index + 2),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+        final expected = variant == PlayerElementVariants.markerRing
+            ? AppColors.fixed.background
+            : AppColors.fixed.textPrimary;
+        expect(color, expected, reason: '$variant at $fraction');
+      }
+    }
+  });
+
+  testWidgets('framed artwork keeps its inset and responds at the edge', (
+    tester,
+  ) async {
+    final player = _FakePlayer();
+    final queueCtrl = QueueSheetController(vsync: tester);
+    addTearDown(queueCtrl.dispose);
+    final base = MobilePlayerLayoutTemplates.current();
+    final layout = base.withElement(
+      MobilePlayerElementId.artwork,
+      base[MobilePlayerElementId.artwork].copyWith(
+        variant: PlayerElementVariants.artworkFrame,
+      ),
+    );
+
+    await tester.pumpWidget(
+      _host(
+        PlayerLayoutCanvas(
+          layout: layout,
+          item: _item,
+          player: player,
+          colors: AppColors.fixed,
+          playback: _playback(player),
+          queueCtrl: queueCtrl,
+          lyricsActive: false,
+          onLyricsToggle: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final frame = tester.getRect(find.byType(PlayerLayoutArtwork));
+    final artwork = find.byType(PlayerInteractiveArtwork);
+    final artworkWidget = tester.widget<PlayerInteractiveArtwork>(artwork);
+    expect(tester.getRect(artwork), frame);
+    expect(artworkWidget.inset, MobilePlayerLayoutSolver.artworkFrameInset);
+    final overlay = find.descendant(
+      of: artwork,
+      matching: find.byType(AnimatedOpacity),
+    );
+    expect(tester.widget<AnimatedOpacity>(overlay).opacity, 0);
+    await tester.tapAt(
+      Offset(frame.left + artworkWidget.inset / 2, frame.center.dy),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(overlay).opacity, 1);
+  });
+
+  testWidgets('title backing and both time capsules render independently', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 840);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final player = _FakePlayer();
+    final queueCtrl = QueueSheetController(vsync: tester);
+    addTearDown(queueCtrl.dispose);
+    final base = MobilePlayerLayoutTemplates.current();
+    const title = MobilePlayerElementId.title;
+    const elapsed = MobilePlayerElementId.elapsed;
+    const remaining = MobilePlayerElementId.remaining;
+    final layout = base
+        .withElement(
+          title,
+          base[title].copyWith(variant: PlayerElementVariants.titleBadge),
+        )
+        .withElement(
+          elapsed,
+          base[elapsed].copyWith(variant: PlayerElementVariants.timePill),
+        )
+        .withElement(
+          remaining,
+          base[remaining].copyWith(
+            variant: PlayerElementVariants.timePill,
+            timeMode: PlayerElementVariants.timeRemaining,
+          ),
+        );
+    await tester.pumpWidget(
+      _host(
+        PlayerLayoutCanvas(
+          layout: layout,
+          item: _item,
+          player: player,
+          colors: AppColors.fixed,
+          playback: _playback(player),
+          queueCtrl: queueCtrl,
+          lyricsActive: false,
+          onLyricsToggle: () {},
+        ),
+      ),
+    );
+    final badge = find.byKey(const Key('player_title_badge'));
+    expect(badge, findsOneWidget);
+    expect(
+      tester.getSize(badge).width,
+      lessThan(tester.getSize(find.byType(PlayerLayoutTitle)).width),
+    );
+    expect(find.byKey(const Key('player_time_pill_elapsed')), findsOneWidget);
+    expect(find.byKey(const Key('player_time_pill_remaining')), findsOneWidget);
+    expect(find.text('-02:30'), findsOneWidget);
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('-02:30'))
+          .didExceedMaxLines,
+      isFalse,
+    );
+  });
+
+  testWidgets('legacy filled_square keeps its filled circle shape', (
+    tester,
+  ) async {
+    final player = _FakePlayer();
+    await tester.pumpWidget(
+      _host(
+        Center(
+          child: SizedBox(
+            width: 64,
+            height: 64,
+            child: PlayerLayoutNavButton(
+              forward: true,
+              variant: PlayerElementVariants.navFilledSquare,
+              player: player,
+              playback: _playback(player),
+              colors: AppColors.fixed,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final decorations = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(PlayerLayoutNavButton),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((widget) => widget.decoration)
+        .whereType<BoxDecoration>();
+    final filled = decorations.firstWhere(
+      (decoration) => decoration.color == AppColors.fixed.elevatedHi,
+    );
+    expect(filled.shape, BoxShape.circle);
+    expect(filled.color, AppColors.fixed.elevatedHi);
+  });
+
+  testWidgets('accent play square shows a contrasting loading spinner', (
+    tester,
+  ) async {
+    final player = _FakePlayer();
+    final dragFraction = ValueNotifier<double?>(null);
+    addTearDown(dragFraction.dispose);
+    final playback = PlayerLayoutPlayback(
+      playback: PlaybackState(
+        playing: false,
+        processingState: AudioProcessingState.loading,
+      ),
+      position: Duration.zero,
+      duration: const Duration(seconds: 200),
+      loopMode: LoopMode.off,
+      interactive: false,
+      dragFraction: dragFraction,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          vibrationEnabledProvider.overrideWith(
+            (ref) => VibrationNotifier.seeded(false),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 120,
+                height: 64,
+                child: PlayerLayoutPlayPause(
+                  variant: PlayerElementVariants.playAccentSquare,
+                  player: player,
+                  playback: playback,
+                  colors: AppColors.fixed,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final indicator = tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator),
+    );
+    expect(indicator.color, AppColors.fixed.background);
   });
 
   testWidgets('narrow screen and 200% text do not overflow', (tester) async {

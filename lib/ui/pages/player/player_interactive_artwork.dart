@@ -21,6 +21,7 @@ class PlayerInteractiveArtwork extends ConsumerStatefulWidget {
     required this.aspectRatio,
     required this.player,
     this.borderRadius = 10,
+    this.inset = 0,
   });
 
   final MediaItem item;
@@ -31,6 +32,7 @@ class PlayerInteractiveArtwork extends ConsumerStatefulWidget {
   /// Радиус обрезки обложки. Пользовательская раскладка передаёт радиус
   /// своего варианта (квадрат / карточка / круг), штатная — 10.
   final double borderRadius;
+  final double inset;
 
   @override
   ConsumerState<PlayerInteractiveArtwork> createState() =>
@@ -80,122 +82,122 @@ class _PlayerInteractiveArtworkState
   Widget build(BuildContext context) {
     final trackId = widget.item.extras?['trackId'] as String? ?? widget.item.id;
     final hasCustomArt = CoverActions.hasCustom(trackId);
+    final imageSize = widget.size - widget.inset * 2;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _toggleOverlay,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: SizedBox(
-          width: widget.size,
-          height: widget.size,
-          child: Stack(
-            children: [
-              // 1. Сама обложка
-              Artwork(
-                url: widget.item.artUri?.toString(),
-                trackId: trackId,
-                size: widget.size,
-                borderRadius: widget.borderRadius,
-                memCacheSize: 600,
-                aspectRatio: widget.aspectRatio,
-              ),
+    final image = ClipRRect(
+      borderRadius: BorderRadius.circular(widget.borderRadius),
+      child: SizedBox(
+        width: imageSize,
+        height: imageSize,
+        child: Stack(
+          children: [
+            // 1. Сама обложка
+            Artwork(
+              url: widget.item.artUri?.toString(),
+              trackId: trackId,
+              size: imageSize,
+              borderRadius: widget.borderRadius,
+              memCacheSize: 600,
+              aspectRatio: widget.aspectRatio,
+            ),
 
-              // 2. Затемняющий анимированный оверлей
-              AnimatedOpacity(
-                opacity: _showOverlay ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                child: IgnorePointer(
-                  ignoring: !_showOverlay,
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    width: widget.size,
-                    height: widget.size,
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Кнопка "Change album" — всегда присутствует
+            // 2. Затемняющий анимированный оверлей
+            AnimatedOpacity(
+              opacity: _showOverlay ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeInOut,
+              child: IgnorePointer(
+                ignoring: !_showOverlay,
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  width: imageSize,
+                  height: imageSize,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Кнопка "Change album" — всегда присутствует
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _onChangeAlbum,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14.0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.image_outlined,
+                                  color: Colors.white,
+                                  size: 38,
+                                ),
+                                SizedBox(height: 10),
+                                Text(
+                                  context.l10n.changeAlbum,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Кнопка "Restore original" — только если есть кастомная обложка
+                        if (hasCustomArt)
                           GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: _onChangeAlbum,
+                            onTap: _onResetAlbum,
                             child: Padding(
                               padding: const EdgeInsets.all(14.0),
-                              child: Column(
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    Icons.image_outlined,
-                                    color: Colors.white,
-                                    size: 38,
+                                    Icons.restore_outlined,
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                    size: 24,
                                   ),
-                                  SizedBox(height: 10),
-                                  Text(
-                                    context.l10n.changeAlbum,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w500,
-                                      letterSpacing: -0.2,
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      context.l10n.restoreOriginal,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.8,
+                                        ),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w400,
+                                        letterSpacing: -0.2,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
-
-                          // Кнопка "Restore original" — только если есть кастомная обложка
-                          if (hasCustomArt)
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _onResetAlbum,
-                              child: Padding(
-                                padding: const EdgeInsets.all(14.0),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.restore_outlined,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      size: 24,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        context.l10n.restoreOriginal,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.8,
-                                          ),
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w400,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _toggleOverlay,
+      child: Padding(padding: EdgeInsets.all(widget.inset), child: image),
     );
   }
 }

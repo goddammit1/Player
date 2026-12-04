@@ -270,6 +270,41 @@ void main() {
   });
 
   group('PlayerLyricsField: synced-текст', () {
+    testWidgets('compact lyrics use tighter rows and still seek on tap', (
+      tester,
+    ) async {
+      final player = _FakePlayer();
+      addTearDown(player.dispose);
+      final repo = _FixedLyricsRepository(
+        LyricsFetchResult.ok(_syncedLyrics()),
+      );
+      final semantics = tester.ensureSemantics();
+      Future<void> pumpField({required bool compact}) async {
+        await tester.pumpWidget(
+          _lyricsHost(
+            PlayerLyricsField(
+              colors: AppColors.fixed,
+              item: _item,
+              player: player,
+              service: repo,
+              compact: compact,
+            ),
+          ),
+        );
+        await _pumpAsync(tester);
+      }
+
+      await pumpField(compact: false);
+      final first = find.bySemanticsLabel('First line');
+      final normalHeight = tester.getSize(first).height;
+      await pumpField(compact: true);
+      expect(tester.getSize(first).height, lessThan(normalHeight));
+      await tester.tap(find.bySemanticsLabel('Second line'));
+      await tester.pump();
+      expect(player.seeks, [const Duration(seconds: 10)]);
+      semantics.dispose();
+    });
+
     testWidgets('активная строка помечена selected, тап — seek', (
       tester,
     ) async {
