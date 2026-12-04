@@ -1,9 +1,11 @@
 # Player
 
 Музыкальный плеер на Flutter: поиск и стриминг треков с нескольких площадок,
-плейлисты, история и офлайн-кэш. Проект для личного использования.
+плейлисты, история и офлайн-кэш. Интерфейс доступен на русском и английском языках.
 
-Текущая версия: **3.1.0** · история изменений в [CHANGELOG.md](CHANGELOG.md).
+Текущая версия: **4.2.0** (сборка 2039) · история изменений в [CHANGELOG.md](CHANGELOG.md).
+
+[Установка](#установка) · [Сборка](#быстрый-старт) · [Сервер плейлистов](share-server/README.md) · [Открытые задачи](plans/open_tasks.md)
 
 ## Возможности
 
@@ -19,6 +21,9 @@
   несинхронизированные тексты), синхронная подсветка строк, интерлюдии, кэш
   и отображение без сети. Строки-теги структуры (`[Chorus]`, `[Припев]`)
   удаляются при загрузке.
+- Редактор текстов и ручная синхронизация строк с воспроизведением.
+- Публичные ссылки на плейлисты и их импорт через Android App Links.
+- Распознавание музыки с микрофона на Android.
 - Очередь, таймер сна, детали трека (битрейт, источник, качество).
 - Проверка обновлений через GitHub Releases (статический `version.json` с
   CDN, REST API — запасной путь), включая бета-релизы.
@@ -28,7 +33,7 @@
 | Платформа | Статус | Особенности |
 |-----------|--------|-------------|
 | Android   | основная | `audio_service`, уведомления, Soulseek |
-| Windows   | рабочая  | десктопный UI, `just_audio_windows` |
+| Windows   | рабочая  | десктопный UI, Soulseek, `just_audio_windows` |
 | iOS       | сборка без подписи | собирается в Codemagic, Soulseek недоступен |
 
 Логика (источники, репозитории, плеер) общая. Различаются UI и реализация
@@ -42,12 +47,12 @@
 |----------|:-----:|--------------|
 | Muzmo (`rmr.muzmo.cc`) | да | HTML-парсинг выдачи, прямой MP3 320 kbps |
 | SoundCloud | да | публичный API `api-v2`, `client_id` берётся из JS-бандлов сайта |
-| Soulseek | по флагу | P2P через нативную обёртку над Soulseek.NET, только Android |
+| Soulseek | при наличии нативного моста | P2P через нативную обёртку над Soulseek.NET, Android и Windows |
 | YouTube | нет | отключён: `youtube_explode_dart` не проходит проверку PoToken |
 
 YouTube остаётся зарегистрированным, чтобы старые треки в плейлистах не
-ломали загрузку. Soulseek включается в настройках и требует учётную запись
-Soulseek; свободный аккаунт можно сгенерировать прямо на экране Soulseek.
+ломали загрузку. Для поиска Soulseek нужна учётная запись. В настройках Soulseek
+можно войти со своей парой логин/пароль или создать аккаунт кнопкой Generate account.
 Зеркало Muzmo переопределяется в Settings → Sources (ключ
 `muzmo_base_url` в таблице `settings`), по умолчанию — `https://rmr.muzmo.cc`.
 Если источник недоступен в сети, Settings → Network позволяет включить HTTP
@@ -71,7 +76,7 @@ abstract class TrackSource {
   String get displayName;
   Future<List<Track>> search(String query, {int limit = 20});
   Future<String> resolveStreamUrl(Track track);
-  // createAudioSource, prefetch, resolveBitrate, resolveArtwork, dispose
+  // createPlaybackSource, prefetch, resolveBitrate, resolveArtwork, dispose
   // имеют реализации по умолчанию
 }
 ```
@@ -94,10 +99,89 @@ Muzmo и Soulseek обложек не отдают, их ищет `ArtworkProvid
 TTL 7 дней. Обложки ищутся лениво, когда плитка появляется на экране. Найденная
 обложка применяется к треку сразу в плейлистах и в истории.
 
+## Установка
+
+### Android
+
+APK распространяется только через
+[GitHub Releases](https://github.com/goddammit1/Player/releases).
+
+1. **Obtainium (автообновления).** Установите
+   [Obtainium](https://github.com/ImranR98/Obtainium), нажмите **Add App**
+   и вставьте `https://github.com/goddammit1/Player`. Obtainium сам выберет
+   `app-release.apk` из последнего релиза и будет ставить обновления.
+2. **Вручную.** Скачайте `app-release.apk` со страницы релиза и откройте.
+   Play Protect покажет «Неизвестное приложение» / «Высокий риск»:
+   **Подробнее → Всё равно установить**. Если кнопки нет — разрешите
+   установку из этого источника в настройках Android.
+
+APK подписан постоянным сертификатом (CN=Player). Отпечаток SHA-256:
+
+```
+42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
+```
+
+Проверить подпись: `apksigner verify --print-certs app-release.apk`.
+
+#### Переход с 4.1.0
+
+Начиная с 4.2.0 Android-пакет называется
+`io.github.goddammit1.player`. Прежний `com.player.player` занят приложением
+Pllayer в Google Play: Android не разрешает две разные подписи под одним
+`applicationId`, поэтому наша сборка не может обновиться поверх чужого
+пакета. Новая версия ставится как отдельное приложение и не получает данные
+старого автоматически.
+
+**Сначала экспорт, потом установка.** Встроенный апдейтер 4.1.0 предложит
+новый APK как обычное обновление. Если установить его до экспорта, на
+устройстве окажутся два приложения с разными данными.
+
+1. В старом приложении откройте **Settings → Backup → Export everything** и
+   сохраните полный бэкап (`player_full_backup_*.json`) в файлы или облако.
+2. Установите новый APK. Старую версию не удаляйте, пока не проверите
+   импорт.
+3. В новом приложении откройте **Settings → Backup → Import everything** и
+   выберите сохранённый файл. Импорт замещает записи в текущей базе;
+   плейлисты, история, изменённые метаданные и настройки восстанавливаются
+   из бэкапа.
+
+**Что бэкап не переносит.** JSON хранит пути к кастомным обложкам плейлистов
+и треков, но не сами файлы из приватного каталога старого пакета. Офлайн-
+аудио и пароль Soulseek в бэкап не входят. После импорта обложки нужно
+добавить заново, офлайн-треки скачать повторно, а в Soulseek войти снова.
+Проверьте перенос, только потом удаляйте старую установку.
+
+Схема `playerapp://` и каталоги данных Windows не меняются:
+`%APPDATA%\com.player\player` остаётся на месте. В версии 4.2.0
+https-ссылки на домен шлюза открывают Player напрямую (Android App Links).
+Пока установлены обе Android-версии, `playerapp://` может открыть старую по
+умолчанию или показать выбор приложения; обе версии называются «Player»,
+поэтому после импорта удалите старую, а также debug-сборку, если она осталась.
+После этого https-ссылки однозначно открывают новую версию.
+
+### Windows
+
+1. Скачайте `player-windows-x64.zip` из последнего релиза и распакуйте в
+   отдельную папку (не запускайте из архива — рядом должны лежать `data/`
+   и `soulseek/`).
+2. Запустите `player.exe`. SmartScreen: **Подробнее → Выполнить в любом
+   случае**.
+3. Обновления ставит встроенный апдейтер, скачивая новый zip.
+
+`.exe` не подписан сертификатом Windows, поэтому SmartScreen и некоторые
+антивирусы могут показать предупреждение. Если к релизу приложен
+`SHA256SUMS.txt`, сверьте хеш файла перед запуском.
+
+### iOS
+
+Сборка из Codemagic не подписана. `Runner.app` можно установить через
+AltStore/Sideloadly или собрать самостоятельно из исходников; Soulseek на
+iOS недоступен.
+
 ## Быстрый старт
 
-Нужны Flutter (stable, Dart ≥ 3.11) и Android SDK. Для Windows-сборки ещё
-Visual Studio Build Tools 2022 с Windows 10/11 SDK.
+Нужны Flutter 3.41.6 (версия в CI, Dart ≥ 3.11) и Android SDK. Для Windows-сборки ещё
+Visual Studio 2022 с компонентами C++ и Windows SDK, а для моста Soulseek — .NET 9 SDK.
 
 1. Скопировать `env.json.example` в `env.json` (файл в `.gitignore`) и указать
    адрес `share-server`:
@@ -139,7 +223,6 @@ Visual Studio Build Tools 2022 с Windows 10/11 SDK.
 
    Аудит лицензий зависимостей: `dart run tools/check_licenses.dart`.
 
-   В VS Code конфигурации из `.vscode/launch.json` уже передают `env.json`.
    При ручном запуске флаг указывается явно:
 
    ```bash
@@ -160,168 +243,12 @@ flutter test
 в обёртке. Требуются .NET 9 SDK и workload `android`:
 
 ```powershell
-soulseek-wrapper\build_aar.ps1                     # Release, arm64-v8a
+soulseek-wrapper\build_aar.ps1                     # Release для ARM64, ARMv7 и x86_64
 soulseek-wrapper\build_aar.ps1 -Abis arm64-v8a,x64 # с эмулятором x86_64
 ```
 
 Kotlin-слой (плагин, foreground service, загрузки, кэш) находится в
 `android/app/src/main/kotlin/com/player/player/Soulseek*.kt`, Dart-API в `lib/sources/soulseek_*.dart`.
-
-## Ссылки на плейлисты (share-server)
-
-«Share link» в меню плейлиста загружает его снимок на собственный сервер и
-возвращает короткую ссылку `<SHARE_BASE_URL>/p/<id>`. Ссылку открывают через
-«Import from link» (меню «+» / карточка «new playlist»). В браузере `/p/<id>`
-показывает страницу с треками и OG-превью для мессенджеров.
-
-На Android 12+ та же https-ссылка открывает приложение напрямую: домен
-публичного шлюза привязан к `io.github.goddammit1.player` и релизному
-сертификату через `/.well-known/assetlinks.json` (Android App Links,
-`android:autoVerify`). Схема `playerapp://p/<id>` остаётся запасной для старых
-Android, браузеров и сборок, у которых домен ещё не проверен.
-
-**Границы App Links.** Проверка домена работает только у release APK,
-подписанного сертификатом `42:C1:…:EE:08`; debug-сборка использует другой
-package id и ссылки не перехватывает. Нужен Android 12+; на Android 11
-открывается страница с кнопкой «Open in Player». Если система спросит
-«Открывать поддерживаемые ссылки», разрешите это для Player (настройка —
-`Settings → Apps → Player → Open by default`). Встроенный браузер Telegram или
-WhatsApp может оставить ссылку внутри себя; на странице остаётся
-`playerapp://`. При двух установленных версиях Android покажет выбор
-обработчика для `playerapp://`, а https-ссылки закреплены за новым пакетом.
-Опубликованный `v4.1.0` предшествует App Links — их появление проверяется на
-следующем публичном релизе.
-
-Сервер — Cloudflare Worker + KV в [`share-server/`](share-server), нужен Node.js:
-
-```bash
-cd share-server
-npm install
-npm test
-npx wrangler secret put GENIUS_TOKENS   # Client Access Tokens через запятую/перевод строки
-npx wrangler secret put GATEWAY_TOKEN   # общий секрет с Yandex API Gateway
-npm run dev    # http://0.0.0.0:8787, KV и кэш эмулируются локально
-npx wrangler deploy   # выкладка в Cloudflare (нужен `npx wrangler login --device`)
-```
-
-> Сборки до INF-01 (включая `v4.1.0`) содержали клиентский `GENIUS_TOKEN`.
-> Такой токен считается раскрытым: отзовите его в
-> <https://genius.com/api-clients> и создайте новые для секрета
-> `GENIUS_TOKENS`. Релизные скрипты больше не вшивают токен в APK/exe.
-
-Genius проксируется через `GET /api/genius/search?q=...&per_page=10`:
-
-- `q` — до 200 символов, пробелы нормализуются;
-- ответ кэшируется на edge на 7 дней (`caches.default`), поэтому повторные
-  запросы одного и того же поиска не расходуют квоту Genius;
-- токены перебираются из пула `GENIUS_TOKENS` с учётом `x-ratelimit-*`;
-  при исчерпании пула сервер отвечает `429` с `Retry-After`;
-- `GENIUS_LIMITER` — 120 запросов в минуту на IP клиента. За Yandex API
-  Gateway Worker берёт адрес из `X-Real-Remote-Address`, но только при
-  совпадении `X-Gateway-Token` с секретом `GATEWAY_TOKEN`;
-- `GENIUS_GLOBAL_LIMITER` — общий бюджет 1200 запросов в минуту на Worker,
-  чтобы распределённый флуд не выжигал пул. Счётчики приблизительные и
-  локальные для дата-центра Cloudflare.
-- `UPLOAD_LIMITER` — 20 публикаций в минуту на IP клиента. Доверенный
-  upload-прокси присылает `X-Upload-Id` (random 32-hex один раз на публикацию);
-  Durable Object `UploadAdmission` хранит решение о допуске для `IP + id` две
-  минуты и повторяет его всем попыткам, поэтому клиентская квота списывается
-  один раз для параллельных повторов и по разу на каждую отдельную публикацию,
-  даже с одинаковым gzip; потерянный `429` не превращается в повторный допуск.
-  Повторы считаются только в общем бюджете `UPLOAD_GLOBAL_LIMITER` — 200
-  запросов в минуту.
-
-Квота Genius — 10 000/сутки на **API client**, а не на отдельный access token.
-`GENIUS_TOKENS` может содержать токены разных клиентов; каждый добавляет
-10 000/сутки. Боевой токен — от клиента `Player`; старый клиент `app`
-изолирован, его раскрытый токен может выжечь только свою квоту. В интерфейсе
-Genius нет удаления клиента или отзыва отдельных access tokens, поэтому
-старый клиент удаляется через support; на стабильность обложек это уже не
-влияет.
-
-App Links: `/.well-known/assetlinks.json` отдают и Worker, и Yandex API
-Gateway. Файл перечисляет `io.github.goddammit1.player` и SHA-256 релизного
-сертификата; debug-сборка использует другой package id и сертификат, поэтому
-ссылки проверяются только у release APK. При смене домена или сертификата
-обновите `share-server/assetlinks.json` (его импортирует Worker), `android:host`
-в `AndroidManifest.xml` и `PUBLIC_BASE_URL` — `tools/build_release.ps1`
-откажется собирать релиз при расхождении.
-
-`SHARE_BASE_URL` в `env.json`:
-
-| Где запущено приложение | Адрес |
-|---|---|
-| Windows на той же машине | `http://localhost:8787` |
-| Android-эмулятор | `http://10.0.2.2:8787` |
-| Телефон в той же сети | `http://<LAN-IP компьютера>:8787` |
-| Боевой вход (Yandex API Gateway) | `https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` |
-| Бэкенд напрямую (Cloudflare) | `https://player-share-server.player-share-server.workers.dev` |
-
-Формат снимка — `player_playlist_share` v1 (`lib/core/share/playlist_share_codec.dart`
-и `share-server/src/validate.ts`, держать в синхроне). Снимки неизменяемы:
-тот же плейлист даёт ту же ссылку.
-
-Лимиты `POST /api/p` — 256 КиБ gzip, 4 МиБ JSON после распаковки и 3 000
-треков; клиент проверяет их до сетевого вызова. Снимок и ссылка живут 180
-дней. Повторная публикация того же плейлиста возвращает прежний `id` и
-`expires_at`, но если до конца срока осталось меньше 30 дней, сервер продлевает
-запись. `GET /api/p/<id>` кэшируется только на остаток срока жизни.
-Записи, созданные до появления TTL, мигрируются один раз:
-
-```bash
-cd share-server
-CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run backfill-ttl
-CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run sanitize-snapshots
-```
-
-`sanitize-snapshots` убирает из ранее сохранённых снимков временные поля
-источника (SoundCloud `trackAuthorization`), сохраняя ID и срок жизни.
-Снимки с остатком менее 60 с скрипт пропускает — их очищает сам Worker при
-выдаче. После очистки повторная публикация того же содержимого может создать
-новый ID; старые ссылки продолжают работать.
-
-Боевой публичный вход для РФ — Yandex API Gateway
-`https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net` перед текущим
-Worker. Спецификация — [`share-server/gateway.yaml`](share-server/gateway.yaml);
-`PUBLIC_BASE_URL` и `SHARE_BASE_URL` указывают на шлюз. Прямой `workers.dev`
-остаётся бэкендом и совместимым адресом для старых сборок, но в целевых сетях
-РФ без VPN ненадёжен: на Beeline Wi‑Fi обрывает ответы около 24 КБ, а часть
-запросов и крупные тела не проходит вовсе. Боевой вход — только шлюз. На
-доверенном маршруте через шлюз Worker не публикует ссылки на `workers.dev`:
-явно заданный `workers.dev` даёт `503`, а прямые запросы старых или отдельных
-установок сохраняют совместимость.
-
-`POST /api/p` идёт через Cloud Function `player-share-upload`: она буферизует
-gzip, делает до 8 попыток по 3 с к Worker и передаёт реальный IP клиента.
-Остальные маршруты остаются на HTTP-интеграции шлюза. Это обходит потери
-пакетов на участке Yandex Cloud → Cloudflare, из-за которых HTTP-интеграция
-зависала на 30–49 с на телах 71–166 КБ. Исходник и описание —
-[`share-server/upload-proxy/`](share-server/upload-proxy/); выкладка:
-
-```powershell
-$env:Path = "C:\Users\goddammit\yandex-cloud\bin;$env:Path"
-cd share-server
-.\scripts\deploy-upload-proxy.ps1
-```
-
-Скрипт создаёт функцию и service account, копирует `gateway_token` из
-переменной шлюза в окружение функции и обновляет спецификацию с
-`upload_function_id` и `upload_service_account_id`. Ручной
-`yc serverless api-gateway update` без этих переменных оставит `/api/p` с
-`unset` и сломает публикацию.
-
-Шлюз передаёт реальный IP клиента в `X-Real-Remote-Address`. Чтобы клиенты за
-одним выходом шлюза не делили лимиты, Worker доверяет этому заголовку только
-при совпадении `X-Gateway-Token` с секретом `GATEWAY_TOKEN`:
-
-```bash
-cd share-server
-npx wrangler secret put GATEWAY_TOKEN   # тот же секрет, что gateway_token
-```
-
-`gateway_token` хранится в переменной спецификации, а не в git. Если секрет
-не задан с одной из сторон, Worker считает IP по `CF-Connecting-IP`, и
-клиенты за шлюзом делят лимиты — это безопасный, но несправедливый режим.
 
 ## Подпись Android
 
@@ -351,88 +278,9 @@ APK с другой подписью Android поверх не ставит. П�
 копию через `tools\backup_keystore.ps1` (сохраняет в
 `Documents\Player-Keystore-Backup\<дата>`).
 
-## Установка
-
-### Android
-
-APK распространяется только через
-[GitHub Releases](https://github.com/goddammit1/Player/releases).
-
-1. **Obtainium (автообновления).** Установите
-   [Obtainium](https://github.com/ImranR98/Obtainium), нажмите **Add App**
-   и вставьте `https://github.com/goddammit1/Player`. Obtainium сам выберет
-   `app-release.apk` из последнего релиза и будет ставить обновления.
-2. **Вручную.** Скачайте `app-release.apk` со страницы релиза и откройте.
-   Play Protect покажет «Неизвестное приложение» / «Высокий риск»:
-   **Подробнее → Всё равно установить**. Если кнопки нет — разрешите
-   установку из этого источника в настройках Android.
-
-APK подписан постоянным сертификатом (CN=Player). Отпечаток SHA-256:
-
-```
-42:C1:33:E7:8E:8E:AF:F3:93:11:8B:63:9F:AA:9A:D9:90:0C:FD:E1:0C:72:AE:31:2D:14:09:C6:44:78:EE:08
-```
-
-Проверить подпись: `apksigner verify --print-certs app-release.apk`.
-
-#### Переход с 4.1.0
-
-Со следующего релиза Android-пакет называется
-`io.github.goddammit1.player`. Прежний `com.player.player` занят приложением
-Pllayer в Google Play: Android не разрешает две разные подписи под одним
-`applicationId`, поэтому наша сборка не может обновиться поверх чужого
-пакета. Новая версия ставится как отдельное приложение и не получает данные
-старого автоматически.
-
-**Сначала экспорт, потом установка.** Встроенный апдейтер 4.1.0 предложит
-новый APK как обычное обновление. Если установить его до экспорта, на
-устройстве окажутся два приложения с разными данными.
-
-1. В старом приложении откройте **Settings → Backup → Export everything** и
-   сохраните полный бэкап (`player_full_backup_*.json`) в файлы или облако.
-2. Установите новый APK. Старую версию не удаляйте, пока не проверите
-   импорт.
-3. В новом приложении откройте **Settings → Backup → Import everything** и
-   выберите сохранённый файл. Импорт замещает записи в текущей базе;
-   плейлисты, история, изменённые метаданные и настройки восстанавливаются
-   из бэкапа.
-
-**Что бэкап не переносит.** JSON хранит пути к кастомным обложкам плейлистов
-и треков, но не сами файлы из приватного каталога старого пакета. Офлайн-
-аудио и пароль Soulseek в бэкап не входят. После импорта обложки нужно
-добавить заново, офлайн-треки скачать повторно, а в Soulseek войти снова.
-Проверьте перенос, только потом удаляйте старую установку.
-
-Схема `playerapp://` и каталоги данных Windows не меняются:
-`%APPDATA%\com.player\player` остаётся на месте. В следующей сборке
-https-ссылки на домен шлюза открывают Player напрямую (Android App Links).
-Пока установлены обе Android-версии, `playerapp://` может открыть старую по
-умолчанию или показать выбор приложения; обе версии называются «Player»,
-поэтому после импорта удалите старую, а также debug-сборку, если она осталась.
-После этого https-ссылки однозначно открывают новую версию.
-
-### Windows
-
-1. Скачайте `player-windows-x64.zip` из последнего релиза и распакуйте в
-   отдельную папку (не запускайте из архива — рядом должны лежать `data/`
-   и `soulseek/`).
-2. Запустите `player.exe`. SmartScreen: **Подробнее → Выполнить в любом
-   случае**.
-3. Обновления ставит встроенный апдейтер, скачивая новый zip.
-
-`.exe` не подписан сертификатом Windows, поэтому SmartScreen и некоторые
-антивирусы могут показать предупреждение. Если к релизу приложен
-`SHA256SUMS.txt`, сверьте хеш файла перед запуском.
-
-### iOS
-
-Сборка из Codemagic не подписана. `Runner.app` можно установить через
-AltStore/Sideloadly или собрать самостоятельно из исходников; Soulseek на
-iOS недоступен.
-
 ## Релизы и CI
 
-- **Android / Windows** — собираются локально, APK публикуется в
+- **Android / Windows** — собираются в [GitHub Actions](.github/workflows/release.yml) по тегу `v*`. APK, Windows ZIP, `SHA256SUMS.txt` и `version.json` публикуются в
   [GitHub Releases](https://github.com/goddammit1/Player/releases).
   Приложение проверяет обновления по статическому
   `releases/latest/download/version.json` (CDN, без лимита REST API);
@@ -463,7 +311,7 @@ lib/
     └── desktop/       десктопная оболочка, панель плеера, очередь
 test/                  тесты (зеркалят структуру lib/)
 tools/                 скрипты запуска, сборки и установки
-soulseek-wrapper/      .NET-обёртка Soulseek для Android
+soulseek-wrapper/      .NET-обёртки Soulseek для Android и Windows
 share-server/          Cloudflare Worker для ссылок на плейлисты
 plans/                 планы и заметки по отдельным задачам
 ```
@@ -495,7 +343,4 @@ Soulseek.NET).
 dart run tools/check_licenses.dart
 ```
 
-Исходники в приложении открываются по тегу текущей сборки
-(`https://github.com/goddammit1/Player/tree/vX.Y.Z`). GPL-3.0 несовместима с
-условиями Apple App Store, поэтому iOS-сборки распространяются неподписанными
-вне магазина; для Android, GitHub Releases, Obtainium и F-Droid ограничений нет.
+Исходный код каждой сборки доступен по тегу её версии.
