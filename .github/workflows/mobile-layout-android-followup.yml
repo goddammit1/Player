@@ -1,0 +1,67 @@
+name: Mobile layout playback verification
+on:
+  push:
+    branches:
+      - test/mobile-player-layout-android-followup
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - name: Prepare editor gestures and native audio fixture
+        run: |
+          mkdir -p integration_test android-layout-results
+          python3 prepare-layout-followup-ci.py
+          sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g|' android/gradle.properties
+          printf '\nplayer.unsigned=true\norg.gradle.workers.max=2\n' >> android/gradle.properties
+          flutter pub get
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compare both revisions on the Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          ndk: 28.2.13676358
+          cmake: 3.22.1
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
+          disable-animations: false
+          script: |
+            git restore --source=48f53faa66d1253163611c982e6af2083e055ac0 -- lib
+            flutter test --no-pub -d emulator-5554 integration_test/layout_regression_test.dart --reporter expanded > android-layout-results/before.log 2>&1 || true
+            adb -s emulator-5554 exec-out run-as io.github.goddammit1.player.debug cat cache/layout-transition-mid.png > android-layout-results/before-transition.png 2>/dev/null || true
+            adb -s emulator-5554 shell run-as io.github.goddammit1.player.debug rm -f cache/layout-transition-mid.png || true
+            adb -s emulator-5554 logcat -d -s flutter AndroidRuntime > android-layout-results/before-logcat.log || true
+            adb -s emulator-5554 logcat -c || true
+            git restore --source=HEAD -- lib
+            flutter test --no-pub -d emulator-5554 integration_test/layout_regression_test.dart --reporter expanded > android-layout-results/after.log 2>&1 || { cat android-layout-results/after.log; exit 1; }
+            adb -s emulator-5554 exec-out run-as io.github.goddammit1.player.debug cat cache/layout-transition-mid.png > android-layout-results/after-transition.png 2>/dev/null || true
+            adb -s emulator-5554 logcat -d -s flutter AndroidRuntime > android-layout-results/after-logcat.log || true
+            cat android-layout-results/after.log
+            grep -Fq 'Native Android audio advanced' android-layout-results/before.log
+            grep -Fq 'Native Android audio advanced' android-layout-results/after.log
+            grep -Fq -- '-4: Some tests failed.' android-layout-results/before.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-layout-playback-results
+          path: android-layout-results
