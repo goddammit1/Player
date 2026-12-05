@@ -1,0 +1,68 @@
+name: Mobile layout Android verification
+on:
+  push:
+    branches:
+      - test/mobile-player-layout-android
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - name: Prepare editor tests
+        run: |
+          mkdir -p integration_test android-layout-results
+          python3 - <<'PY'
+          from pathlib import Path
+          pub = Path('pubspec.yaml')
+          pub.write_text(pub.read_text().replace('dev_dependencies:\n','dev_dependencies:\n  integration_test:\n    sdk: flutter\n',1))
+          source = Path('test/ui/mobile_player_editor_test.dart').read_text()
+          prefix = source[:source.index('  for (final width')]
+          tests = source[source.index("  testWidgets('changing title alignment"):source.index("  testWidgets('the lyrics bottom row")]
+          prefix = prefix.replace("import 'dart:async';", "import 'dart:async';\nimport 'package:integration_test/integration_test.dart';")
+          prefix = prefix.replace("'../support/", "'../test/support/")
+          prefix = prefix.replace('void main() {', 'void main() {\n  IntegrationTestWidgetsFlutterBinding.ensureInitialized();')
+          Path('integration_test/layout_regression_test.dart').write_text(prefix + tests + '}\n')
+          PY
+          sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g|' android/gradle.properties
+          printf '\nplayer.unsigned=true\norg.gradle.workers.max=2\n' >> android/gradle.properties
+          flutter pub get
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run editor gestures before and after the fix
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          ndk: 28.2.13676358
+          cmake: 3.22.1
+          disable-animations: false
+          script: |
+            git restore --source=a36db20c7bff2a5ed05115fa46f260b2d6ead3da -- lib
+            flutter test --no-pub -d emulator-5554 integration_test/layout_regression_test.dart --reporter expanded > android-layout-results/before.log 2>&1 || true
+            git restore --source=48f53faa66d1253163611c982e6af2083e055ac0 -- lib
+            flutter test --no-pub -d emulator-5554 integration_test/layout_regression_test.dart --reporter expanded > android-layout-results/after.log 2>&1
+            cat android-layout-results/after.log
+            grep -q 'Actual: <19.0>' android-layout-results/before.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-layout-test-results
+          path: android-layout-results
