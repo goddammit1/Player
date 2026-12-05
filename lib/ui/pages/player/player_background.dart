@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../core/providers/appearance_provider.dart';
 import '../../../core/providers/global_theme_provider.dart';
+import '../../effects/motion.dart';
 import 'player_loudness_gradient.dart';
 
 /// Фон страницы плеера: градиент из палитры или размытая обложка.
@@ -74,6 +75,7 @@ class PlayerBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final artwork = this.artwork;
+    final reduceMotion = Motion.reduced(context);
 
     // Структура дерева не зависит от стиля и обложки: иначе при их смене
     // пересоздавался бы весь контент плеера вместе с состоянием. Поэтому
@@ -90,8 +92,8 @@ class PlayerBackground extends StatelessWidget {
               PlayerLoudnessGradient(
                 colors: colors,
                 player: player,
-                enabled: loudnessGlow,
-                active: animate,
+                enabled: loudnessGlow && !reduceMotion,
+                active: animate && !reduceMotion,
                 modulate: style == PlayerBackgroundStyle.gradient,
                 timingOffset: timingOffset,
                 onAudioOutputProbe: onAudioOutputProbe,
@@ -108,7 +110,9 @@ class PlayerBackground extends StatelessWidget {
                   // переходы копили бы слои, и при разворачивании гасли бы
                   // все разом.
                   child: AnimatedSwitcher(
-                    duration: animate ? _crossFade : Duration.zero,
+                    duration: animate
+                        ? Motion.duration(context, _crossFade)
+                        : Duration.zero,
                     layoutBuilder: (current, previous) => Stack(
                       fit: StackFit.expand,
                       children: [...previous, ?current],
@@ -133,7 +137,7 @@ class PlayerBackground extends StatelessWidget {
   }
 
   /// Как у перехода палитры (AnimatedPaletteNotifier).
-  static const _crossFade = Duration(milliseconds: 1000);
+  static const _crossFade = MotionDurations.crossFade;
 }
 
 /// Обложка, уменьшенная до [_decodeWidth] и растянутая на весь экран.
@@ -147,7 +151,7 @@ class _BlurredArtwork extends StatelessWidget {
 
   static const _decodeWidth = 48;
   static const _sigma = 16.0;
-  static const _fadeIn = Duration(milliseconds: 300);
+  static const _fadeIn = MotionDurations.page;
 
   /// Затемнение поверх обложки: белый текст на белой обложке ≈ 5.7:1.
   /// Подбирается на устройстве (фаза 6 плана).
@@ -165,7 +169,7 @@ class _BlurredArtwork extends StatelessWidget {
           final loaded = synchronous || frame != null;
           return AnimatedOpacity(
             opacity: loaded ? 1 : 0,
-            duration: _fadeIn,
+            duration: Motion.duration(context, _fadeIn),
             child: loaded
                 ? Stack(
                     fit: StackFit.expand,

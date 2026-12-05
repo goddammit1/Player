@@ -255,6 +255,31 @@ void main() {
       overrides: [
         playerServiceProvider.overrideWithValue(_FakePlayer()),
         playlistsProvider.overrideWith((ref) => playlistsFromMemory()),
+        // GlassPressable читает этот провайдер: seeded исключает lazy-чтение
+        // БД в FakeAsync-зоне (иначе висит 10-сек. sqflite lock-таймер).
+        tapAnimationEnabledProvider.overrideWith(
+          (ref) => TapAnimationEnabledNotifier.seeded(false),
+        ),
+        animationSpeedProvider.overrideWith(
+          (ref) => AnimationSpeedNotifier.seeded(AnimationSpeed.fast),
+        ),
+        scrollEntranceEnabledProvider.overrideWith(
+          (ref) => ScrollEntranceEnabledNotifier.seeded(true),
+        ),
+        scrollEntranceSpeedProvider.overrideWith(
+          (ref) => ScrollEntranceSpeedNotifier.seeded(ScrollEntranceSpeed.slow),
+        ),
+        scrollSpringStrengthProvider.overrideWith(
+          (ref) =>
+              ScrollSpringStrengthNotifier.seeded(ScrollSpringStrength.medium),
+        ),
+        scrollEntranceMotionProvider.overrideWith(
+          (ref) =>
+              ScrollEntranceMotionNotifier.seeded(ScrollEntranceMotion.spring),
+        ),
+        scrollVelocityBoostProvider.overrideWith(
+          (ref) => ScrollVelocityBoostNotifier.seeded(true),
+        ),
       ],
       child: const MaterialApp(home: HomePage()),
     );

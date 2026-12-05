@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/artwork_helper.dart';
@@ -30,6 +31,8 @@ import '../../sources/soulseek_platform_channel.dart';
 import '../../sources/soulseek_session_transfers.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/glass_scroll_item.dart';
 import '../desktop/desktop_layout.dart';
 import '../desktop/track_context_menu.dart';
 import '../widgets/app_dialogs.dart';
@@ -102,6 +105,11 @@ String _dayLabel(AppLocalizations l10n, DateTime? dt) {
 final _currentTrackIdProvider = StreamProvider<String?>((ref) {
   final player = ref.watch(playerServiceProvider);
   return player.mediaItem.map((item) => item?.id);
+});
+
+final _isPlayingProvider = StreamProvider<bool>((ref) {
+  final player = ref.watch(playerServiceProvider);
+  return player.playingStream;
 });
 
 /// Порядок в группе: сначала то, что качается сейчас.
@@ -287,6 +295,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     }
     _cacheRefreshTimers
       ..clear()
+      // Не motion-длительности: периодическое обновление списка.
       ..add(Timer(const Duration(milliseconds: 600), _refresh))
       ..add(Timer(const Duration(milliseconds: 2500), _refresh));
   }
@@ -734,6 +743,7 @@ class _DownloadsBody extends StatelessWidget {
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
+      scrollCacheExtent: isDesktop ? null : const ScrollCacheExtent.pixels(0),
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
@@ -991,6 +1001,9 @@ class _CachedTile extends ConsumerWidget {
     final isCurrentTrack = ref.watch(
       _currentTrackIdProvider.select((id) => id.valueOrNull == track.globalId),
     );
+    final isPlaying = ref.watch(
+      _isPlayingProvider.select((playing) => playing.valueOrNull ?? false),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -1013,80 +1026,85 @@ class _CachedTile extends ConsumerWidget {
           HapticHelper.confirmDelete(ref: ref);
           onDismissed();
         },
-        child: InkWell(
-          onTap: () {
-            HapticHelper.light(ref: ref);
-            onTap();
-          },
-          onLongPress: () {
-            HapticHelper.medium(ref: ref);
-            onLongPress();
-          },
-          onSecondaryTapDown: isDesktop
-              ? (d) => onContextMenu(d.globalPosition)
-              : null,
-          borderRadius: borderRadius,
-          child: Container(
-            decoration: BoxDecoration(
-              color: isCurrentTrack
-                  ? colors.elevatedHi.withValues(alpha: 0.5)
-                  : colors.elevated,
+        child: GlassScrollItem(
+          child: GlassPressable(
+            child: InkWell(
+              onTap: () {
+                HapticHelper.light(ref: ref);
+                onTap();
+              },
+              onLongPress: () {
+                HapticHelper.medium(ref: ref);
+                onLongPress();
+              },
+              onSecondaryTapDown: isDesktop
+                  ? (d) => onContextMenu(d.globalPosition)
+                  : null,
               borderRadius: borderRadius,
-            ),
-            child: SizedBox(
-              height: _Dimens.trackRowHeight,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: _TrackArtwork(
-                      item: item,
-                      isCurrentTrack: isCurrentTrack,
-                      colors: colors,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                          ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isCurrentTrack
+                      ? colors.elevatedHi.withValues(alpha: 0.5)
+                      : colors.elevated,
+                  borderRadius: borderRadius,
+                ),
+                child: SizedBox(
+                  height: _Dimens.trackRowHeight,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: _TrackArtwork(
+                          item: item,
+                          isCurrentTrack: isCurrentTrack,
+                          playing: isPlaying,
+                          colors: colors,
                         ),
-                        const SizedBox(height: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _subtitle(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: colors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (track.duration != null) ...[
+                        const SizedBox(width: 8),
                         Text(
-                          _subtitle(context),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          _fmtDuration(track.duration!),
                           style: TextStyle(
                             color: colors.textSecondary,
-                            fontSize: 13,
+                            fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
-                    ),
+                      const SizedBox(width: 16),
+                    ],
                   ),
-                  if (track.duration != null) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      _fmtDuration(track.duration!),
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(width: 16),
-                ],
+                ),
               ),
             ),
           ),
@@ -1100,11 +1118,13 @@ class _TrackArtwork extends StatelessWidget {
   const _TrackArtwork({
     required this.item,
     required this.isCurrentTrack,
+    required this.playing,
     required this.colors,
   });
 
   final CachedTrack item;
   final bool isCurrentTrack;
+  final bool playing;
   final AppColors colors;
 
   @override
@@ -1142,7 +1162,7 @@ class _TrackArtwork extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: RepaintBoundary(
-                  child: WaveBars(color: colors.elevatedHi),
+                  child: WaveBars(color: colors.elevatedHi, playing: playing),
                 ),
               ),
             ),
@@ -1205,16 +1225,20 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: _Dimens.circleButtonSize,
-          height: _Dimens.circleButtonSize,
-          child: Center(child: Icon(icon, color: colors.textPrimary, size: 20)),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: _Dimens.circleButtonSize,
+            height: _Dimens.circleButtonSize,
+            child: Center(
+              child: Icon(icon, color: colors.textPrimary, size: 20),
+            ),
+          ),
         ),
       ),
     );
@@ -1241,30 +1265,32 @@ class _SearchPill extends StatelessWidget {
       fontSize: 16,
       fontWeight: FontWeight.w600,
     );
-    return Material(
-      color: colors.elevated,
-      borderRadius: BorderRadius.circular(32),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
-        onTap: () => focusNode.requestFocus(),
-        child: SizedBox(
-          height: _Dimens.searchHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Center(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                style: textStyle,
-                decoration: InputDecoration(
-                  hintText: hint,
-                  hintStyle: textStyle.copyWith(color: colors.textSecondary),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isCollapsed: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: () => focusNode.requestFocus(),
+          child: SizedBox(
+            height: _Dimens.searchHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Center(
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  style: textStyle,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: textStyle.copyWith(color: colors.textSecondary),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isCollapsed: true,
+                  ),
+                  cursorColor: colors.accent,
                 ),
-                cursorColor: colors.accent,
               ),
             ),
           ),

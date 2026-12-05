@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../effects/motion.dart';
 import 'play_pause_geometry.dart';
 
 class PlayPauseIcon extends StatefulWidget {
@@ -16,7 +17,7 @@ class PlayPauseIcon extends StatefulWidget {
     required this.playing,
     required this.color,
     this.size = 24,
-    this.duration = const Duration(milliseconds: 360),
+    this.duration = MotionDurations.playPause,
     this.curve = Curves.easeInOutCubic,
   });
 
@@ -49,7 +50,7 @@ class _PlayPauseIconState extends State<PlayPauseIcon>
     } else {
       _controller.animateTo(
         target,
-        duration: widget.duration,
+        duration: Motion.duration(context, widget.duration),
         curve: widget.curve,
       );
     }

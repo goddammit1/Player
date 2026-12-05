@@ -18,6 +18,7 @@ import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/l10n.dart';
 import '../l10n/display_text.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/motion.dart';
 import '../widgets/queue_sheet.dart';
 
 import 'player/player_background.dart';
@@ -91,6 +92,7 @@ class PlayerContent extends ConsumerStatefulWidget {
   /// статичным слоям, которые скрыты на время полёта: вместо жёсткого
   /// появления на посадке они проявляются синхронно с растворением
   /// летящей копии (иначе — разрыв: копия исчезла, статика ещё нет).
+  ///
   final double flightT;
 
   /// Слот обложки замерен (координаты; локальные, совпадающие с
@@ -169,7 +171,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
 
   /// Масштаб при воспроизведении (исходный размер).
   static const double _artworkPlayingScale = 1.0;
-  static const Duration _artworkScaleDuration = Duration(milliseconds: 400);
+  static const Duration _artworkScaleDuration = MotionDurations.long;
 
   // --- Морфинг мини-плеера ---
   // Стартовые геометрия/радиус обложки мини-версии — в player_morph.dart
@@ -212,7 +214,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   // группа A (обложка + title) — alpha 1 − f·1.6, lyrics-панель —
   // alpha (f − 0.35)/0.65. В отличие от md3 движение вниз: группа A
   // уходит вниз, панель въезжает сверху и опускается на место.
-  static const Duration _lyricsDuration = Duration(milliseconds: 300);
+  static const Duration _lyricsDuration = MotionDurations.page;
 
   /// Вертикальный ход кроссфейда (как 24dp в PlayerSheet.md3).
   static const double _lyricsShift = 24;
@@ -294,11 +296,32 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   void initState() {
     super.initState();
     _queueCtrl = QueueSheetController(vsync: this);
+    _lyricsAnim.addListener(_onLyricsTick);
+  }
+
+  /// Замер слотов следовал за полным rebuild страницы на каждом тике.
+  /// Теперь страница не пересобирается, поэтому сохраняем замер лёгким
+  /// post-frame колбэком без setState.
+  void _onLyricsTick() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _measureArtSlot();
+      _measureTitleSlot();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _queueCtrl.scaleDuration = (duration) => Motion.duration(context, duration);
+    _lyricsAnim.duration = Motion.duration(context, _lyricsDuration);
   }
 
   @override
   void dispose() {
     _queueCtrl.dispose();
+    _lyricsAnim.removeListener(_onLyricsTick);
     _lyricsAnim.dispose();
     _layoutDragFraction.dispose();
     super.dispose();
@@ -431,6 +454,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                             // Для post-frame сброса lyrics: флаг обновляется
                             // в фазе раскладки, до колбэка (см. поле).
                             _isWideLayout = wide;
+                            // Только вертикальная сцена зависит от хода
+                            // lyrics. Остальная страница (потоки, Consumer,
+                            // очередь) не должна пересобираться на кадр.
                             final layout = Padding(
                               padding: PlayerContent.contentInsets,
                               child: wide
@@ -440,11 +466,15 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                                       player,
                                       colors,
                                     )
-                                  : _buildVerticalLayout(
-                                      item,
-                                      player,
-                                      colors,
-                                      morphAnim,
+                                  : AnimatedBuilder(
+                                      animation: _lyricsAnim,
+                                      builder: (context, _) =>
+                                          _buildVerticalLayout(
+                                        item,
+                                        player,
+                                        colors,
+                                        morphAnim,
+                                      ),
                                     ),
                             );
                             return layout;
@@ -455,54 +485,49 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                       ],
                     );
 
-              final backgroundWidget = PlayerBackground(
-                style: background,
-                colors: colors,
-                player: player,
-                loudnessGlow: ref.watch(ambientGlowEnabledProvider),
-                // Тот же сдвиг, что у таймингов строк: при беспроводном
-                // выводе фон не должен вспыхивать раньше слышимого звука.
-                timingOffset: ref.watch(
-                  lyricsTimingProvider.select((s) => s.offset),
-                ),
-                onAudioOutputProbe: () =>
-                    ref.read(lyricsTimingProvider.notifier).refresh(),
-                // Размытая обложка фона гаснет СИНХРОННО с кроссфейдом сцены
-                // (artworkOpacity = 1 − f): панель и фон доезжают вместе.
-                // Раньше слой прятался условием «value <= 0», и его погашение
-                // вёл AnimatedSwitcher (1000 мс) — фон отставал от панели до
-                // секунды, и полёт морфа сразу после тоггла «вспышкой»
-                // показывал предыдущее состояние (повторные сворачивания
-                // были чистыми — хвост уже доезжал). Провайдер передаётся
-                // ВСЕГДА (для blur-стиля): переключатель больше не
-                // перезапускается сменой режима — только сменой обложки.
-                artwork: background == PlayerBackgroundStyle.blur
-                    ? _artworkFor(item)
-                    : null,
-                artworkOpacity: background == PlayerBackgroundStyle.blur
-                    ? 1 - _lyricsF
-                    : 1.0,
-                animate: widget.active,
-                child: SafeArea(child: content),
-              );
-
               // Корневой Stack: морф-полёт lyrics (включение/выключение
               // режима при morphing-настройке) рисуется НАД контентом в
               // координатах корня [PlayerContent] — они совпадают с
               // координатами оверлея (обе вершины — Positioned.fill).
-              // Контент перестраивается на каждом тике _lyricsAnim
-              // (см. AnimatedBuilder в начале build) — полёт и текст едут
-              // синхронно с кроссфейдом без отдельного слушателя.
+              // Прозрачность фона и полёт слушают _lyricsAnim локально:
+              // StreamBuilder, Consumer и QueueSheet не пересобираются.
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned.fill(child: backgroundWidget),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _lyricsAnim,
+                      builder: (context, _) => PlayerBackground(
+                        style: background,
+                        colors: colors,
+                        player: player,
+                        loudnessGlow: ref.watch(ambientGlowEnabledProvider),
+                        timingOffset: ref.watch(
+                          lyricsTimingProvider.select((s) => s.offset),
+                        ),
+                        onAudioOutputProbe: () =>
+                            ref.read(lyricsTimingProvider.notifier).refresh(),
+                        artwork: background == PlayerBackgroundStyle.blur
+                            ? _artworkFor(item)
+                            : null,
+                        artworkOpacity:
+                            background == PlayerBackgroundStyle.blur
+                                ? 1 - _lyricsF
+                                : 1.0,
+                        animate: widget.active,
+                        child: SafeArea(child: content),
+                      ),
+                    ),
+                  ),
                   if (item != null)
                     Positioned.fill(
                       child: IgnorePointer(
-                        child:
-                            _lyricsArtFlight(item, morphAnim) ??
-                            const SizedBox.shrink(),
+                        child: AnimatedBuilder(
+                          animation: _lyricsAnim,
+                          builder: (context, _) =>
+                              _lyricsArtFlight(item, morphAnim) ??
+                              const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                 ],

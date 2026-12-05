@@ -261,6 +261,31 @@ void main() {
         vibrationEnabledProvider.overrideWith(
           (ref) => VibrationNotifier.seeded(true),
         ),
+        // GlassPressable тоже читает настройку: без seeded дефолтный
+        // нотифаер шедулит sqflite-read в FakeAsync-зоне (см. шапку).
+        tapAnimationEnabledProvider.overrideWith(
+          (ref) => TapAnimationEnabledNotifier.seeded(false),
+        ),
+        animationSpeedProvider.overrideWith(
+          (ref) => AnimationSpeedNotifier.seeded(AnimationSpeed.fast),
+        ),
+        scrollEntranceEnabledProvider.overrideWith(
+          (ref) => ScrollEntranceEnabledNotifier.seeded(true),
+        ),
+        scrollEntranceSpeedProvider.overrideWith(
+          (ref) => ScrollEntranceSpeedNotifier.seeded(ScrollEntranceSpeed.slow),
+        ),
+        scrollSpringStrengthProvider.overrideWith(
+          (ref) =>
+              ScrollSpringStrengthNotifier.seeded(ScrollSpringStrength.medium),
+        ),
+        scrollEntranceMotionProvider.overrideWith(
+          (ref) =>
+              ScrollEntranceMotionNotifier.seeded(ScrollEntranceMotion.spring),
+        ),
+        scrollVelocityBoostProvider.overrideWith(
+          (ref) => ScrollVelocityBoostNotifier.seeded(true),
+        ),
       ],
       child: MaterialApp(home: PlaylistPage(playlistId: playlistId)),
     );

@@ -8,6 +8,7 @@ import '../../models/track.dart';
 import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../l10n/l10n.dart';
+import '../effects/motion.dart';
 
 Future<void> showAddToPlaylistSheet(BuildContext context, Track track) {
   // Защита от двойного открытия sheet'а при быстром тапе. Контекст без
@@ -55,7 +56,7 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
         if (_searchFocusNode.hasFocus) {
           _sheetController.animateTo(
             0.95,
-            duration: const Duration(milliseconds: 300),
+            duration: Motion.duration(context, MotionDurations.page),
             curve: Curves.easeOutCubic,
           );
         }
@@ -114,7 +115,8 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                  duration:
+                      Motion.duration(context, MotionDurations.standard),
                   curve: Curves.easeOutCubic,
                   height: 40,
                   decoration: BoxDecoration(
@@ -574,7 +576,7 @@ class _BottomDoneBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 1.0, end: 0.0),
-      duration: const Duration(milliseconds: 300),
+      duration: Motion.duration(context, MotionDurations.page),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Transform.translate(offset: Offset(0, value * 80), child: child);

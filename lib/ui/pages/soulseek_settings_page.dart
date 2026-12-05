@@ -19,6 +19,9 @@ import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/motion.dart';
+import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/byte_format.dart';
@@ -151,7 +154,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
     }
     Scrollable.ensureVisible(
       ctx,
-      duration: const Duration(milliseconds: 350),
+      duration: Motion.duration(context, MotionDurations.routeLong),
       curve: Curves.easeOutCubic,
     );
   }
@@ -955,7 +958,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
   Widget build(BuildContext context) {
     final colors = ref.watch(animatedPaletteProvider);
 
-    return _AppearingPageAnimator(
+    return PageEntrance(
       child: Stack(
         children: [
           Scaffold(
@@ -1160,7 +1163,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               onTap: onTap,
             ),
             AnimatedSize(
-              duration: const Duration(milliseconds: 300),
+              duration: Motion.duration(context, MotionDurations.page),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
               child: showStatus
@@ -1277,7 +1280,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         _connectionState == SoulseekConnectionState.reconnecting;
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
+      duration: Motion.duration(context, MotionDurations.medium),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: GroupedTiles(
@@ -1605,7 +1608,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         : context.l10n.internalStorageDefault;
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
+      duration: Motion.duration(context, MotionDurations.medium),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: GroupedTiles(
@@ -1618,7 +1621,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
                 : context.l10n.showMore,
             trailing: AnimatedRotation(
               turns: _advancedOpen ? 0.5 : 0,
-              duration: const Duration(milliseconds: 200),
+              duration: Motion.duration(context, MotionDurations.standard),
               child: Icon(
                 Icons.expand_more_rounded,
                 color: colors.textTertiary,
@@ -1765,47 +1768,50 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: titleColor ?? colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 2),
+    return GlassPressable(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 56,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       Text(
-                        subtitle!,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: colors.textTertiary,
-                          fontSize: 12,
-                          height: 1.2,
+                          color: titleColor ?? colors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.textTertiary,
+                            fontSize: 12,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-            ],
+                if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+              ],
+            ),
           ),
         ),
       ),
@@ -1951,26 +1957,29 @@ class _BigButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     final background = filled ? colors.accent : colors.elevatedVariant;
-    return Material(
-      color: enabled ? background : background.withValues(alpha: 0.35),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: outlined && !filled
-            ? BorderSide(color: colors.outline)
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 56,
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: enabled ? colors.textPrimary : colors.textTertiary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+    return GlassPressable(
+      enabled: enabled,
+      child: Material(
+        color: enabled ? background : background.withValues(alpha: 0.35),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: outlined && !filled
+              ? BorderSide(color: colors.outline)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 56,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: enabled ? colors.textPrimary : colors.textTertiary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -2010,7 +2019,7 @@ class _Badge extends StatelessWidget {
 const double _sliderTrackHeight = 18;
 const double _sliderThumbSize = 14;
 
-class _StepSlider extends StatelessWidget {
+class _StepSlider extends ConsumerWidget {
   const _StepSlider({
     super.key,
     required this.colors,
@@ -2031,7 +2040,7 @@ class _StepSlider extends StatelessWidget {
   final bool showTicks;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     const h = _sliderTrackHeight;
     const thumb = _sliderThumbSize;
     final canIncrease = index < count - 1;
@@ -2050,7 +2059,7 @@ class _StepSlider extends StatelessWidget {
         onStep: (delta) {
           final i = (index + delta).clamp(0, count - 1);
           if (i != index) {
-            HapticHelper.microTick();
+            HapticHelper.microTick(ref: ref);
             onChanged(i);
           }
         },
@@ -2065,12 +2074,12 @@ class _StepSlider extends StatelessWidget {
                 count - 1,
               );
               if (i != index) {
-                HapticHelper.microTick();
+                HapticHelper.microTick(ref: ref);
                 onChanged(i);
               }
             }
 
-            const duration = Duration(milliseconds: 160);
+            final duration = Motion.duration(context, MotionDurations.quick);
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (d) => select(d.localPosition.dx),
@@ -2235,7 +2244,7 @@ class _StepLabels extends StatelessWidget {
                 maxWidth: 40,
                 alignment: Alignment.bottomCenter,
                 child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 160),
+                  duration: Motion.duration(context, MotionDurations.quick),
                   style: base.copyWith(
                     color: i == selected
                         ? colors.textPrimary
@@ -2256,7 +2265,7 @@ class _StepLabels extends StatelessWidget {
   }
 }
 
-class _WheelPicker extends StatefulWidget {
+class _WheelPicker extends ConsumerStatefulWidget {
   const _WheelPicker({
     super.key,
     required this.min,
@@ -2275,11 +2284,12 @@ class _WheelPicker extends StatefulWidget {
   final String semanticLabel;
 
   @override
-  State<_WheelPicker> createState() => _WheelPickerState();
+  ConsumerState<_WheelPicker> createState() => _WheelPickerState();
 }
 
-class _WheelPickerState extends State<_WheelPicker> {
+class _WheelPickerState extends ConsumerState<_WheelPicker> {
   static const double _itemExtent = 30;
+  // Не motion-длительность: debounce сохранения настройки.
   static const _debounceDelay = Duration(milliseconds: 500);
 
   late final FixedExtentScrollController _controller;
@@ -2322,7 +2332,7 @@ class _WheelPickerState extends State<_WheelPicker> {
   void _onSelected(int index) {
     final value = widget.min + index;
     if (value == _current) return;
-    HapticHelper.microTick();
+    HapticHelper.microTick(ref: ref);
     setState(() => _current = value);
     _debounce?.cancel();
     _debounce = Timer(_debounceDelay, () {
@@ -2334,10 +2344,10 @@ class _WheelPickerState extends State<_WheelPicker> {
   void _step(int delta) {
     final target = _clamp(_current + delta);
     if (target == _current) return;
-    HapticHelper.microTick();
+    HapticHelper.microTick(ref: ref);
     _controller.animateToItem(
       target - widget.min,
-      duration: const Duration(milliseconds: 200),
+      duration: Motion.duration(context, MotionDurations.standard),
       curve: Curves.easeOutCubic,
     );
   }
@@ -2429,16 +2439,18 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 60,
+            height: 60,
+            child: Icon(icon, color: colors.textPrimary, size: 28),
+          ),
         ),
       ),
     );
@@ -2460,28 +2472,30 @@ class _FormatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? colors.elevatedVariant : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        onTap: onTap,
+    return GlassPressable(
+      child: Material(
+        color: selected ? colors.elevatedVariant : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected ? colors.elevatedHi : colors.outline,
-              width: 1,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: selected ? colors.elevatedHi : colors.outline,
+                width: 1,
+              ),
             ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? colors.textPrimary : colors.textTertiary,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              letterSpacing: 0.3,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? colors.textPrimary : colors.textTertiary,
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                letterSpacing: 0.3,
+              ),
             ),
           ),
         ),
@@ -2534,8 +2548,15 @@ class _PulsingDotState extends State<_PulsingDot>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: MotionDurations.equalizer,
     )..repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration =
+        Motion.duration(context, MotionDurations.equalizer);
   }
 
   @override
@@ -2568,55 +2589,3 @@ class _PulsingDotState extends State<_PulsingDot>
 // ═══════════════════════════════════════════════════════════════════════
 //  SHARED ANIMATOR
 // ═══════════════════════════════════════════════════════════════════════
-
-class _AppearingPageAnimator extends StatefulWidget {
-  const _AppearingPageAnimator({required this.child});
-  final Widget child;
-
-  @override
-  State<_AppearingPageAnimator> createState() => _AppearingPageAnimatorState();
-}
-
-class _AppearingPageAnimatorState extends State<_AppearingPageAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _anim.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}

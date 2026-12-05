@@ -18,6 +18,9 @@ import '../../core/providers.dart';
 import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/glass_list_tile.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/page_entrance.dart';
 import '../l10n/known_error_l10n.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
@@ -29,7 +32,7 @@ class BackupPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(animatedPaletteProvider);
 
-    return _BackupPageAnim(
+    return PageEntrance(
       child: Stack(
         children: [
           Scaffold(
@@ -90,7 +93,7 @@ class BackupPage extends ConsumerWidget {
                           MediaQuery.of(context).padding.bottom,
                     ),
                     children: [
-                      ListTile(
+                      GlassListTile(
                         leading: Icon(
                           Icons.file_upload_outlined,
                           color: colors.textPrimary,
@@ -126,7 +129,7 @@ class BackupPage extends ConsumerWidget {
                           }
                         },
                       ),
-                      ListTile(
+                      GlassListTile(
                         leading: Icon(
                           Icons.file_download_outlined,
                           color: colors.textPrimary,
@@ -167,6 +170,27 @@ class BackupPage extends ConsumerWidget {
                                 .reload();
                             await ref
                                 .read(vibrationEnabledProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(tapAnimationEnabledProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(animationSpeedProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(scrollEntranceEnabledProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(scrollEntranceSpeedProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(scrollSpringStrengthProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(scrollEntranceMotionProvider.notifier)
+                                .reload();
+                            await ref
+                                .read(scrollVelocityBoostProvider.notifier)
                                 .reload();
                             await ref
                                 .read(searchViewModeProvider.notifier)
@@ -249,57 +273,6 @@ class BackupPage extends ConsumerWidget {
 //  SHARED ANIMATOR (по образцу остальных страниц)
 // =====================================================================
 
-class _BackupPageAnim extends StatefulWidget {
-  const _BackupPageAnim({required this.child});
-  final Widget child;
-
-  @override
-  State<_BackupPageAnim> createState() => _BackupPageAnimState();
-}
-
-class _BackupPageAnimState extends State<_BackupPageAnim>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _anim.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}
 
 // =====================================================================
 //  КРУГЛАЯ КНОПКА 60×60
@@ -318,16 +291,18 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 60,
+            height: 60,
+            child: Icon(icon, color: colors.textPrimary, size: 28),
+          ),
         ),
       ),
     );

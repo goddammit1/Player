@@ -250,11 +250,19 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           !widget.layout[MobilePlayerElementId.next].visible);
 
   /// «Мозаика» живёт у верхнего края, как на референсе; остальные
-  /// композиции центрируются в доступной высоте.
+  /// композиции прижаты к нижнему краю доступной высоты — так же, как
+  /// штатная ветка `PlayerContent`.
+  ///
+  /// При центрировании высота `SafeArea` зависела от режима системной
+  /// навигации: с жестами она на высоту панели навигации больше, чем с
+  /// тремя кнопками, и центрирование делило эту разницу между верхом и
+  /// низом — под композицией появлялась пустая полоса, и она выглядела
+  /// сдвинутой вверх. Нижняя привязка держит нижний ряд на одном и том же
+  /// расстоянии от края безопасной области, а лишняя высота уходит наверх.
   Alignment get _contentAlignment =>
       widget.layout.template == MobilePlayerLayoutTemplate.mosaic
       ? Alignment.topCenter
-      : Alignment.center;
+      : Alignment.bottomCenter;
 
   @override
   void didUpdateWidget(PlayerLayoutCanvas oldWidget) {

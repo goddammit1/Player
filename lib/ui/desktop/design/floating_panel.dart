@@ -5,6 +5,7 @@ import '../../../core/providers/global_theme_provider.dart';
 import 'dimens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers.dart';
+import '../../effects/motion.dart';
 
 /// «Плавающая» скруглённая островная панель Bento Grid.
 class FloatingPanel extends ConsumerWidget {
@@ -91,7 +92,7 @@ class _HoverableState extends State<Hoverable> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: Motion.duration(context, MotionDurations.tapPulse),
           curve: Curves.easeOut,
           padding: widget.padding,
           decoration: BoxDecoration(

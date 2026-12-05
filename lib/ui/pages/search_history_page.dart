@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/glass_scroll_item.dart';
+import '../effects/motion.dart';
 import '../desktop/desktop_layout.dart';
 import 'search_page.dart';
 
@@ -33,8 +36,8 @@ class _SearchHistoryPageState extends ConsumerState<SearchHistoryPage>
 
     _barAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
-      reverseDuration: const Duration(milliseconds: 180),
+      duration: MotionDurations.routeLong,
+      reverseDuration: MotionDurations.short,
     );
 
     _barExpand = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -47,8 +50,8 @@ class _SearchHistoryPageState extends ConsumerState<SearchHistoryPage>
 
     _listAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
-      reverseDuration: const Duration(milliseconds: 120),
+      duration: MotionDurations.long,
+      reverseDuration: MotionDurations.faster,
     );
 
     _listSlide = Tween<double>(begin: -12, end: 0).animate(
@@ -78,6 +81,16 @@ class _SearchHistoryPageState extends ConsumerState<SearchHistoryPage>
         _listAnim.forward();
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _barAnim.duration = Motion.duration(context, MotionDurations.routeLong);
+    _barAnim.reverseDuration = Motion.duration(context, MotionDurations.short);
+    _listAnim.duration = Motion.duration(context, MotionDurations.long);
+    _listAnim.reverseDuration =
+        Motion.duration(context, MotionDurations.faster);
   }
 
   @override
@@ -393,33 +406,41 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-          child: Row(
-            children: [
-              Icon(Icons.history_rounded, size: 20, color: colors.textTertiary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  query,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textPrimary, fontSize: 16),
-                ),
+    return GlassScrollItem(
+      child: GlassPressable(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.history_rounded,
+                    size: 20,
+                    color: colors.textTertiary,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      query,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: colors.textTertiary,
+                    ),
+                    onPressed: onRemove,
+                  ),
+                ],
               ),
-              IconButton(
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: colors.textTertiary,
-                ),
-                onPressed: onRemove,
-              ),
-            ],
+            ),
           ),
         ),
       ),

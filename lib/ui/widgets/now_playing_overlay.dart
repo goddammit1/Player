@@ -14,6 +14,7 @@ import '../pages/player/player_lyrics_panel.dart' show kLyricsSmallArtRadius;
 import '../pages/player/player_morph.dart';
 import '../pages/player/layout/player_layout_elements.dart'
     show playerArtistStyle, playerTitleStyle;
+import '../effects/motion.dart';
 import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
@@ -36,13 +37,14 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
   double _dragDistance = 0;
   bool _dragFromDeadZone = false;
 
-  /// Длительность/кривая ветки «Fade» — как было.
-  static const Duration _fadeDuration = Duration(milliseconds: 320);
+  /// Длительность ветки «Fade»: заметно дольше прежних 320 мс, чтобы
+  /// раскрытие/закрытие читалось как «страница доезжает вместе с обложкой».
+  static const Duration _fadeDuration = MotionDurations.overlayFade;
   static const Curve _fadeCurve = Curves.easeOutCubic;
 
-  /// Морф: как в md3_player — ~420 мс, интерполятор EMPHASIZED
-  /// (резкий старт, мягкая посадка).
-  static const Duration _morphDuration = Duration(milliseconds: 420);
+  /// Морф: как в md3_player, но удлинён — полёт обложки не должен
+  /// заканчиваться раньше самой страницы.
+  static const Duration _morphDuration = MotionDurations.overlayMorph;
   static const Curve _morphCurve = Cubic(0.2, 0.0, 0.0, 1.0);
 
   // Кэши замеров для полёта обложки (см. player_morph.dart).
@@ -115,7 +117,10 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     final morphing =
         ref.read(playerOverlayAnimationProvider) ==
         PlayerOverlayAnimation.morphing;
-    _ctrl.duration = morphing ? _morphDuration : _fadeDuration;
+    _ctrl.duration = Motion.duration(
+      context,
+      morphing ? _morphDuration : _fadeDuration,
+    );
     _ctrl.animateTo(1, curve: morphing ? _morphCurve : _fadeCurve);
   }
 
@@ -127,7 +132,10 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     final morphing =
         ref.read(playerOverlayAnimationProvider) ==
         PlayerOverlayAnimation.morphing;
-    _ctrl.duration = morphing ? _morphDuration : _fadeDuration;
+    _ctrl.duration = Motion.duration(
+      context,
+      morphing ? _morphDuration : _fadeDuration,
+    );
     _ctrl.animateTo(0, curve: morphing ? _morphCurve : _fadeCurve);
   }
 
@@ -1018,29 +1026,70 @@ class _MiniArtistLine extends StatelessWidget {
   }
 }
 
-class _ProgressFill extends StatelessWidget {
+class _ProgressFill extends StatefulWidget {
   const _ProgressFill({
     required this.player,
     required this.item,
     required this.colors,
   });
+
   final dynamic player;
   final MediaItem item;
   final dynamic colors;
 
   @override
-  Widget build(BuildContext context) {
-    final positionThrottled = (player.positionStream as Stream<Duration>)
-        .throttleTime(const Duration(milliseconds: 100));
+  State<_ProgressFill> createState() => _ProgressFillState();
+}
 
+class _ProgressFillState extends State<_ProgressFill> {
+  /// Стримы живут в State и пересоздаются только при смене плеера.
+  ///
+  /// Раньше `throttleTime(...)` создавался прямо в build: мини-бар
+  /// перестраивается на каждом кадре морфа, StreamBuilder видел новый stream,
+  /// сбрасывал снимок к initialData и полоска мигала нулём. Заодно десятки
+  /// раз в секунду переподписывало слушателей позиции и длительности.
+  late Stream<Duration> _position;
+  late Stream<Duration?> _duration;
+  Duration _lastPosition = Duration.zero;
+  Duration? _lastDuration;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind(widget.player);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProgressFill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.player, oldWidget.player)) {
+      _bind(widget.player);
+      _lastPosition = Duration.zero;
+      _lastDuration = null;
+    }
+  }
+
+  void _bind(dynamic player) {
+    _position = (player.positionStream as Stream<Duration>)
+        // Не motion-длительность: троттлинг позиции плеера.
+        .throttleTime(const Duration(milliseconds: 100))
+        .doOnData((value) => _lastPosition = value);
+    _duration = (player.durationStream as Stream<Duration?>)
+        .doOnData((value) => _lastDuration = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<Duration>(
-      stream: positionThrottled,
+      stream: _position,
+      initialData: _lastPosition,
       builder: (context, posSnap) {
         return StreamBuilder<Duration?>(
-          stream: player.durationStream as Stream<Duration?>,
+          stream: _duration,
+          initialData: _lastDuration,
           builder: (context, durSnap) {
             final pos = posSnap.data ?? Duration.zero;
-            final dur = durSnap.data ?? item.duration ?? Duration.zero;
+            final dur = durSnap.data ?? widget.item.duration ?? Duration.zero;
             final f = dur.inMilliseconds > 0
                 ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
                 : 0.0;
@@ -1049,7 +1098,7 @@ class _ProgressFill extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: f,
                 heightFactor: 1,
-                child: Container(color: colors.elevatedProgressBar),
+                child: Container(color: widget.colors.elevatedProgressBar),
               ),
             );
           },

@@ -21,6 +21,7 @@ import '../../l10n/l10n.dart';
 import '../../core/license_kind.dart';
 import '../../core/providers.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/motion.dart';
 import '../l10n/license_l10n.dart';
 import '../widgets/back_button.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -124,8 +125,9 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   void _openPackage(LicensePackage package, {String? sourceUrl}) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 280),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
+        transitionDuration: Motion.duration(context, MotionDurations.routeEnter),
+        reverseTransitionDuration:
+            Motion.duration(context, MotionDurations.routeExit),
         pageBuilder: (context, animation, secondaryAnimation) =>
             LicenseDetailPage(package: package, sourceUrl: sourceUrl),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -790,21 +792,22 @@ class _CollapsibleHeader extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  Text(
-                    countLabel,
-                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
-                  ),
-                  const SizedBox(width: 6),
-                  AnimatedRotation(
-                    turns: open ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      Icons.expand_more_rounded,
-                      color: colors.textTertiary,
-                      size: 22,
                     ),
-                  ),
+                    Text(
+                      countLabel,
+                      style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                    ),
+                    const SizedBox(width: 6),
+                    AnimatedRotation(
+                      turns: open ? 0.5 : 0,
+                      duration:
+                          Motion.duration(context, MotionDurations.standard),
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        color: colors.textTertiary,
+                        size: 22,
+                      ),
+                    ),
                 ],
               ),
             ),

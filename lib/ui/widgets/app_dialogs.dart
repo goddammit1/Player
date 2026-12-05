@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/platform/haptic_helper.dart';
 import '../../l10n/l10n.dart';
 import '../../core/providers.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/motion.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  BASE DIALOG RUNNER
@@ -22,7 +24,7 @@ Future<T?> _showConceptDialog<T>({
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.35),
-    transitionDuration: const Duration(milliseconds: 200),
+    transitionDuration: Motion.duration(context, MotionDurations.standard),
     pageBuilder: (ctx, _, _) => builder(ctx),
     transitionBuilder: (ctx, animation, _, child) {
       final curve = Curves.easeInOutQuart;
@@ -596,21 +598,23 @@ class _DialogButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: backgroundColor,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: foregroundColor,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: onTap,
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: foregroundColor,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),

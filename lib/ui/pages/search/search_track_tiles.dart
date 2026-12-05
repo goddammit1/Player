@@ -13,6 +13,8 @@ import '../../widgets/add_to_playlist_sheet.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/byte_format.dart';
 import '../../widgets/track_settings_sheet.dart';
+import '../../effects/glass_pressable.dart';
+import '../../effects/glass_scroll_item.dart';
 import '../../desktop/desktop_layout.dart';
 import '../../desktop/track_context_menu.dart';
 import '../../l10n/display_text.dart';
@@ -39,109 +41,117 @@ class SearchTrackTileList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      decoration: BoxDecoration(
-        color: isPlaying ? colors.elevatedHi : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: () => showTrackSettingsSheet(context, track: track),
-          onSecondaryTapDown: isDesktop
-              ? (d) => showTrackContextMenu(
-                  context,
-                  track: track,
-                  position: d.globalPosition,
-                )
-              : null,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                Stack(
-                  alignment: Alignment.center,
+    return GlassScrollItem(
+      child: GlassPressable(
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          decoration: BoxDecoration(
+            color: isPlaying ? colors.elevatedHi : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              onLongPress: () => showTrackSettingsSheet(context, track: track),
+              onSecondaryTapDown: isDesktop
+                  ? (d) => showTrackContextMenu(
+                      context,
+                      track: track,
+                      position: d.globalPosition,
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
                   children: [
-                    Artwork(
-                      url: track.artworkUrl,
-                      trackId: track.id,
-                      size: 54,
-                      aspectRatio: artAspectRatio(track),
-                      borderRadius: 10,
-                    ),
-                    if (isPlaying)
-                      Container(
-                        width: 54,
-                        height: 54,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(10),
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Artwork(
+                          url: track.artworkUrl,
+                          trackId: track.id,
+                          size: 54,
+                          aspectRatio: artAspectRatio(track),
+                          borderRadius: 10,
                         ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.equalizer_rounded,
+                        if (isPlaying)
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.equalizer_rounded,
+                              color: colors.textPrimary,
+                              size: 22,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            displayArtist(
+                              context,
+                              track.artist,
+                              fallback: track.artistIsFallback,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                            ),
+                          ),
+                          // Quality badge / Soulseek icon for Soulseek tracks
+                          if (track.sourceId == SoulseekSource.sourceId)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: _QualityBadge(
+                                track: track,
+                                colors: colors,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (duration != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        duration!,
+                        style: TextStyle(
                           color: colors.textPrimary,
-                          size: 22,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
+
+                    ],
                   ],
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        displayArtist(
-                          context,
-                          track.artist,
-                          fallback: track.artistIsFallback,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
-                        ),
-                      ),
-                      // Quality badge / Soulseek icon for Soulseek tracks
-                      if (track.sourceId == SoulseekSource.sourceId)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: _QualityBadge(track: track, colors: colors),
-                        ),
-                    ],
-                  ),
-                ),
-                if (duration != null) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    duration!,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -189,260 +199,268 @@ class _SearchTrackTileGridState extends State<SearchTrackTileGrid> {
     final cellPx = (((MediaQuery.of(context).size.width - 40) / 2) * dpr)
         .round();
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      onLongPress: () => showTrackSettingsSheet(context, track: track),
-      onSecondaryTapDown: isDesktop
-          ? (d) => showTrackContextMenu(
-              context,
-              track: track,
-              position: d.globalPosition,
-            )
-          : null,
-      child: SizedBox(
-        width: 160,
-        height: 160,
-        child: Stack(
-          children: [
-            // === ОСНОВНАЯ ОБЛОЖКА ===
-            ClipSmoothRect(
-              radius: SmoothBorderRadius(
-                cornerRadius: 40,
-                cornerSmoothing: 1.0,
-              ),
-              child: SizedBox(
-                width: 160,
-                height: 160,
-                child: effectiveUrl != null && effectiveUrl.isNotEmpty
-                    ? _SearchTileImage(
-                        url: effectiveUrl,
-                        memCacheWidth: cellPx,
-                        colors: colors,
-                      )
-                    : Container(
-                        color: colors.elevated,
-                        child: Icon(
-                          Icons.music_note_rounded,
-                          color: colors.textTertiary,
-                          size: 32,
+    return GlassScrollItem(
+      child: GlassPressable(
+        child: GestureDetector(
+          onTap: widget.onTap,
+          onLongPress: () => showTrackSettingsSheet(context, track: track),
+          onSecondaryTapDown: isDesktop
+              ? (d) => showTrackContextMenu(
+                  context,
+                  track: track,
+                  position: d.globalPosition,
+                )
+              : null,
+          child: SizedBox(
+            width: 160,
+            height: 160,
+            child: Stack(
+              children: [
+                // === ОСНОВНАЯ ОБЛОЖКА ===
+                ClipSmoothRect(
+                  radius: SmoothBorderRadius(
+                    cornerRadius: 40,
+                    cornerSmoothing: 1.0,
+                  ),
+                  child: SizedBox(
+                    width: 160,
+                    height: 160,
+                    child: effectiveUrl != null && effectiveUrl.isNotEmpty
+                        ? _SearchTileImage(
+                            url: effectiveUrl,
+                            memCacheWidth: cellPx,
+                            colors: colors,
+                          )
+                        : Container(
+                            color: colors.elevated,
+                            child: Icon(
+                              Icons.music_note_rounded,
+                              color: colors.textTertiary,
+                              size: 32,
+                            ),
+                          ),
+                  ),
+                ),
+
+                // === БЛЮР-ФОН ПОД ОБЛОЖКОЙ ===
+                if (effectiveUrl != null && effectiveUrl.isNotEmpty)
+                  ClipSmoothRect(
+                    radius: SmoothBorderRadius(
+                      cornerRadius: 40,
+                      cornerSmoothing: 1.0,
+                    ),
+                    child: ShaderMask(
+                      shaderCallback: (bounds) {
+                        return const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0x00000000),
+                            Color(0x00000000),
+                            Color(0xFF000000),
+                          ],
+                          stops: [0.0, 0.4, 1.0],
+                        ).createShader(bounds);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                        child: SizedBox(
+                          width: 160,
+                          height: 160,
+                          child: _SearchTileImage(
+                            url: effectiveUrl,
+                            memCacheWidth: cellPx ~/ 4,
+                            colors: colors,
+                          ),
                         ),
                       ),
-              ),
-            ),
+                    ),
+                  ),
 
-            // === БЛЮР-ФОН ПОД ОБЛОЖКОЙ ===
-            if (effectiveUrl != null && effectiveUrl.isNotEmpty)
-              ClipSmoothRect(
-                radius: SmoothBorderRadius(
-                  cornerRadius: 40,
-                  cornerSmoothing: 1.0,
+                // === ГРАДИЕНТ И ТЕНЬ ===
+                ClipSmoothRect(
+                  radius: SmoothBorderRadius(
+                    cornerRadius: 40,
+                    cornerSmoothing: 1.0,
+                  ),
+                  child: Container(
+                    width: 160,
+                    height: 160,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0x00161616),
+                          Color(0x00161616),
+                          Color(0x80161616),
+                          Color(0xCC161616),
+                        ],
+                        stops: [0.0, 0.35, 0.65, 1.0],
+                      ),
+                    ),
+                  ),
                 ),
-                child: ShaderMask(
-                  shaderCallback: (bounds) {
-                    return const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x00000000),
-                        Color(0x00000000),
-                        Color(0xFF000000),
-                      ],
-                      stops: [0.0, 0.4, 1.0],
-                    ).createShader(bounds);
-                  },
-                  blendMode: BlendMode.dstIn,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: SizedBox(
+
+                if (widget.isPlaying)
+                  ClipSmoothRect(
+                    radius: SmoothBorderRadius(
+                      cornerRadius: 40,
+                      cornerSmoothing: 1.0,
+                    ),
+                    child: Container(
                       width: 160,
                       height: 160,
-                      child: _SearchTileImage(
-                        url: effectiveUrl,
-                        memCacheWidth: cellPx ~/ 4,
-                        colors: colors,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // === ГРАДИЕНТ И ТЕНЬ ===
-            ClipSmoothRect(
-              radius: SmoothBorderRadius(
-                cornerRadius: 40,
-                cornerSmoothing: 1.0,
-              ),
-              child: Container(
-                width: 160,
-                height: 160,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x00161616),
-                      Color(0x00161616),
-                      Color(0x80161616),
-                      Color(0xCC161616),
-                    ],
-                    stops: [0.0, 0.35, 0.65, 1.0],
-                  ),
-                ),
-              ),
-            ),
-
-            if (widget.isPlaying)
-              ClipSmoothRect(
-                radius: SmoothBorderRadius(
-                  cornerRadius: 40,
-                  cornerSmoothing: 1.0,
-                ),
-                child: Container(
-                  width: 160,
-                  height: 160,
-                  color: Colors.black.withValues(alpha: 0.3),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.equalizer_rounded,
-                    color: colors.textPrimary,
-                    size: 28,
-                  ),
-                ),
-              ),
-
-            // === QUALITY BADGE for Soulseek tracks ===
-            if (track.sourceId == SoulseekSource.sourceId &&
-                track.qualityLabel != null &&
-                track.qualityLabel!.isNotEmpty)
-              Positioned(
-                top: 8,
-                left: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.hub_rounded,
-                        size: 9,
-                        color:
-                            (track.qualityLabel!.contains('FLAC') ||
-                                track.qualityLabel!.contains('WAV') ||
-                                track.qualityLabel!.contains('ALAC'))
-                            ? Colors.greenAccent
-                            : Colors.white,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        context.localizedDecimal(track.qualityLabel!),
-                        style: TextStyle(
-                          color:
-                              (track.qualityLabel!.contains('FLAC') ||
-                                  track.qualityLabel!.contains('WAV') ||
-                                  track.qualityLabel!.contains('ALAC'))
-                              ? Colors.greenAccent
-                              : Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            Positioned(
-              top: 8,
-              right: 8,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    showAddToPlaylistSheet(context, track);
-                  },
-                  borderRadius: BorderRadius.circular(24),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: colors.textPrimary.withValues(alpha: 0.9),
-                          width: 1.5,
-                        ),
-                      ),
+                      color: Colors.black.withValues(alpha: 0.3),
+                      alignment: Alignment.center,
                       child: Icon(
-                        Icons.add_rounded,
-                        size: 16,
+                        Icons.equalizer_rounded,
                         color: colors.textPrimary,
+                        size: 28,
+                      ),
+                    ),
+                  ),
+
+                // === QUALITY BADGE for Soulseek tracks ===
+                if (track.sourceId == SoulseekSource.sourceId &&
+                    track.qualityLabel != null &&
+                    track.qualityLabel!.isNotEmpty)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.hub_rounded,
+                            size: 9,
+                            color:
+                                (track.qualityLabel!.contains('FLAC') ||
+                                    track.qualityLabel!.contains('WAV') ||
+                                    track.qualityLabel!.contains('ALAC'))
+                                ? Colors.greenAccent
+                                : Colors.white,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            track.qualityLabel!,
+                            style: TextStyle(
+                              color:
+                                  (track.qualityLabel!.contains('FLAC') ||
+                                      track.qualityLabel!.contains('WAV') ||
+                                      track.qualityLabel!.contains('ALAC'))
+                                  ? Colors.greenAccent
+                                  : Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GlassPressable(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          showAddToPlaylistSheet(context, track);
+                        },
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colors.textPrimary.withValues(
+                                  alpha: 0.9,
+                                ),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 16,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
 
-            Positioned(
-              left: 16,
-              bottom: 24,
-              right: duration != null ? 48 : 16,
-              child: Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-
-            Positioned(
-              left: 16,
-              bottom: 12,
-              right: duration != null ? 48 : 16,
-              child: Text(
-                displayArtist(
-                  context,
-                  track.artist,
-                  fallback: track.artistIsFallback,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 10,
-                ),
-              ),
-            ),
-
-            if (duration != null)
-              Positioned(
-                right: 16,
-                bottom: 18,
-                child: Text(
-                  duration,
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                Positioned(
+                  left: 16,
+                  bottom: 24,
+                  right: duration != null ? 48 : 16,
+                  child: Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
-              ),
-          ],
+
+                Positioned(
+                  left: 16,
+                  bottom: 12,
+                  right: duration != null ? 48 : 16,
+                  child: Text(
+                    displayArtist(
+                      context,
+                      track.artist,
+                      fallback: track.artistIsFallback,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+
+                if (duration != null)
+                  Positioned(
+                    right: 16,
+                    bottom: 18,
+                    child: Text(
+                      duration,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../search/source_failure.dart';
 import '../../../search/source_failure_l10n.dart';
 import '../../../l10n/l10n.dart';
+import '../../effects/glass_pressable.dart';
 
 /// Вложенный виджет «поиск через реф-колбэки». UI отделён от состояния:
 /// содержит только разметку и делегирует действия колбэкам, которые
@@ -89,16 +90,18 @@ class _SearchCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 20),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 60,
+            height: 60,
+            child: Icon(icon, color: colors.textPrimary, size: 20),
+          ),
         ),
       ),
     );
@@ -119,33 +122,35 @@ class SearchPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      borderRadius: BorderRadius.circular(32),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
-        onTap: onTap,
-        child: SizedBox(
-          height: 60,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    query.isEmpty ? context.l10n.searchPlaceholder : query,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: query.isEmpty
-                          ? colors.textSecondary
-                          : colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: onTap,
+          child: SizedBox(
+            height: 60,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      query.isEmpty ? context.l10n.searchPlaceholder : query,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: query.isEmpty
+                            ? colors.textSecondary
+                            : colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -447,7 +452,8 @@ class _SearchFilterIconButton extends StatelessWidget {
       button: true,
       selected: selected,
       label: semanticLabel,
-      child: Material(
+      child: GlassPressable(
+        child: Material(
         color: bgColor,
         shape: const CircleBorder(),
         child: InkWell(
@@ -492,6 +498,7 @@ class _SearchFilterIconButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
 

@@ -41,6 +41,8 @@ import 'ui/pages/home_page.dart';
 import 'ui/widgets/share_link_listener.dart';
 import 'ui/widgets/song_recognition_listener.dart';
 import 'ui/desktop/desktop_layout.dart' show isDesktop;
+import 'ui/effects/scroll_velocity_scope.dart';
+import 'ui/effects/motion.dart';
 
 /// Палитра приложения. Pure-black темная тема, серые градации,
 /// никакого «цветного» акцента — по дизайну, переданному заказчиком.
@@ -412,6 +414,7 @@ class PlayerApp extends ConsumerWidget {
     final colors = ref.watch(animatedPaletteProvider);
     final language = ref.watch(appLanguageProvider);
     unawaited(AppLocaleChannel.sync(language));
+    final animationSpeed = ref.watch(animationSpeedProvider);
 
     // Навбар Android следует за фоном динамической темы.
     // setSystemUIOverlayStyle применяет стиль максимум раз за кадр — дёшево
@@ -498,9 +501,18 @@ class PlayerApp extends ConsumerWidget {
       // маршрутов (включая Settings/SearchHistory, которые открываются через
       // Navigator.push из SearchPage). Поэтому она выносится на уровень
       // MaterialApp.builder, а не живёт внутри DesktopShell.
-      builder: isDesktop
-          ? (context, child) => DesktopFrame(child: child)
-          : null,
+      builder: (context, child) {
+        final content = child ?? const SizedBox.shrink();
+        final reduceMotion =
+            MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        return MotionScope(
+          speed: animationSpeed.multiplier,
+          reduceMotion: reduceMotion,
+          child: isDesktop
+              ? DesktopFrame(child: content)
+              : ScrollVelocityScope(child: content),
+        );
+      },
       home: isDesktop
           ? const _SessionAutoSave(
               child: ShareLinkListener(child: DesktopShell()),

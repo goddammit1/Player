@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../core/share/playlist_share_service.dart';
 import '../../models/playlist.dart';
 import '../widgets/artwork.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/page_entrance.dart';
+import '../effects/glass_scroll_item.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/playlist_reorder_scope.dart';
@@ -32,13 +36,13 @@ class HomePage extends ConsumerWidget {
 
     return async.when(
       data: (playlists) => _buildBody(context, ref, playlists, colors),
-      loading: () => _HomePageAnimator(
+      loading: () => PageEntrance(
         child: Scaffold(
           backgroundColor: colors.background,
           body: const Center(child: CircularProgressIndicator()),
         ),
       ),
-      error: (err, _) => _HomePageAnimator(
+      error: (err, _) => PageEntrance(
         child: Scaffold(
           backgroundColor: colors.background,
           body: Center(
@@ -83,7 +87,7 @@ class HomePage extends ConsumerWidget {
     List<Playlist> playlists,
     AppColors colors,
   ) {
-    return _HomePageAnimator(
+    return PageEntrance(
       child: Scaffold(
         backgroundColor: colors.background,
         body: Stack(
@@ -99,6 +103,9 @@ class HomePage extends ConsumerWidget {
                       : 2;
                   return CustomScrollView(
                     physics: const BouncingScrollPhysics(),
+                    scrollCacheExtent: isDesktop
+                        ? null
+                        : const ScrollCacheExtent.pixels(0),
                     slivers: [
                       if (isDesktop)
                         const SliverConstrainedCrossAxis(
@@ -170,7 +177,9 @@ class HomePage extends ConsumerWidget {
                                 itemCount: playlists.length + 1,
                                 itemBuilder: (context, i) {
                                   if (i == playlists.length) {
-                                    return const _AddNewCard();
+                                    return GlassScrollItem(
+                                      child: const _AddNewCard(),
+                                    );
                                   }
                                   final p = playlists[i];
                                   return ReorderablePlaylistCard(
@@ -179,9 +188,11 @@ class HomePage extends ConsumerWidget {
                                     onReorder: ref
                                         .read(playlistRepositoryProvider)
                                         .reorderPlaylists,
-                                    child: _PlaylistCard(
-                                      playlist: p,
-                                      colors: colors,
+                                    child: GlassScrollItem(
+                                      child: _PlaylistCard(
+                                        playlist: p,
+                                        colors: colors,
+                                      ),
                                     ),
                                   );
                                 },
@@ -208,7 +219,9 @@ class HomePage extends ConsumerWidget {
                               itemCount: playlists.length + 1,
                               itemBuilder: (context, i) {
                                 if (i == playlists.length) {
-                                  return const _AddNewCard();
+                                  return GlassScrollItem(
+                                    child: const _AddNewCard(),
+                                  );
                                 }
                                 final p = playlists[i];
                                 return ReorderablePlaylistCard(
@@ -217,9 +230,11 @@ class HomePage extends ConsumerWidget {
                                   onReorder: ref
                                       .read(playlistRepositoryProvider)
                                       .reorderPlaylists,
-                                  child: _PlaylistCard(
-                                    playlist: p,
-                                    colors: colors,
+                                  child: GlassScrollItem(
+                                    child: _PlaylistCard(
+                                      playlist: p,
+                                      colors: colors,
+                                    ),
                                   ),
                                 );
                               },
@@ -240,57 +255,7 @@ class HomePage extends ConsumerWidget {
 }
 
 /// Отдельный StatefulWidget для анимации — не трогает HomePage
-class _HomePageAnimator extends StatefulWidget {
-  const _HomePageAnimator({required this.child});
-  final Widget child;
 
-  @override
-  State<_HomePageAnimator> createState() => _HomePageAnimatorState();
-}
-
-class _HomePageAnimatorState extends State<_HomePageAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _anim.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}
 
 class _TopBar extends ConsumerWidget {
   const _TopBar();
@@ -359,16 +324,18 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 20),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 60,
+            height: 60,
+            child: Icon(icon, color: colors.textPrimary, size: 20),
+          ),
         ),
       ),
     );
@@ -382,27 +349,29 @@ class _SearchPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      borderRadius: BorderRadius.circular(32),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
-        onTap: onTap,
-        child: SizedBox(
-          height: 60,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Text(
-                  context.l10n.homeSearch,
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: onTap,
+          child: SizedBox(
+            height: 60,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Text(
+                    context.l10n.homeSearch,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -418,60 +387,62 @@ class _PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => PlaylistPage(playlistId: playlist.id),
-          ),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: LayoutBuilder(
-              builder: (_, c) => Stack(
-                children: [
-                  Positioned.fill(
-                    child: ArtworkMosaic(
-                      urls: playlist.coverThumbnails,
-                      trackIds: playlist.coverTrackIds,
-                      size: c.maxWidth,
-                      borderRadius: 20,
-                      coverCustomUrl: playlist.coverCustomPath,
+    return GlassPressable(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PlaylistPage(playlistId: playlist.id),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: LayoutBuilder(
+                builder: (_, c) => Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ArtworkMosaic(
+                        urls: playlist.coverThumbnails,
+                        trackIds: playlist.coverTrackIds,
+                        size: c.maxWidth,
+                        borderRadius: 20,
+                        coverCustomUrl: playlist.coverCustomPath,
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    right: 8,
-                    bottom: 8,
-                    child: _CountBadge(
-                      count: playlist.tracks.length,
-                      colors: colors,
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: _CountBadge(
+                        count: playlist.tracks.length,
+                        colors: colors,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              playlist.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                playlist.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -510,46 +481,48 @@ class _AddNewCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(animatedPaletteProvider);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () => _showAddOptions(context, ref),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(
-                color: colors.elevated,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              alignment: Alignment.center,
+    return GlassPressable(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _showAddOptions(context, ref),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
               child: Container(
-                width: 56,
-                height: 56,
                 decoration: BoxDecoration(
-                  color: colors.textPrimary,
-                  borderRadius: BorderRadius.circular(14),
+                  color: colors.elevated,
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.black,
-                  size: 32,
+                alignment: Alignment.center,
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: colors.textPrimary,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: Colors.black,
+                    size: 32,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.homeAddNew,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.homeAddNew,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

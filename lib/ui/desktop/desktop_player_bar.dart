@@ -20,6 +20,7 @@ import 'design/dimens.dart';
 import 'desktop_ui_state.dart';
 import 'now_playing_panel.dart' show desktopTrackMeta;
 import 'track_context_menu.dart';
+import '../effects/motion.dart';
 
 class DesktopPlayerBar extends ConsumerWidget {
   const DesktopPlayerBar({super.key});
@@ -407,7 +408,10 @@ class _BarIconButtonState extends State<_BarIconButton> {
                 alignment: Alignment.center,
                 children: [
                   AnimatedOpacity(
-                    duration: const Duration(milliseconds: 140),
+                    duration: Motion.duration(
+                      context,
+                      MotionDurations.tapPulse,
+                    ),
                     curve: Curves.easeOut,
                     opacity: _isHovered ? 1.0 : 0.0,
                     child: Container(
@@ -421,10 +425,10 @@ class _BarIconButtonState extends State<_BarIconButton> {
                   ),
                   AnimatedScale(
                     scale: scale,
-                    duration: const Duration(milliseconds: 130),
+                    duration: Motion.duration(context, MotionDurations.snappy),
                     curve: Curves.easeOutCubic,
                     child: TweenAnimationBuilder<Color?>(
-                      duration: const Duration(milliseconds: 130),
+                      duration: Motion.duration(context, MotionDurations.snappy),
                       curve: Curves.easeOut,
                       tween: ColorTween(end: targetColor),
                       builder: (context, color, child) {
@@ -437,6 +441,7 @@ class _BarIconButtonState extends State<_BarIconButton> {
                     ),
                   ),
                 ],
+
               ),
             ),
           ),
@@ -929,7 +934,7 @@ class _PlayerSliderState extends State<_PlayerSlider> {
               alignment: Alignment.center,
               children: [
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
+                  duration: Motion.duration(context, MotionDurations.tapPulse),
                   curve: Curves.easeOut,
                   width: effectiveWidth,
                   height: trackHeight,
@@ -956,7 +961,7 @@ class _PlayerSliderState extends State<_PlayerSlider> {
                   ),
                   child: AnimatedScale(
                     scale: showThumb ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 160),
+                    duration: Motion.duration(context, MotionDurations.quick),
                     curve: Curves.easeOutBack,
                     child: Container(
                       width: thumbRadius * 2,

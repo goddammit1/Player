@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/providers.dart';
+import '../effects/glass_pressable.dart';
 
 class CircleBackButton extends StatelessWidget {
   const CircleBackButton({super.key, required this.colors});
@@ -19,19 +20,21 @@ class CircleBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => Navigator.of(context).maybePop(),
-        child: SizedBox(
-          width: 52,
-          height: 52,
-          child: Icon(
-            Icons.chevron_left_rounded,
-            color: colors.textPrimary,
-            size: 26,
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => Navigator.of(context).maybePop(),
+          child: SizedBox(
+            width: 52,
+            height: 52,
+            child: Icon(
+              Icons.chevron_left_rounded,
+              color: colors.textPrimary,
+              size: 26,
+            ),
           ),
         ),
       ),

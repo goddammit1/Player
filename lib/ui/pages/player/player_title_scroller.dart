@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
 
 import '../../../core/providers/global_theme_provider.dart';
+import '../../effects/motion.dart';
 
 class PlayerTitleScroller extends StatelessWidget {
   const PlayerTitleScroller({
@@ -21,6 +22,7 @@ class PlayerTitleScroller extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = Motion.reduced(context);
     final style = TextStyle(
       color: colors.textPrimary,
       fontSize: 22,
@@ -41,8 +43,15 @@ class PlayerTitleScroller extends StatelessWidget {
       height: height,
       child: LayoutBuilder(
         builder: (_, c) {
-          if (textWidth <= c.maxWidth) {
-            return Center(child: Text(text, maxLines: 1, style: style));
+          if (textWidth <= c.maxWidth || reduceMotion) {
+            return Center(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            );
           }
           return Marquee(
             text: text,
@@ -52,9 +61,11 @@ class PlayerTitleScroller extends StatelessWidget {
             velocity: 30,
             pauseAfterRound: const Duration(seconds: 2),
             startPadding: 0,
-            accelerationDuration: const Duration(milliseconds: 400),
+            accelerationDuration:
+                Motion.duration(context, MotionDurations.long),
             accelerationCurve: Curves.easeOut,
-            decelerationDuration: const Duration(milliseconds: 400),
+            decelerationDuration:
+                Motion.duration(context, MotionDurations.long),
             decelerationCurve: Curves.easeIn,
             fadingEdgeStartFraction: 0.06,
             fadingEdgeEndFraction: 0.06,

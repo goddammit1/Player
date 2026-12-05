@@ -104,6 +104,7 @@ class _PlayerLoudnessGradientState extends State<PlayerLoudnessGradient>
   static const double _punchWhite = 0.15;
 
   /// Сколько позиции можно экстраполировать сверх последнего события.
+  // Не motion-длительности: окна анализа громкости, не анимации.
   static const Duration _maxPositionExtrapolation = Duration(milliseconds: 400);
 
   /// Окно onset длиннее этого — скачок позиции (перемотка, затык

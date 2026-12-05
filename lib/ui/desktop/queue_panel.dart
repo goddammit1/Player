@@ -18,6 +18,7 @@ import 'design/floating_panel.dart';
 import 'desktop_ui_state.dart';
 import 'now_playing_panel.dart';
 import 'track_context_menu.dart';
+import '../effects/motion.dart';
 
 class QueuePanel extends ConsumerStatefulWidget {
   const QueuePanel({super.key, this.width = 340.0});
@@ -88,7 +89,7 @@ class _M3SegmentedTabs extends StatelessWidget {
       child: Stack(
         children: [
           AnimatedAlign(
-            duration: const Duration(milliseconds: 320),
+            duration: Motion.duration(context, MotionDurations.panel),
             curve: Curves.easeInOutCubicEmphasized, // Фирменная кривая M3
             alignment: isQueue ? Alignment.centerLeft : Alignment.centerRight,
             child: FractionallySizedBox(
@@ -185,7 +186,7 @@ class _TabSegmentItemState extends State<_TabSegmentItem> {
             onTap: widget.onTap,
             child: Center(
               child: AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 200),
+                duration: Motion.duration(context, MotionDurations.standard),
                 curve: Curves.easeOut,
                 style: TextStyle(
                   color: textColor,
@@ -195,6 +196,7 @@ class _TabSegmentItemState extends State<_TabSegmentItem> {
                 ),
                 child: Text(widget.label),
               ),
+
             ),
           ),
         ),
@@ -569,7 +571,7 @@ class _QueueTileItemState extends State<_QueueTileItem> {
                 ignoring: !_hovered,
                 child: AnimatedOpacity(
                   opacity: _hovered ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 120),
+                  duration: Motion.duration(context, MotionDurations.faster),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: widget.isCurrent

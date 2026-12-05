@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/artwork_helper.dart';
@@ -8,6 +9,8 @@ import '../../l10n/l10n.dart';
 import '../../core/repositories/history_repository.dart';
 import '../../models/track.dart';
 import '../../sources/source_registry.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/glass_scroll_item.dart';
 import '../desktop/desktop_layout.dart';
 import '../desktop/track_context_menu.dart';
 import '../l10n/display_text.dart';
@@ -67,6 +70,11 @@ final _currentTrackIdProvider = StreamProvider<String?>((ref) {
   return player.mediaItem.map((item) => item?.id);
 });
 
+final _isPlayingProvider = StreamProvider<bool>((ref) {
+  final player = ref.watch(playerServiceProvider);
+  return player.playingStream;
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  HISTORY PAGE
 // ═══════════════════════════════════════════════════════════════════════════
@@ -113,6 +121,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   }
 
   // ---- Форматирование дат ----
+
 
   String _dayLabel(DateTime dt) {
     final l10n = context.l10n;
@@ -322,16 +331,20 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: _Dimens.circleButtonSize,
-          height: _Dimens.circleButtonSize,
-          child: Center(child: Icon(icon, color: colors.textPrimary, size: 20)),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: _Dimens.circleButtonSize,
+            height: _Dimens.circleButtonSize,
+            child: Center(
+              child: Icon(icon, color: colors.textPrimary, size: 20),
+            ),
+          ),
         ),
       ),
     );
@@ -357,43 +370,45 @@ class _SearchPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      borderRadius: BorderRadius.circular(32),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
-        onTap: () => focusNode.requestFocus(),
-        child: SizedBox(
-          height: _Dimens.searchHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: hint,
-                      hintStyle: TextStyle(
-                        color: colors.textSecondary,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: () => focusNode.requestFocus(),
+          child: SizedBox(
+            height: _Dimens.searchHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      isCollapsed: true,
+                      decoration: InputDecoration(
+                        hintText: hint,
+                        hintStyle: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                      cursorColor: colors.accent,
                     ),
-                    cursorColor: colors.accent,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -478,6 +493,7 @@ class _HistoryBody extends StatelessWidget {
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
+      scrollCacheExtent: isDesktop ? null : const ScrollCacheExtent.pixels(0),
       slivers: [
         // ── Заголовок HISTORY + кнопка Clear ──
         SliverToBoxAdapter(
@@ -653,6 +669,9 @@ class _HistoryTile extends ConsumerWidget {
     final isCurrentTrack = ref.watch(
       _currentTrackIdProvider.select((id) => id.valueOrNull == track.globalId),
     );
+    final isPlaying = ref.watch(
+      _isPlayingProvider.select((playing) => playing.valueOrNull ?? false),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -677,111 +696,119 @@ class _HistoryTile extends ConsumerWidget {
           HapticHelper.confirmDelete(ref: ref);
           onDismissed();
         },
-        child: InkWell(
-          onTap: () {
-            if (isDisabled) {
-              HapticHelper.error(ref: ref);
-              showSnack(context, context.l10n.historySourceUnavailable);
-            } else {
-              HapticHelper.light(ref: ref);
-              onTap();
-            }
-          },
-          onLongPress: () {
-            HapticHelper.medium(ref: ref);
-            showTrackSettingsSheet(context, track: track);
-          },
-          onSecondaryTapDown: isDesktop
-              ? (d) => showTrackContextMenu(
-                  context,
-                  track: track,
-                  position: d.globalPosition,
-                  trailing: [
-                    TrackMenuAction(
-                      icon: Icons.delete_outline_rounded,
-                      label: context.l10n.historyRemove,
-                      destructive: true,
-                      onSelected: onDismissed,
-                    ),
-                  ],
-                )
-              : null,
-          borderRadius: borderRadius,
-          child: Container(
-            decoration: BoxDecoration(
-              color: isCurrentTrack
-                  ? colors.elevatedHi.withValues(alpha: 0.5)
-                  : colors.elevated,
-              borderRadius: borderRadius,
-            ),
-            child: SizedBox(
-              height: _Dimens.trackRowHeight,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: _TrackArtwork(
+        child: GlassScrollItem(
+          child: GlassPressable(
+            child: InkWell(
+              onTap: () {
+                if (isDisabled) {
+                  HapticHelper.error(ref: ref);
+                  showSnack(context, context.l10n.historySourceUnavailable);
+                } else {
+                  HapticHelper.light(ref: ref);
+                  onTap();
+                }
+              },
+              onLongPress: () {
+                HapticHelper.medium(ref: ref);
+                showTrackSettingsSheet(context, track: track);
+              },
+              onSecondaryTapDown: isDesktop
+                  ? (d) => showTrackContextMenu(
+                      context,
                       track: track,
-                      isDisabled: isDisabled,
-                      isCurrentTrack: isCurrentTrack,
-                      colors: colors,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDisabled
-                                ? colors.textSecondary
-                                : colors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isDisabled
-                              ? '${displayArtist(context, track.artist, fallback: track.artistIsFallback)} · ${context.l10n.historySourceUnavailable}'
-                              : displayArtist(
-                                  context,
-                                  track.artist,
-                                  fallback: track.artistIsFallback,
-                                ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDisabled
-                                ? Colors.orange
-                                : colors.textSecondary,
-                            fontSize: 13,
-                          ),
+                      position: d.globalPosition,
+                      trailing: [
+                        TrackMenuAction(
+                          icon: Icons.delete_outline_rounded,
+                          label: context.l10n.historyRemove,
+                          destructive: true,
+                          onSelected: onDismissed,
+
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (track.duration != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      child: Text(
-                        _fmt(track.duration!),
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                    )
+                  : null,
+              borderRadius: borderRadius,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isCurrentTrack
+                      ? colors.elevatedHi.withValues(alpha: 0.5)
+                      : colors.elevated,
+                  borderRadius: borderRadius,
+                ),
+                child: SizedBox(
+                  height: _Dimens.trackRowHeight,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: _TrackArtwork(
+                          track: track,
+                          isDisabled: isDisabled,
+                          isCurrentTrack: isCurrentTrack,
+                          playing: isPlaying,
+                          colors: colors,
                         ),
                       ),
-                    )
-                  else
-                    const SizedBox(width: 16),
-                ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDisabled
+                                    ? colors.textSecondary
+                                    : colors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isDisabled
+                                  ? '${displayArtist(context, track.artist, fallback: track.artistIsFallback)} · ${context.l10n.historySourceUnavailable}'
+                                  : displayArtist(
+                                      context,
+                                      track.artist,
+                                      fallback: track.artistIsFallback,
+                                    ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDisabled
+                                    ? Colors.orange
+                                    : colors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (track.duration != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 16),
+                          child: Text(
+                            _fmt(track.duration!),
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 16),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -800,12 +827,14 @@ class _TrackArtwork extends StatelessWidget {
     required this.track,
     required this.isDisabled,
     required this.isCurrentTrack,
+    required this.playing,
     required this.colors,
   });
 
   final Track track;
   final bool isDisabled;
   final bool isCurrentTrack;
+  final bool playing;
   final AppColors colors;
 
   @override
@@ -839,7 +868,7 @@ class _TrackArtwork extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: RepaintBoundary(
-                  child: WaveBars(color: colors.elevatedHi),
+                  child: WaveBars(color: colors.elevatedHi, playing: playing),
                 ),
               ),
             ),
