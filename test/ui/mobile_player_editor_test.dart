@@ -752,28 +752,48 @@ void main() {
     await tester.pumpAndSettle();
     final custom = find.byType(PlayerLayoutCanvas);
     final stock = find.byType(PlayerLyricsField);
+    final transition =
+        tester
+                .widget<AnimatedBuilder>(
+                  find
+                      .descendant(
+                        of: find.byType(PlayerContent),
+                        matching: find.byType(AnimatedBuilder),
+                      )
+                      .first,
+                )
+                .animation
+            as AnimationController;
     double sceneOpacity(Finder scene) => tester
         .widgetList<Opacity>(
           find.ancestor(of: scene, matching: find.byType(Opacity)),
         )
         .fold(1.0, (opacity, widget) => opacity * widget.opacity);
 
+    Future<void> pumpMidpoint() async {
+      await tester.pump();
+      // Pin the animation frame on real devices, where a delayed vsync can
+      // otherwise advance the controller beyond the requested pump duration.
+      transition.value = 0.5;
+      await tester.pump();
+    }
+
     await tester.tap(find.byKey(const Key('player_bottom_row_lyrics')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
+    await pumpMidpoint();
     expect(custom, findsOneWidget);
     expect(stock, findsOneWidget);
     expect(sceneOpacity(custom), greaterThan(0.4));
     expect(sceneOpacity(stock), greaterThan(0.4));
+    unawaited(transition.forward());
     await tester.pumpAndSettle();
     expect(custom, findsNothing);
     expect(stock, findsOneWidget);
 
     await tester.tap(find.byKey(const Key('player_bottom_row_lyrics')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
+    await pumpMidpoint();
     expect(sceneOpacity(custom), greaterThan(0.4));
     expect(sceneOpacity(stock), greaterThan(0.4));
+    unawaited(transition.reverse());
     await tester.pumpAndSettle();
     expect(custom, findsOneWidget);
     expect(stock, findsNothing);
