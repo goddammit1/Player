@@ -718,59 +718,56 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
       loopModeStream: player.loopModeStream,
       dragFraction: _layoutDragFraction,
     );
-    return Center(
-      child: ConstrainedBox(
-        // Планшет и широкая мобильная ориентация: не растягиваем сетку
-        // на всю ширину, иначе обложка становится огромной. Телефоны
-        // 320–430 dp этот предел не затрагивает.
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: NotificationListener<ScrollUpdateNotification>(
-          onNotification: (notification) {
-            if (notification.depth == 0) _scheduleMorphSlotMeasurement();
-            return false;
-          },
-          child: Semantics(
-            onDismiss: dismiss,
-            child: PlayerLayoutCanvas(
-              layout: layout,
-              item: item,
-              player: player,
-              colors: colors,
-              playback: playback,
-              queueCtrl: _queueCtrl,
-              lyricsActive: _lyricsMode,
-              lyricsFraction: showLyrics ? 1 : 0,
-              lyricsChild: showLyrics
-                  ? PlayerLyricsField(
-                      colors: colors,
-                      item: item,
-                      player: player,
-                      service: ref.read(lyricsServiceProvider),
-                      syncRequest: _lyricsSyncRequest,
-                      compact:
-                          layout[MobilePlayerElementId.lyricsPanel].variant ==
-                          PlayerElementVariants.lyricsPanelCompact,
-                    )
-                  : null,
-              onLyricsToggle: _toggleLyrics,
-              onSyncLyrics: _requestLyricsSync,
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          NotificationListener<ScrollUpdateNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0) _scheduleMorphSlotMeasurement();
+              return false;
+            },
+            child: Semantics(
               onDismiss: dismiss,
-              artworkKey: _artKey,
-              titleKey: _titleBlockKey,
-              artistKey: _artistKey,
-              syncMode: ref.watch(lyricsSyncModeProvider),
-              artworkHidden: widget.artworkHidden,
-              titleHidden:
-                  widget.titleInFlight &&
-                  widget.flightT < MorphTextFlight.fadeEnd,
-              artistHidden:
-                  widget.artistInFlight &&
-                  widget.flightT < MorphTextFlight.fadeEnd,
-              padding: EdgeInsets.zero,
+              child: PlayerLayoutCanvas(
+                layout: layout,
+                item: item,
+                player: player,
+                colors: colors,
+                playback: playback,
+                queueCtrl: _queueCtrl,
+                lyricsActive: _lyricsMode,
+                lyricsFraction: showLyrics ? 1 : 0,
+                lyricsChild: showLyrics
+                    ? PlayerLyricsField(
+                        colors: colors,
+                        item: item,
+                        player: player,
+                        service: ref.read(lyricsServiceProvider),
+                        syncRequest: _lyricsSyncRequest,
+                        compact:
+                            layout[MobilePlayerElementId.lyricsPanel].variant ==
+                            PlayerElementVariants.lyricsPanelCompact,
+                      )
+                    : null,
+                onLyricsToggle: _toggleLyrics,
+                onSyncLyrics: _requestLyricsSync,
+                onDismiss: dismiss,
+                artworkKey: _artKey,
+                titleKey: _titleBlockKey,
+                artistKey: _artistKey,
+                syncMode: ref.watch(lyricsSyncModeProvider),
+                artworkHidden: widget.artworkHidden,
+                titleHidden:
+                    widget.titleInFlight &&
+                    widget.flightT < MorphTextFlight.fadeEnd,
+                artistHidden:
+                    widget.artistInFlight &&
+                    widget.flightT < MorphTextFlight.fadeEnd,
+                // По бокам от сетки можно прокрутить плеер мимо списка текста.
+                virtualContentWidth: math.min(constraints.maxWidth, 480.0),
+                padding: EdgeInsets.zero,
+              ),
             ),
           ),
-        ),
-      ),
     );
   }
 

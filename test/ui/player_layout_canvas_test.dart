@@ -23,6 +23,7 @@ import 'package:player/ui/pages/player/layout/player_layout_track.dart';
 import 'package:player/ui/pages/player/play_pause_icon.dart';
 import 'package:player/ui/pages/player/player_background.dart';
 import 'package:player/ui/pages/player/player_interactive_artwork.dart';
+import 'package:player/ui/pages/player/player_progress_bar.dart';
 import 'package:player/ui/widgets/queue_sheet.dart';
 
 const _item = MediaItem(
@@ -931,118 +932,140 @@ void main() {
   });
 
   for (final style in PlayerBackgroundStyle.values) {
-    testWidgets('thin track stays legible on a ${style.name} background', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(320, 180);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final player = _FakePlayer();
-      final playback = _playback(player);
-      addTearDown(playback.dragFraction.dispose);
-      final screenshot = GlobalKey();
-      final usesCover = style == PlayerBackgroundStyle.blur;
-      final colors = usesCover
-          ? AppColors.fromPerceptualPalette(
-              buildPerceptualPalette(0xFFDA5E18, const []),
-            )
-          : AppColors.fixed;
-      // One opaque white pixel exercises the brightest blurred cover.
-      final cover = MemoryImage(
-        base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAA'
-          'AARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY/j///9/'
-          'AAn7A/0FQ0XKAAAAAElFTkSuQmCC',
-        ),
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: RepaintBoundary(
-              key: screenshot,
-              child: PlayerBackground(
-                style: style,
-                colors: colors,
-                artwork: usesCover ? cover : null,
-                child: Center(
-                  child: SizedBox(
-                    width: 240,
-                    height: 48,
-                    child: PlayerLayoutTrack(
-                      item: _item,
-                      player: player,
-                      playback: playback,
-                      colors: colors,
-                      trackVariant: PlayerElementVariants.trackThinLine,
-                      markerVariant: PlayerElementVariants.markerBar,
-                      markerVisible: false,
-                      fallbackDuration: _item.duration,
+    testWidgets(
+      'thin track matches stock colors over a ${style.name} background',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 180);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final player = _FakePlayer();
+        final playback = _playback(player);
+        addTearDown(playback.dragFraction.dispose);
+        final screenshot = GlobalKey();
+        final useStock = ValueNotifier(false);
+        addTearDown(useStock.dispose);
+        const trackKey = Key('color_test_track');
+        final usesCover = style == PlayerBackgroundStyle.blur;
+        final colors = usesCover
+            ? AppColors.fromPerceptualPalette(
+                buildPerceptualPalette(0xFFDA5E18, const []),
+              )
+            : AppColors.fixed;
+        // One opaque white pixel exercises the brightest blurred cover.
+        final cover = MemoryImage(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAA'
+            'AARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY/j///9/'
+            'AAn7A/0FQ0XKAAAAAElFTkSuQmCC',
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: RepaintBoundary(
+                key: screenshot,
+                child: PlayerBackground(
+                  style: style,
+                  colors: colors,
+                  artwork: usesCover ? cover : null,
+                  child: Center(
+                    child: SizedBox(
+                      key: trackKey,
+                      width: 240,
+                      height: 48,
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: useStock,
+                        builder: (context, stock, _) => stock
+                            ? CustomPaint(
+                                painter: PlayerSplitTrackPainter(
+                                  fraction: 0.25,
+                                  thumbAnim: const AlwaysStoppedAnimation(0),
+                                  colors: colors,
+                                ),
+                              )
+                            : PlayerLayoutTrack(
+                                item: _item,
+                                player: player,
+                                playback: playback,
+                                colors: colors,
+                                trackVariant:
+                                    PlayerElementVariants.trackThinLine,
+                                markerVariant: PlayerElementVariants.markerBar,
+                                markerVisible: false,
+                                fallbackDuration: _item.duration,
+                              ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      if (usesCover) {
-        await tester.runAsync(
-          () => precacheImage(
-            ResizeImage(cover, width: 48),
-            tester.element(find.byType(PlayerBackground)),
-          ),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-      }
-
-      final track = tester.getRect(find.byType(PlayerLayoutTrack));
-      final samples = await tester.runAsync(() async {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(
-          find.byKey(screenshot),
-        );
-        final image = await boundary.toImage();
-        try {
-          final pixels = (await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!;
-          Color sample(double x, double y) {
-            final index = (y.toInt() * image.width + x.toInt()) * 4;
-            return Color.fromARGB(
-              255,
-              pixels.getUint8(index),
-              pixels.getUint8(index + 1),
-              pixels.getUint8(index + 2),
-            );
-          }
-
-          final midline = track.center.dy;
-          final unplayedX = track.right - 48;
-          return (
-            played: sample(track.left + 48, midline),
-            unplayed: sample(unplayedX, midline),
-            edge: sample(unplayedX, midline - 3),
-            background: sample(unplayedX, midline - 20),
+        if (usesCover) {
+          await tester.runAsync(
+            () => precacheImage(
+              ResizeImage(cover, width: 48),
+              tester.element(find.byType(PlayerBackground)),
+            ),
           );
-        } finally {
-          image.dispose();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
         }
-      });
 
-      expect(tester.takeException(), isNull);
-      final pixels = samples!;
-      double contrast(Color lighter, Color darker) =>
-          (lighter.computeLuminance() + 0.05) /
-          (darker.computeLuminance() + 0.05);
-      if (usesCover) {
-        expect(
-          pixels.background.computeLuminance(),
-          closeTo(const Color(0xFF666666).computeLuminance(), 0.02),
-        );
-      }
-      expect(contrast(pixels.unplayed, pixels.edge), greaterThanOrEqualTo(3));
-      expect(contrast(pixels.played, pixels.unplayed), greaterThan(2));
-    });
+        final track = tester.getRect(find.byKey(trackKey));
+        Future<({Color played, Color unplayed, Color edge, Color background})?>
+        sampleTrack() => tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(screenshot),
+          );
+          final image = await boundary.toImage();
+          try {
+            final pixels = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            Color sample(double x, double y) {
+              final index = (y.toInt() * image.width + x.toInt()) * 4;
+              return Color.fromARGB(
+                255,
+                pixels.getUint8(index),
+                pixels.getUint8(index + 1),
+                pixels.getUint8(index + 2),
+              );
+            }
+
+            final midline = track.center.dy;
+            final unplayedX = track.right - 48;
+            return (
+              played: sample(track.left + 48, midline),
+              unplayed: sample(unplayedX, midline),
+              edge: sample(unplayedX, midline - 3),
+              background: sample(unplayedX, midline - 20),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+
+        final variant = (await sampleTrack())!;
+        useStock.value = true;
+        await tester.pump();
+        final stock = (await sampleTrack())!;
+
+        expect(tester.takeException(), isNull);
+        if (usesCover) {
+          expect(
+            variant.background.computeLuminance(),
+            closeTo(const Color(0xFF666666).computeLuminance(), 0.02),
+          );
+        }
+        expect(variant.played, stock.played);
+        expect(variant.unplayed, stock.unplayed);
+        expect(variant.edge, colors.background);
+        expect(variant.edge, isNot(variant.background));
+        expect(variant.edge, isNot(variant.unplayed));
+      },
+    );
   }
 
   testWidgets('repeat pill follows the loop mode', (tester) async {
@@ -1213,6 +1236,9 @@ void main() {
   testWidgets('ring and capsule markers are visible at both ends and middle', (
     tester,
   ) async {
+    final colors = AppColors.fromPerceptualPalette(
+      buildPerceptualPalette(0xFFDA5E18, const []),
+    );
     for (final variant in [
       PlayerElementVariants.markerRing,
       PlayerElementVariants.markerCapsule,
@@ -1256,7 +1282,7 @@ void main() {
                         item: _item,
                         player: player,
                         playback: playback,
-                        colors: AppColors.fixed,
+                        colors: colors,
                         trackVariant: PlayerElementVariants.trackThinLine,
                         markerVariant: variant,
                         markerVisible: true,
@@ -1277,7 +1303,7 @@ void main() {
           rect.left + 16 + (rect.width - 32) * fraction - rect.left,
           rect.center.dy - rect.top,
         );
-        final color = await tester.runAsync(() async {
+        final marker = await tester.runAsync(() async {
           final image = await tester
               .renderObject<RenderRepaintBoundary>(find.byKey(boundary))
               .toImage();
@@ -1285,22 +1311,31 @@ void main() {
             final bytes = (await image.toByteData(
               format: ui.ImageByteFormat.rawRgba,
             ))!;
-            final index =
-                (local.dy.round() * image.width + local.dx.round()) * 4;
-            return Color.fromARGB(
-              255,
-              bytes.getUint8(index),
-              bytes.getUint8(index + 1),
-              bytes.getUint8(index + 2),
+            Color sample(int y) {
+              final index = (y * image.width + local.dx.round()) * 4;
+              return Color.fromARGB(
+                255,
+                bytes.getUint8(index),
+                bytes.getUint8(index + 1),
+                bytes.getUint8(index + 2),
+              );
+            }
+
+            return (
+              center: sample(local.dy.round()),
+              top: sample(local.dy.round() - 7),
             );
           } finally {
             image.dispose();
           }
         });
-        final expected = variant == PlayerElementVariants.markerRing
-            ? AppColors.fixed.background
-            : AppColors.fixed.textPrimary;
-        expect(color, expected, reason: '$variant at $fraction');
+        final ring = variant == PlayerElementVariants.markerRing;
+        expect(
+          marker!.center,
+          ring ? colors.background : colors.elevatedHi,
+          reason: '$variant at $fraction',
+        );
+        if (ring) expect(marker.top, colors.elevatedHi);
       }
     }
   });
@@ -1414,51 +1449,65 @@ void main() {
     );
   });
 
-  testWidgets('legacy filled_square keeps its filled circle shape', (
+  testWidgets('filled navigation variants keep their shapes and stock colors', (
     tester,
   ) async {
     final player = _FakePlayer();
-    await tester.pumpWidget(
-      _host(
-        Center(
-          child: SizedBox(
-            width: 64,
-            height: 64,
-            child: PlayerLayoutNavButton(
-              forward: true,
-              variant: PlayerElementVariants.navFilledSquare,
-              player: player,
-              playback: _playback(player),
-              colors: AppColors.fixed,
+    final playback = _playback(player);
+    addTearDown(playback.dragFraction.dispose);
+    final colors = AppColors.fromPerceptualPalette(
+      buildPerceptualPalette(0xFFDA5E18, const []),
+    );
+
+    for (final (variant, shape) in [
+      (PlayerElementVariants.navFilledSquare, BoxShape.circle),
+      (PlayerElementVariants.navAccentSquare, BoxShape.rectangle),
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          Center(
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: PlayerLayoutNavButton(
+                forward: true,
+                variant: variant,
+                player: player,
+                playback: playback,
+                colors: colors,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    final decorations = tester
-        .widgetList<DecoratedBox>(
-          find.descendant(
-            of: find.byType(PlayerLayoutNavButton),
-            matching: find.byType(DecoratedBox),
-          ),
-        )
-        .map((widget) => widget.decoration)
-        .whereType<BoxDecoration>();
-    final filled = decorations.firstWhere(
-      (decoration) => decoration.color == AppColors.fixed.elevatedHi,
-    );
-    expect(filled.shape, BoxShape.circle);
-    expect(filled.color, AppColors.fixed.elevatedHi);
+      final button = find.byType(PlayerLayoutNavButton);
+      final fill = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: button, matching: find.byType(DecoratedBox)),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .singleWhere((decoration) => decoration.color != null);
+      final icon = tester.widget<Icon>(
+        find.descendant(of: button, matching: find.byType(Icon)),
+      );
+      expect(fill.shape, shape);
+      expect(fill.color, colors.elevatedHi);
+      expect(icon.color, colors.textPrimary);
+    }
   });
 
-  testWidgets('accent play square shows a contrasting loading spinner', (
+  testWidgets('accent play square uses stock fill and spinner colors', (
     tester,
   ) async {
     final player = _FakePlayer();
     final dragFraction = ValueNotifier<double?>(null);
     addTearDown(dragFraction.dispose);
+    final colors = AppColors.fromPerceptualPalette(
+      buildPerceptualPalette(0xFFDA5E18, const []),
+    );
     final playback = PlayerLayoutPlayback(
       playback: PlaybackState(
         playing: false,
@@ -1487,7 +1536,7 @@ void main() {
                   variant: PlayerElementVariants.playAccentSquare,
                   player: player,
                   playback: playback,
-                  colors: AppColors.fixed,
+                  colors: colors,
                 ),
               ),
             ),
@@ -1500,7 +1549,19 @@ void main() {
     final indicator = tester.widget<CircularProgressIndicator>(
       find.byType(CircularProgressIndicator),
     );
-    expect(indicator.color, AppColors.fixed.background);
+    expect(indicator.color, colors.textPrimary);
+    final decoration = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(PlayerLayoutPlayPause),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .singleWhere((decoration) => decoration.color != null);
+    expect(decoration.color, colors.elevatedHi);
+    expect(decoration.shape, BoxShape.rectangle);
   });
 
   testWidgets('narrow screen and 200% text do not overflow', (tester) async {

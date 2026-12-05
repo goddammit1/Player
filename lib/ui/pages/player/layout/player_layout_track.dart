@@ -13,8 +13,6 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_color_utilities/material_color_utilities.dart'
-    show Hct;
 
 import '../../../../core/audio/loudness_envelope.dart';
 import '../../../../core/mobile_player/player_layout.dart';
@@ -80,7 +78,6 @@ class PlayerLayoutTrack extends ConsumerStatefulWidget {
 class _PlayerLayoutTrackState extends ConsumerState<PlayerLayoutTrack>
     with SingleTickerProviderStateMixin {
   double get _inset => widget.inset;
-  late _TrackPalette _trackPalette = _resolveTrackPalette(widget.colors);
 
   double? _previewFraction;
   bool _dragging = false;
@@ -109,9 +106,6 @@ class _PlayerLayoutTrackState extends ConsumerState<PlayerLayoutTrack>
   @override
   void didUpdateWidget(PlayerLayoutTrack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.colors.elevatedHi != widget.colors.elevatedHi) {
-      _trackPalette = _resolveTrackPalette(widget.colors);
-    }
     // Трек сменился во время жеста или тапа — старая позиция не должна
     // примениться к новому треку.
     if (oldWidget.item.id != widget.item.id) {
@@ -405,7 +399,6 @@ class _PlayerLayoutTrackState extends ConsumerState<PlayerLayoutTrack>
                                           markerAnim: _markerAnim,
                                           dragging: _dragging || _pressed,
                                           colors: widget.colors,
-                                          trackPalette: _trackPalette,
                                           peaks: peaks,
                                           inset: _inset,
                                         ),
@@ -512,22 +505,6 @@ class _DragBubble extends StatelessWidget {
   }
 }
 
-typedef _TrackPalette = ({Color edge, Color unplayed, Color played});
-
-_TrackPalette _resolveTrackPalette(AppColors colors) {
-  final accent = Hct.fromInt(colors.elevatedHi.toARGB32());
-  Color tone(double chroma, double tone) =>
-      Color(Hct.from(accent.hue, chroma, tone).toInt());
-
-  // An opaque edge keeps both parts legible over gradients and blurred cover
-  // art. Fixed luminance roles preserve their separation across cover hues.
-  return (
-    edge: tone(accent.chroma.clamp(0.0, 8.0), 14),
-    unplayed: tone(accent.chroma.clamp(0.0, 20.0), 48),
-    played: tone(accent.chroma, 74),
-  );
-}
-
 class _TrackPainter extends CustomPainter {
   _TrackPainter({
     required this.trackVariant,
@@ -537,7 +514,6 @@ class _TrackPainter extends CustomPainter {
     required this.markerAnim,
     required this.dragging,
     required this.colors,
-    required this.trackPalette,
     required this.peaks,
     required this.inset,
   }) : super(repaint: markerAnim);
@@ -549,9 +525,11 @@ class _TrackPainter extends CustomPainter {
   final Animation<double> markerAnim;
   final bool dragging;
   final AppColors colors;
-  final _TrackPalette trackPalette;
   final List<double>? peaks;
   final double inset;
+
+  Color get _played => colors.elevatedHi;
+  late final Color _unplayed = colors.elevated.withValues(alpha: 0.5);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -612,7 +590,7 @@ class _TrackPainter extends CustomPainter {
         ),
         const Radius.circular(radius),
       );
-      _paintRail(canvas, rect, trackPalette.played);
+      _paintRail(canvas, rect, _played);
     }
     final remainderLeft = x >= right - gap
         ? right
@@ -627,7 +605,7 @@ class _TrackPainter extends CustomPainter {
         ),
         const Radius.circular(radius),
       );
-      _paintRail(canvas, rect, trackPalette.unplayed);
+      _paintRail(canvas, rect, _unplayed);
     }
   }
 
@@ -647,7 +625,7 @@ class _TrackPainter extends CustomPainter {
         Rect.fromLTRB(left, centerY - height / 2, right, centerY + height / 2),
         radius,
       ),
-      trackPalette.unplayed,
+      _unplayed,
     );
     if (x > left) {
       canvas.drawRRect(
@@ -655,7 +633,7 @@ class _TrackPainter extends CustomPainter {
           Rect.fromLTRB(left, centerY - height / 2, x, centerY + height / 2),
           radius,
         ),
-        Paint()..color = trackPalette.played,
+        Paint()..color = _played,
       );
     }
   }
@@ -689,7 +667,7 @@ class _TrackPainter extends CustomPainter {
       _paintRail(
         canvas,
         bar,
-        center <= x ? trackPalette.played : trackPalette.unplayed,
+        center <= x ? _played : _unplayed,
         edgeWidth: 0.75,
       );
     }
@@ -708,35 +686,26 @@ class _TrackPainter extends CustomPainter {
     // Оставшаяся часть — тонкая прямая линия с тёмным краем для
     // читаемости поверх обложки.
     if (x < right) {
-      final start = Offset(x, centerY);
-      final end = Offset(right, centerY);
-      canvas.drawLine(
-        start,
-        end,
-        Paint()
-          ..color = trackPalette.edge
-          ..strokeWidth = 4
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawLine(
-        start,
-        end,
-        Paint()
-          ..color = trackPalette.unplayed
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round,
+      _paintRail(
+        canvas,
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(x - 1, centerY - 1, right + 1, centerY + 1),
+          const Radius.circular(1),
+        ),
+        _unplayed,
+        edgeWidth: 1,
       );
     }
     final played = x - left;
     if (played <= 0) return;
     final paint = Paint()
-      ..color = trackPalette.played
+      ..color = _played
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final edge = Paint()
-      ..color = trackPalette.edge
+      ..color = colors.background
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4.4
       ..strokeCap = StrokeCap.round
@@ -785,7 +754,7 @@ class _TrackPainter extends CustomPainter {
         Rect.fromLTRB(left, centerY - height / 2, right, centerY + height / 2),
         radius,
       ),
-      trackPalette.unplayed,
+      _unplayed,
     );
     if (x > left) {
       canvas.drawRRect(
@@ -793,7 +762,7 @@ class _TrackPainter extends CustomPainter {
           Rect.fromLTRB(left, centerY - height / 2, x, centerY + height / 2),
           radius,
         ),
-        Paint()..color = trackPalette.played,
+        Paint()..color = _played,
       );
     }
     for (var index = 0; index <= 4; index++) {
@@ -811,10 +780,7 @@ class _TrackPainter extends CustomPainter {
       );
       canvas.drawRRect(
         rect,
-        Paint()
-          ..color = index / 4 <= fraction + 0.001
-              ? trackPalette.played
-              : trackPalette.unplayed,
+        Paint()..color = index / 4 <= fraction + 0.001 ? _played : _unplayed,
       );
     }
   }
@@ -832,13 +798,13 @@ class _TrackPainter extends CustomPainter {
       Rect.fromLTRB(left, centerY - height / 2, right, centerY + height / 2),
       const Radius.circular(height / 2),
     );
-    _paintRail(canvas, base, trackPalette.unplayed);
+    _paintRail(canvas, base, _unplayed);
     if (x > left) {
       canvas.save();
       canvas.clipRRect(base);
       canvas.drawRect(
         Rect.fromLTRB(left, centerY - height / 2, x, centerY + height / 2),
-        Paint()..color = trackPalette.played,
+        Paint()..color = _played,
       );
       canvas.restore();
     }
@@ -855,7 +821,7 @@ class _TrackPainter extends CustomPainter {
     final count = (width / 18).floor().clamp(1, 24);
     final segmentWidth = (width - gap * (count - 1)) / count;
     final total = width * fraction.clamp(0.0, 1.0);
-    final paintFill = Paint()..color = trackPalette.played;
+    final paintFill = Paint()..color = _played;
     var position = 0.0;
     for (var i = 0; i < count; i++) {
       final rect = Rect.fromLTWH(
@@ -866,7 +832,7 @@ class _TrackPainter extends CustomPainter {
       );
       final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(2));
       final filled = (total - position).clamp(0.0, segmentWidth);
-      _paintRail(canvas, rrect, trackPalette.unplayed, edgeWidth: 1);
+      _paintRail(canvas, rrect, _unplayed, edgeWidth: 1);
       if (filled > 0.5) {
         canvas.save();
         canvas.clipRRect(rrect);
@@ -886,9 +852,12 @@ class _TrackPainter extends CustomPainter {
     Color color, {
     double edgeWidth = 2,
   }) {
-    canvas.drawRRect(
+    // The translucent rail blends with the player background like the stock
+    // track. Keep the outline outside the fill.
+    canvas.drawDRRect(
       rect.inflate(edgeWidth),
-      Paint()..color = trackPalette.edge,
+      rect,
+      Paint()..color = colors.background,
     );
     canvas.drawRRect(rect, Paint()..color = color);
   }
@@ -898,8 +867,7 @@ class _TrackPainter extends CustomPainter {
         ? (dragging ? 1.0 : markerAnim.value * 0.9)
         : 1.0;
     if (opacity <= 0.01) return;
-    final paint = Paint()
-      ..color = colors.textPrimary.withValues(alpha: opacity);
+    final paint = Paint()..color = _played.withValues(alpha: opacity);
     switch (markerVariant) {
       case PlayerElementVariants.markerDot:
         final radius = 7.0 + markerAnim.value;
@@ -923,8 +891,7 @@ class _TrackPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
-            ..color = (dragging ? colors.accent : colors.textPrimary)
-                .withValues(alpha: opacity),
+            ..color = paint.color,
         );
       case PlayerElementVariants.markerCapsule:
         final height = 8.0 + markerAnim.value;
@@ -940,12 +907,7 @@ class _TrackPainter extends CustomPainter {
           rect.inflate(1.5),
           Paint()..color = colors.background.withValues(alpha: opacity),
         );
-        canvas.drawRRect(
-          rect,
-          Paint()
-            ..color = (dragging ? colors.accent : colors.textPrimary)
-                .withValues(alpha: opacity),
-        );
+        canvas.drawRRect(rect, paint);
       case PlayerElementVariants.markerTouchOnly:
         final height = 42.0 + markerAnim.value * 6;
         final rect = RRect.fromRectAndRadius(
@@ -962,14 +924,14 @@ class _TrackPainter extends CustomPainter {
         );
         canvas.drawRRect(
           rect,
-          Paint()..color = trackPalette.edge.withValues(alpha: opacity),
+          Paint()..color = colors.background.withValues(alpha: opacity),
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(x - 3, centerY - height / 2 + 1, 6, height - 2),
             const Radius.circular(3),
           ),
-          Paint()..color = trackPalette.played.withValues(alpha: opacity),
+          paint,
         );
     }
   }
@@ -982,7 +944,6 @@ class _TrackPainter extends CustomPainter {
         old.fraction != fraction ||
         old.dragging != dragging ||
         old.inset != inset ||
-        old.trackPalette != trackPalette ||
         old.peaks != peaks ||
         old.colors != colors;
   }

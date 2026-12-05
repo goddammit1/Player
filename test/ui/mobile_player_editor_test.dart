@@ -386,6 +386,53 @@ void main() {
     expect(artwork.width, 360 - MobilePlayerBounds.contentPadding * 2);
   });
 
+  testWidgets('landscape gutters scroll past a full-height lyrics panel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 880);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final normal = MobilePlayerLayoutTemplates.current().copyWith(
+      template: MobilePlayerLayoutTemplate.custom,
+    );
+    final lyrics = MobilePlayerLayoutTemplates.lyricsFrom(normal);
+    const panel = MobilePlayerElementId.lyricsPanel;
+    final notifier = _RecordingNotifier(normal);
+    await notifier.applyToConfig(
+      notifier.state.activeId,
+      normal,
+      lyricsLayout: lyrics.withElement(
+        panel,
+        lyrics[panel].copyWith(
+          variant: PlayerElementVariants.lyricsPanelCompact,
+        ),
+      ),
+    );
+    final player = _FakePlayer();
+    await tester.pumpWidget(
+      _host(notifier: notifier, player: player, page: const PlayerPage()),
+    );
+    player._media.add(_item);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_bottom_row_lyrics')));
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(800, 280);
+    await tester.pumpAndSettle();
+    final panelFinder = find.byKey(
+      const Key('player_layout_element_lyrics_panel'),
+    );
+    final before = tester.getRect(panelFinder);
+    expect(before.width, 480);
+    expect(before.center.dx, 400);
+
+    await tester.dragFrom(Offset(before.left - 48, 220), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final after = tester.getRect(panelFinder);
+    expect(after.top, lessThan(before.top - 100));
+    expect(after.left, before.left);
+  });
+
   testWidgets('first button drag keeps artwork and time labels unchanged', (
     tester,
   ) async {
@@ -2281,6 +2328,47 @@ void main() {
       notifier.saved![MobilePlayerElementId.artwork].variant,
       PlayerElementVariants.artworkFrame,
     );
+  });
+
+  testWidgets('time capsule card follows the independent right label mode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const right = MobilePlayerElementId.remaining;
+    final layout = MobilePlayerLayoutTemplates.vertical();
+    final notifier = _RecordingNotifier(
+      layout.withElement(
+        right,
+        layout[right].copyWith(variant: PlayerElementVariants.timePill),
+      ),
+    );
+    await tester.pumpWidget(_host(notifier: notifier, player: _FakePlayer()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_layout_gesture_remaining')));
+    await tester.pumpAndSettle();
+    await _expandPanel(tester);
+
+    Finder example(String card, String time) => find.descendant(
+      of: find.widgetWithText(InkWell, card),
+      matching: find.text(time),
+    );
+
+    expect(example('Full duration', '02:15'), findsOneWidget);
+    expect(example('Remaining', '-01:26'), findsOneWidget);
+    expect(example('Time in capsule', '02:15'), findsOneWidget);
+
+    final remainingMode = find.text('Remaining').last;
+    await tester.ensureVisible(remainingMode);
+    await tester.pumpAndSettle();
+    await tester.tap(remainingMode);
+    await tester.pumpAndSettle();
+
+    final placement = draftOf(tester)[right];
+    expect(placement.variant, PlayerElementVariants.timePill);
+    expect(placement.timeMode, PlayerElementVariants.timeRemaining);
+    expect(example('Time in capsule', '-01:26'), findsOneWidget);
   });
 
   testWidgets('track settings link to the marker variants', (tester) async {

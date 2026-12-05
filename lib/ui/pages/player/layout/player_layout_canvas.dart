@@ -563,12 +563,15 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               primary: false,
               controller: _scroll,
               physics: const ClampingScrollPhysics(),
-              child: SizedBox(
-                width: naturalWidth,
-                height: contentHeight,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: _buildChildren(context, geometry),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: naturalWidth,
+                  height: contentHeight,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: _buildChildren(context, geometry),
+                  ),
                 ),
               ),
             ),

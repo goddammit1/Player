@@ -28,6 +28,7 @@ import '../../../../core/player_service_interface.dart';
 import '../../../../core/providers.dart';
 import '../../../../core/providers/mobile_player_layout_provider.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../l10n/display_text.dart';
 import '../../../widgets/queue_sheet.dart';
 import '../../../widgets/snack.dart';
 import '../../player_page.dart';
@@ -39,12 +40,15 @@ import 'player_layout_playback.dart';
 import 'player_layout_reference.dart';
 import 'scroll_rail.dart';
 
+const _kSamplePosition = Duration(seconds: 49);
+const _kSampleDuration = Duration(minutes: 2, seconds: 15);
+
 const MediaItem _kSampleItem = MediaItem(
   id: 'layout-sample',
   title: 'Midnight in the City (Extended Mix)',
   artist: 'The Paper Lights',
   album: 'Sample',
-  duration: Duration(minutes: 2, seconds: 15),
+  duration: _kSampleDuration,
 );
 
 enum _PreviewMode { paused, playing, loading, seeking }
@@ -137,7 +141,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   double _virtualContentWidth = 312;
   double _canvasViewportHeight = 0;
   double _canvasScale = 1;
-  Duration _previewPosition = const Duration(seconds: 49);
+  Duration _previewPosition = _kSamplePosition;
 
   MobilePlayerElementId get _selected => _primary;
 
@@ -1349,7 +1353,9 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
       _previewMode = mode;
       _preview = true;
     });
-    _previewFraction.value = mode == _PreviewMode.seeking ? 49 / 135 : null;
+    _previewFraction.value = mode == _PreviewMode.seeking
+        ? _kSamplePosition.inSeconds / _kSampleDuration.inSeconds
+        : null;
   }
 
   void _cyclePreviewLoop() {
@@ -1385,7 +1391,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         dragFraction: _previewFraction,
       );
     }
-    final duration = item.duration ?? const Duration(minutes: 2, seconds: 15);
+    final duration = item.duration ?? _kSampleDuration;
     final playing =
         _previewMode == _PreviewMode.playing ||
         _previewMode == _PreviewMode.seeking;
@@ -2514,6 +2520,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                 return _VariantTile(
                   id: _selected,
                   variant: variant,
+                  timeMode: placement.timeMode,
                   label: _variantLabel(context, _selected, variant),
                   selected: placement.variant == variant,
                   colors: colors,
@@ -3302,6 +3309,7 @@ class _VariantTile extends StatelessWidget {
   const _VariantTile({
     required this.id,
     required this.variant,
+    required this.timeMode,
     required this.label,
     required this.selected,
     required this.colors,
@@ -3310,6 +3318,7 @@ class _VariantTile extends StatelessWidget {
 
   final MobilePlayerElementId id;
   final String variant;
+  final String? timeMode;
   final String label;
   final bool selected;
   final AppColors colors;
@@ -3338,12 +3347,12 @@ class _VariantTile extends StatelessWidget {
                     child: _VariantPreview(
                       id: id,
                       variant: variant,
+                      timeMode: timeMode,
                       colors: selected ? colors.background : colors.textPrimary,
                       background: selected
                           ? colors.elevatedHi
                           : colors.elevated,
-                      accent: colors.accent,
-                      onAccent: colors.background,
+                      palette: colors,
                     ),
                   ),
                 ),
@@ -3378,18 +3387,20 @@ class _VariantPreview extends StatelessWidget {
   const _VariantPreview({
     required this.id,
     required this.variant,
+    required this.timeMode,
     required this.colors,
     required this.background,
-    required this.accent,
-    required this.onAccent,
+    required this.palette,
   });
 
   final MobilePlayerElementId id;
   final String variant;
+  final String? timeMode;
   final Color colors;
   final Color background;
-  final Color accent;
-  final Color onAccent;
+  final AppColors palette;
+
+  Color get _backing => Color.lerp(background, colors, 0.30)!;
 
   @override
   Widget build(BuildContext context) {
@@ -3400,11 +3411,11 @@ class _VariantPreview extends StatelessWidget {
           return Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(width: 20, height: 2, color: background),
+              Container(width: 20, height: 2, color: _backing),
               const SizedBox(height: 3),
               Container(width: 32, height: 4, color: colors),
               const SizedBox(height: 3),
-              Container(width: 25, height: 2, color: background),
+              Container(width: 25, height: 2, color: _backing),
             ],
           );
         }
@@ -3457,7 +3468,7 @@ class _VariantPreview extends StatelessWidget {
           child: variant == PlayerElementVariants.titleBadge
               ? DecoratedBox(
                   decoration: BoxDecoration(
-                    color: background,
+                    color: _backing,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Padding(
@@ -3475,16 +3486,33 @@ class _VariantPreview extends StatelessWidget {
           child: Container(width: 22, height: 2.5, color: colors),
         );
       case MobilePlayerElementKind.track:
-        return CustomPaint(
-          size: const Size(52, 18),
-          painter: _MiniTrackPainter(variant, colors, background),
+        return _progressPreview(
+          CustomPaint(
+            size: const Size(52, 18),
+            painter: _MiniTrackPainter(
+              variant,
+              palette.elevatedHi,
+              palette.elevated.withValues(alpha: 0.5),
+            ),
+          ),
         );
       case MobilePlayerElementKind.marker:
-        return _markerPreview();
+        return _progressPreview(_markerPreview());
       case MobilePlayerElementKind.time:
+        final mode = variant == PlayerElementVariants.timePill
+            ? timeMode
+            : variant;
+        final String value;
+        if (id == MobilePlayerElementId.elapsed) {
+          value = formatPlayerTime(_kSamplePosition);
+        } else if (mode == PlayerElementVariants.timeRemaining) {
+          value = '-${formatPlayerTime(_kSampleDuration - _kSamplePosition)}';
+        } else {
+          value = formatPlayerTime(_kSampleDuration);
+        }
         final time = Text(
-          id == MobilePlayerElementId.elapsed ? '00:49' : '02:15',
-          style: TextStyle(
+          value,
+          style: playerTimeLabelStyle.copyWith(
             color: colors,
             fontSize: 11,
             fontWeight: FontWeight.w600,
@@ -3493,7 +3521,7 @@ class _VariantPreview extends StatelessWidget {
         return variant == PlayerElementVariants.timePill
             ? DecoratedBox(
                 decoration: BoxDecoration(
-                  color: background,
+                  color: _backing,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Padding(
@@ -3541,8 +3569,9 @@ class _VariantPreview extends StatelessWidget {
           width: 22,
           height: 22,
           radius: 5,
-          fill: accent,
-          foreground: onAccent,
+          fill: palette.elevatedHi,
+          foreground: palette.textPrimary,
+          outline: palette.outline,
         );
       case PlayerElementVariants.navDarkCircle:
       case PlayerElementVariants.navFilledSquare:
@@ -3589,8 +3618,9 @@ class _VariantPreview extends StatelessWidget {
           width: 25,
           height: 25,
           radius: 7,
-          fill: accent,
-          foreground: onAccent,
+          fill: palette.elevatedHi,
+          foreground: palette.textPrimary,
+          outline: palette.outline,
         );
       case PlayerElementVariants.playCapsule:
       default:
@@ -3681,6 +3711,19 @@ class _VariantPreview extends StatelessWidget {
     );
   }
 
+  Widget _progressPreview(Widget child) {
+    return Container(
+      alignment: Alignment.center,
+      width: 60,
+      height: 24,
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: child,
+    );
+  }
+
   Widget _markerPreview() {
     const width = 52.0;
     const height = 18.0;
@@ -3692,7 +3735,10 @@ class _VariantPreview extends StatelessWidget {
         key: const Key('marker_preview_dot'),
         width: 9,
         height: 9,
-        decoration: BoxDecoration(color: colors, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: palette.elevatedHi,
+          shape: BoxShape.circle,
+        ),
       ),
       PlayerElementVariants.markerRing => Container(
         key: const Key('marker_preview_ring'),
@@ -3700,7 +3746,7 @@ class _VariantPreview extends StatelessWidget {
         height: 12,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: colors, width: 2),
+          border: Border.all(color: palette.elevatedHi, width: 2),
         ),
       ),
       PlayerElementVariants.markerCapsule => Container(
@@ -3708,7 +3754,7 @@ class _VariantPreview extends StatelessWidget {
         width: 15,
         height: 7,
         decoration: BoxDecoration(
-          color: colors,
+          color: palette.elevatedHi,
           borderRadius: BorderRadius.circular(3.5),
         ),
       ),
@@ -3717,7 +3763,7 @@ class _VariantPreview extends StatelessWidget {
         width: 3,
         height: 14,
         decoration: BoxDecoration(
-          color: accent,
+          color: palette.elevatedHi,
           borderRadius: BorderRadius.circular(1.5),
         ),
       ),
@@ -3726,7 +3772,7 @@ class _VariantPreview extends StatelessWidget {
         width: 4,
         height: 16,
         decoration: BoxDecoration(
-          color: colors,
+          color: palette.elevatedHi,
           borderRadius: BorderRadius.circular(2),
         ),
       ),
@@ -3745,7 +3791,7 @@ class _VariantPreview extends StatelessWidget {
             child: Container(
               height: 2,
               decoration: BoxDecoration(
-                color: colors.withValues(alpha: 0.25),
+                color: palette.elevated.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(1),
               ),
             ),
@@ -3769,6 +3815,7 @@ class _VariantPreview extends StatelessWidget {
     required double radius,
     required Color fill,
     required Color foreground,
+    Color? outline,
   }) {
     return Container(
       width: width,
@@ -3776,6 +3823,7 @@ class _VariantPreview extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(radius),
+        border: outline == null ? null : Border.all(color: outline),
       ),
       child: Icon(icon, size: height * 0.62, color: foreground),
     );
@@ -3870,7 +3918,7 @@ class _MiniTrackPainter extends CustomPainter {
           Offset(x, centerY),
           Offset(right, centerY),
           Paint()
-            ..color = foreground.withValues(alpha: 0.3)
+            ..color = background
             ..strokeWidth = 2.5
             ..strokeCap = StrokeCap.round,
         );
@@ -3910,10 +3958,7 @@ class _MiniTrackPainter extends CustomPainter {
               ),
               const Radius.circular(1),
             ),
-            Paint()
-              ..color = center <= x
-                  ? foreground
-                  : foreground.withValues(alpha: 0.3),
+            Paint()..color = center <= x ? foreground : background,
           );
         }
         break;
@@ -3922,7 +3967,7 @@ class _MiniTrackPainter extends CustomPainter {
           Offset(left, centerY),
           Offset(right, centerY),
           Paint()
-            ..color = foreground.withValues(alpha: 0.3)
+            ..color = background
             ..strokeWidth = 2.5
             ..strokeCap = StrokeCap.round,
         );
@@ -3947,10 +3992,7 @@ class _MiniTrackPainter extends CustomPainter {
               ),
               const Radius.circular(0.75),
             ),
-            Paint()
-              ..color = index / 4 <= 0.42
-                  ? foreground
-                  : foreground.withValues(alpha: 0.3),
+            Paint()..color = index / 4 <= 0.42 ? foreground : background,
           );
         }
         break;

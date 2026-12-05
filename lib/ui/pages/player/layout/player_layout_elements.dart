@@ -581,11 +581,9 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                   decoration: BoxDecoration(
                     color: bare
                         ? Colors.transparent
-                        : (accent
-                              ? widget.colors.accent
-                              : (filled
-                                    ? widget.colors.elevatedHi
-                                    : widget.colors.elevated)),
+                        : (accent || filled
+                              ? widget.colors.elevatedHi
+                              : widget.colors.elevated),
                     shape: outlined || bare || accent
                         ? BoxShape.rectangle
                         : BoxShape.circle,
@@ -599,9 +597,7 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                   child: Center(
                     child: Icon(
                       icon,
-                      color: accent
-                          ? widget.colors.background
-                          : widget.colors.textPrimary,
+                      color: widget.colors.textPrimary,
                       size: math.min(
                         bare ? 34 : 28,
                         size.shortestSide * (bare ? 0.5 : 0.46),
@@ -690,9 +686,6 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                       accentSquare ? 30.0 : 26.0,
                       math.min(visualWidth, visualHeight) * 0.36,
                     );
-              final foreground = accentSquare
-                  ? colors.background
-                  : colors.textPrimary;
               return _PressScale(
                 enabled: playback.interactive,
                 onTap: () {
@@ -705,11 +698,7 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                     height: visualHeight,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: bare
-                            ? Colors.transparent
-                            : (accentSquare
-                                  ? colors.accent
-                                  : colors.elevatedHi),
+                        color: bare ? Colors.transparent : colors.elevatedHi,
                         shape: shape,
                         borderRadius: radius,
                       ),
@@ -720,12 +709,12 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                                 height: iconSize,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.4,
-                                  color: foreground,
+                                  color: colors.textPrimary,
                                 ),
                               )
                             : PlayPauseIcon(
                                 playing: playing,
-                                color: foreground,
+                                color: colors.textPrimary,
                                 size: iconSize,
                               ),
                       ),
@@ -1416,7 +1405,7 @@ class PlayerLayoutTimeLabel extends StatelessWidget {
                       ? DecoratedBox(
                           key: ValueKey('player_time_pill_${id.id}'),
                           decoration: BoxDecoration(
-                            color: colors.elevated,
+                            color: colors.elevated.withValues(alpha: 0.8),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Padding(
