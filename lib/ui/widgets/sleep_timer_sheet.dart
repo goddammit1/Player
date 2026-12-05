@@ -8,6 +8,7 @@ import '../../core/platform/haptic_helper.dart';
 import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/motion.dart';
 
 Future<void> showSleepTimerSheet(BuildContext context) {
   // Поверх другой шторки не открываем. Контекст без маршрута (десктопный
@@ -107,11 +108,16 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
 
       Future.microtask(() {
         if (mounted && _scrollController.hasClients) {
-          _scrollController.animateTo(
-            targetIndex * tickSpacing,
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.elasticOut,
-          );
+          final offset = targetIndex * tickSpacing;
+          if (Motion.reduced(context)) {
+            _scrollController.jumpTo(offset);
+          } else {
+            _scrollController.animateTo(
+              offset,
+              duration: Motion.duration(context, MotionDurations.sheet),
+              curve: Curves.easeOutCubic,
+            );
+          }
         }
       });
     }

@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
@@ -13,6 +14,7 @@ import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
 import '../l10n/known_error_l10n.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/motion.dart';
 import '../widgets/now_playing_overlay.dart';
 import 'search/search_bar_widgets.dart';
 import 'search/search_folder_tiles.dart';
@@ -58,8 +60,8 @@ class _SearchPageState extends ConsumerState<SearchPage>
 
     _barAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
-      reverseDuration: const Duration(milliseconds: 180),
+      duration: MotionDurations.routeLong,
+      reverseDuration: MotionDurations.short,
     );
 
     _barExpand = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -75,6 +77,13 @@ class _SearchPageState extends ConsumerState<SearchPage>
         _barAnim.forward();
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _barAnim.duration = Motion.duration(context, MotionDurations.routeLong);
+    _barAnim.reverseDuration = Motion.duration(context, MotionDurations.short);
   }
 
   @override
@@ -198,6 +207,9 @@ class _SearchPageState extends ConsumerState<SearchPage>
                 top: widget.showInPageSearchBar,
                 bottom: false,
                 child: CustomScrollView(
+                  scrollCacheExtent: isDesktop
+                      ? null
+                      : const ScrollCacheExtent.pixels(0),
                   slivers: [
                     // === PINNED SEARCH BAR ===
                     if (widget.showInPageSearchBar)

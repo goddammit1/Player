@@ -14,8 +14,18 @@ class HapticHelper {
   static bool _hasAmplitude = false;
   static bool _checked = false;
 
-  static Future<void> initialize() async {
-    if (_checked) return;
+  /// Один future на всю проверку: параллельные вызовы не должны дёргать
+  /// платформенный плагин несколько раз.
+  static Future<void>? _initializing;
+
+  static Future<void> initialize() {
+    if (_checked) return Future<void>.value();
+    return _initializing ??= _doInitialize().whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  static Future<void> _doInitialize() async {
     // На десктопе вибрации нет — сразу помечаем как "нет вибромотора".
     if (!Platform.isAndroid && !Platform.isIOS) {
       _hasVibrator = false;
@@ -35,10 +45,7 @@ class HapticHelper {
     _checked = true;
   }
 
-  static Future<void> _ensureChecked() async {
-    if (_checked) return;
-    await initialize();
-  }
+  static Future<void> _ensureChecked() => initialize();
 
   /// Проверяет, включена ли вибрация в настройках.
   /// Если [ref] не передан — считаем, что вибрация разрешена.
@@ -212,6 +219,7 @@ class HapticHelper {
 
   static void reset() {
     _checked = false;
+    _initializing = null;
     _hasVibrator = false;
     _hasAmplitude = false;
   }

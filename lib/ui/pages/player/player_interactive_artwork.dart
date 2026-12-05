@@ -11,6 +11,7 @@ import '../../../core/cover_actions.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../l10n/l10n.dart';
+import '../../effects/motion.dart';
 import '../../widgets/artwork.dart';
 
 class PlayerInteractiveArtwork extends ConsumerStatefulWidget {
@@ -104,7 +105,7 @@ class _PlayerInteractiveArtworkState
             // 2. Затемняющий анимированный оверлей
             AnimatedOpacity(
               opacity: _showOverlay ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 200),
+              duration: Motion.duration(context, MotionDurations.standard),
               curve: Curves.easeInOut,
               child: IgnorePointer(
                 ignoring: !_showOverlay,

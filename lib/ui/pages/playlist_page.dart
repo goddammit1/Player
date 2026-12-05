@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/backup/playlist_backup.dart';
@@ -14,6 +15,10 @@ import '../../models/track.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
 import '../widgets/artwork.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/page_entrance.dart';
+import '../effects/glass_scroll_item.dart';
+import '../effects/motion.dart';
 import '../widgets/wave_bars.dart';
 import '../../core/artwork_helper.dart';
 import '../desktop/desktop_layout.dart';
@@ -190,7 +195,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
 
     Scrollable.ensureVisible(
       targetContext,
-      duration: const Duration(milliseconds: 300),
+      duration: Motion.duration(context, MotionDurations.page),
       curve: Curves.easeOutCubic,
     );
   }
@@ -660,7 +665,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     );
 
     if (playlist == null) {
-      return _PageAnimator(
+      return PageEntrance(
         child: Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
@@ -730,7 +735,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         currentId != null && p.tracks.any((t) => t.globalId == currentId);
     final showPause = isPlaying && isThisPlaylist;
 
-    return _PageAnimator(
+    return PageEntrance(
       child: Scaffold(
         backgroundColor: colors.background,
         body: Stack(
@@ -743,6 +748,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 ),
                 child: CustomScrollView(
                   controller: _scrollController,
+                  scrollCacheExtent: isDesktop
+                      ? null
+                      : const ScrollCacheExtent.pixels(0),
                   physics: const BouncingScrollPhysics(),
                   slivers: [
                     // ── Top Bar ──
@@ -995,7 +1003,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
 
                                           setState(() => _isShuffling = true);
                                           Future.delayed(
-                                            const Duration(milliseconds: 400),
+                                            Motion.duration(
+                                              context,
+                                              MotionDurations.long,
+                                            ),
                                             () {
                                               if (mounted) {
                                                 setState(
@@ -1478,7 +1489,7 @@ class _AnimatedActionButtonState extends State<_AnimatedActionButton> {
     final isDisabled = widget.onTap == null;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: Motion.duration(context, MotionDurations.standard),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: widget.backgroundColor.withValues(alpha: isDisabled ? 0.5 : 1.0),
@@ -1546,6 +1557,9 @@ class _TrackTile extends ConsumerWidget {
     final isCurrentTrack = ref.watch(
       _currentTrackIdProvider.select((id) => id.valueOrNull == track.globalId),
     );
+    final isPlaying = ref.watch(
+      _isPlayingProvider.select((playing) => playing.valueOrNull ?? false),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -1572,138 +1586,146 @@ class _TrackTile extends ConsumerWidget {
           HapticHelper.confirmDelete(ref: ref);
           repo.removeTrack(playlist.id, track.globalId);
         },
-        child: InkWell(
-          onTap: !enableTap
-              ? null
-              : isDisabled
-              ? onReplaceTap
-              : () {
-                  HapticHelper.light(ref: ref);
-                  final idx = playableDisplayedTracks.indexWhere(
-                    (pt) => pt.globalId == track.globalId,
-                  );
-                  player.setQueue(
-                    playableDisplayedTracks,
-                    startIndex: idx >= 0 ? idx : 0,
-                  );
-                },
-          onLongPress: () {
-            HapticHelper.medium(ref: ref);
-            showTrackSettingsSheet(context, track: track);
-          },
-          onSecondaryTapDown: isDesktop
-              ? (d) => showTrackContextMenu(
-                  context,
-                  track: track,
-                  position: d.globalPosition,
-                  // В режиме ручной сортировки удаление выключено, как и
-                  // свайп.
-                  trailing: [
-                    if (enableDismiss)
-                      TrackMenuAction(
-                        icon: Icons.delete_outline_rounded,
-                        label: context.l10n.removeFromPlaylist,
-                        destructive: true,
-                        onSelected: () =>
-                            repo.removeTrack(playlist.id, track.globalId),
-                      ),
-                  ],
-                )
-              : null,
-          borderRadius: borderRadius,
-          child: Container(
-            decoration: BoxDecoration(
-              color: isCurrentTrack
-                  ? colors.elevatedHi.withValues(alpha: 0.5)
-                  : colors.elevated,
-              borderRadius: borderRadius,
-            ),
-            child: SizedBox(
-              height: _Dimens.trackRowHeight,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: _TrackArtwork(
+        child: GlassScrollItem(
+          child: GlassPressable(
+            enabled: enableTap,
+            child: InkWell(
+              onTap: !enableTap
+                  ? null
+                  : isDisabled
+                  ? onReplaceTap
+                  : () {
+                      HapticHelper.light(ref: ref);
+                      final idx = playableDisplayedTracks.indexWhere(
+                        (pt) => pt.globalId == track.globalId,
+                      );
+                      player.setQueue(
+                        playableDisplayedTracks,
+                        startIndex: idx >= 0 ? idx : 0,
+                      );
+                    },
+              onLongPress: () {
+                HapticHelper.medium(ref: ref);
+                showTrackSettingsSheet(context, track: track);
+              },
+              onSecondaryTapDown: isDesktop
+                  ? (d) => showTrackContextMenu(
+                      context,
                       track: track,
-                      isDisabled: isDisabled,
-                      isCurrentTrack: isCurrentTrack,
-                      colors: colors,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDisabled
-                                ? colors.textSecondary
-                                : colors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
+                      position: d.globalPosition,
+                      // В режиме ручной сортировки удаление выключено, как и
+                      // свайп.
+                      trailing: [
+                        if (enableDismiss)
+                          TrackMenuAction(
+                            icon: Icons.delete_outline_rounded,
+                            label: context.l10n.removeFromPlaylist,
+                            destructive: true,
+                            onSelected: () =>
+                                repo.removeTrack(playlist.id, track.globalId),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isDisabled
-                              ? context.l10n.youtubeUnavailable(
-                                  displayArtist(
-                                    context,
-                                    track.artist,
-                                    fallback: track.artistIsFallback,
-                                  ),
-                                )
-                              : displayArtist(
-                                  context,
-                                  track.artist,
-                                  fallback: track.artistIsFallback,
-                                ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDisabled
-                                ? Colors.orange
-                                : colors.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (trailing != null)
-                    trailing!
-                  else if (isDisabled)
-                    IconButton(
-                      icon: const Icon(
-                        Icons.find_replace_rounded,
-                        color: Colors.orange,
-                        size: 22,
-                      ),
-                      tooltip: context.l10n.findReplacement,
-                      onPressed: onReplaceTap,
                     )
-                  else if (track.duration != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Text(
-                        _fmt(track.duration!),
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                  : null,
+              borderRadius: borderRadius,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isCurrentTrack
+                      ? colors.elevatedHi.withValues(alpha: 0.5)
+                      : colors.elevated,
+                  borderRadius: borderRadius,
+                ),
+                child: SizedBox(
+                  height: _Dimens.trackRowHeight,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: _TrackArtwork(
+                          track: track,
+                          isDisabled: isDisabled,
+                          isCurrentTrack: isCurrentTrack,
+                          playing: isPlaying,
+                          colors: colors,
                         ),
                       ),
-                    )
-                  else
-                    const SizedBox(width: 8),
-                ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDisabled
+                                    ? colors.textSecondary
+                                    : colors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isDisabled
+                                  ? context.l10n.youtubeUnavailable(
+                                      displayArtist(
+                                        context,
+                                        track.artist,
+                                        fallback: track.artistIsFallback,
+                                      ),
+                                    )
+                                  : displayArtist(
+                                      context,
+                                      track.artist,
+                                      fallback: track.artistIsFallback,
+                                    ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDisabled
+                                    ? Colors.orange
+                                    : colors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (trailing != null)
+                        trailing!
+                      else if (isDisabled)
+                        IconButton(
+                          icon: const Icon(
+                            Icons.find_replace_rounded,
+                            color: Colors.orange,
+                            size: 22,
+                          ),
+                          tooltip: context.l10n.findReplacement,
+                          onPressed: onReplaceTap,
+                        )
+                      else if (track.duration != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Text(
+                            _fmt(track.duration!),
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -1730,16 +1752,20 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: _Dimens.circleButtonSize,
-          height: _Dimens.circleButtonSize,
-          child: Center(child: Icon(icon, color: colors.textPrimary, size: 20)),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: _Dimens.circleButtonSize,
+            height: _Dimens.circleButtonSize,
+            child: Center(
+              child: Icon(icon, color: colors.textPrimary, size: 20),
+            ),
+          ),
         ),
       ),
     );
@@ -1767,48 +1793,50 @@ class _SearchPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      borderRadius: BorderRadius.circular(32),
-      child: InkWell(
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
-        onTap: () {
-          // Срабатывает, если тапнуть по краям (padding) кнопки
-          onTap();
-          focusNode.requestFocus();
-        },
-        child: SizedBox(
-          height: _Dimens.searchHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    onTap: onTap,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: hint,
-                      hintStyle: TextStyle(
-                        color: colors.textSecondary,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: () {
+            // Срабатывает, если тапнуть по краям (padding) кнопки
+            onTap();
+            focusNode.requestFocus();
+          },
+          child: SizedBox(
+            height: _Dimens.searchHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      onTap: onTap,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      isCollapsed: true,
+                      decoration: InputDecoration(
+                        hintText: hint,
+                        hintStyle: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                      cursorColor: colors.accent,
                     ),
-                    cursorColor: colors.accent,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1826,12 +1854,14 @@ class _TrackArtwork extends StatelessWidget {
     required this.track,
     required this.isDisabled,
     required this.isCurrentTrack,
+    required this.playing,
     required this.colors,
   });
 
   final Track track;
   final bool isDisabled;
   final bool isCurrentTrack;
+  final bool playing;
   final AppColors colors;
 
   @override
@@ -1865,7 +1895,7 @@ class _TrackArtwork extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: RepaintBoundary(
-                  child: WaveBars(color: colors.elevatedHi),
+                  child: WaveBars(color: colors.elevatedHi, playing: playing),
                 ),
               ),
             ),
@@ -1896,55 +1926,6 @@ class _TrackArtwork extends StatelessWidget {
 //  PAGE ANIMATOR
 // ═══════════════════════════════════════════════════════════════════════════
 
-class _PageAnimator extends StatefulWidget {
-  const _PageAnimator({required this.child});
-  final Widget child;
-
-  @override
-  State<_PageAnimator> createState() => _PageAnimatorState();
-}
-
-class _PageAnimatorState extends State<_PageAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    _anim.forward();
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  REPLACEMENT SHEET BODY

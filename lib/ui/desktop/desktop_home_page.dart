@@ -12,6 +12,7 @@ import '../widgets/playlist_import.dart';
 import '../widgets/playlist_reorder_scope.dart';
 import '../widgets/reorderable_playlist_card.dart';
 import 'design/dimens.dart';
+import '../effects/motion.dart';
 
 class DesktopHomePage extends ConsumerWidget {
   const DesktopHomePage({super.key, required this.onOpenPlaylist});
@@ -341,10 +342,10 @@ class _PlaylistCardState extends State<_PlaylistCard> {
             Expanded(
               child: AnimatedScale(
                 scale: _isHovered ? 1.03 : 1.0,
-                duration: const Duration(milliseconds: 180),
+                duration: Motion.duration(context, MotionDurations.short),
                 curve: Curves.easeOutCubic,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: Motion.duration(context, MotionDurations.short),
                   curve: Curves.easeOut,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(Dimens.radiusCard),
@@ -361,7 +362,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                           top: 6,
                           right: 6,
                           child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 140),
+                            duration: Motion.duration(context, MotionDurations.tapPulse),
                             opacity: _isHovered ? 1.0 : 0.0,
                             child: GestureDetector(
                               onTapDown: (d) =>
@@ -543,10 +544,10 @@ class _NewPlaylistCardState extends State<_NewPlaylistCard> {
             Expanded(
               child: AnimatedScale(
                 scale: _isPressed ? 0.97 : 1.0,
-                duration: const Duration(milliseconds: 120),
+                duration: Motion.duration(context, MotionDurations.faster),
                 curve: Curves.easeOut,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: Motion.duration(context, MotionDurations.short),
                   curve: Curves.easeOut,
                   decoration: BoxDecoration(
                     color: _isHovered
@@ -558,7 +559,7 @@ class _NewPlaylistCardState extends State<_NewPlaylistCard> {
                   child: Center(
                     child: AnimatedScale(
                       scale: iconScale,
-                      duration: const Duration(milliseconds: 160),
+                      duration: Motion.duration(context, MotionDurations.quick),
                       curve: Curves.easeOutCubic,
                       child: Icon(
                         Icons.add_rounded,

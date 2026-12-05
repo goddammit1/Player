@@ -11,7 +11,9 @@ import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../core/providers.dart';
 import '../../l10n/display_text.dart';
+import '../../effects/motion.dart';
 import 'layout/player_layout_reference.dart';
+import 'seek_haptic_gate.dart';
 
 class PlayerProgressBar extends ConsumerStatefulWidget {
   const PlayerProgressBar({
@@ -34,14 +36,18 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
 
   late final AnimationController _thumbAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 50),
+    duration: MotionDurations.progressThumb,
     value: 0,
   );
 
-  double _lastHapticFraction = -1.0;
-  static const double _hapticStep = 0.015;
-  static const int _hapticCooldownMs = 40;
-  DateTime? _lastHapticTime;
+  final SeekHapticGate _hapticGate = SeekHapticGate();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _thumbAnim.duration =
+        Motion.duration(context, MotionDurations.progressThumb);
+  }
 
   @override
   void dispose() {
@@ -49,20 +55,10 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
     super.dispose();
   }
 
-  void _maybeHaptic(double currentFraction) {
-    final enabled = ref.read(vibrationEnabledProvider);
-    if (!enabled) return;
-    final now = DateTime.now();
-    if (_lastHapticTime != null) {
-      final elapsed = now.difference(_lastHapticTime!).inMilliseconds;
-      if (elapsed < _hapticCooldownMs) return;
-    }
-
-    if ((currentFraction - _lastHapticFraction).abs() >= _hapticStep) {
-      _lastHapticFraction = currentFraction;
-      _lastHapticTime = now;
-      HapticHelper.microTick(ref: ref);
-    }
+  void _maybeHaptic(double fraction) {
+    if (!ref.read(vibrationEnabledProvider)) return;
+    if (!_hapticGate.shouldFire(fraction, DateTime.now())) return;
+    HapticHelper.microTick(ref: ref);
   }
 
   @override
@@ -107,7 +103,7 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                       behavior: HitTestBehavior.opaque,
                       onHorizontalDragStart: (d) {
                         _thumbAnim.forward();
-                        _lastHapticFraction = -1.0;
+                        _hapticGate.reset();
                       },
                       onHorizontalDragUpdate: (d) {
                         final newFraction = (d.localPosition.dx / width).clamp(
@@ -130,12 +126,12 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                         }
                         setState(() {
                           _dragFraction = null;
-                          _lastHapticFraction = -1.0;
+                          _hapticGate.reset();
                         });
                       },
                       onTapDown: (d) {
                         _thumbAnim.forward();
-                        _lastHapticFraction = -1.0;
+                        _hapticGate.reset();
                       },
                       onTapUp: (d) {
                         _thumbAnim.reverse();
@@ -149,14 +145,14 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                         HapticHelper.light(ref: ref);
                         setState(() {
                           _dragFraction = null;
-                          _lastHapticFraction = -1.0;
+                          _hapticGate.reset();
                         });
                       },
                       onTapCancel: () {
                         _thumbAnim.reverse();
                         setState(() {
                           _dragFraction = null;
-                          _lastHapticFraction = -1.0;
+                          _hapticGate.reset();
                         });
                       },
                       child: Container(
@@ -340,8 +336,9 @@ class PlayerSplitTrackPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PlayerSplitTrackPainter old) {
+    // `repaint: thumbAnim` уже подписывает painter на каждый кадр: сравнивать
+    // value здесь не нужно и даже вредно — решение принимает listenable.
     return old.fraction != fraction ||
-        old.thumbAnim.value != thumbAnim.value ||
         old.colors != colors ||
         old.inset != inset;
   }

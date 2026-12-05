@@ -18,6 +18,8 @@ import '../../core/providers.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../l10n/l10n.dart';
 import '../widgets/back_button.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
 import 'about_page.dart';
@@ -35,7 +37,7 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(animatedPaletteProvider);
 
-    return _PageAnimator(
+    return PageEntrance(
       child: Stack(
         children: [
           Scaffold(
@@ -216,28 +218,30 @@ class _SectionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      minVerticalPadding: 16,
-      leading: Icon(icon, color: colors.textPrimary, size: 24),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: colors.textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
+    return GlassPressable(
+      child: ListTile(
+        minVerticalPadding: 16,
+        leading: Icon(icon, color: colors.textPrimary, size: 24),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
         ),
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(
-          top: 4,
-        ), // ← отступ между title и subtitle
-        child: Text(
-          subtitle,
-          style: TextStyle(color: colors.textSecondary, fontSize: 14),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(
+            top: 4,
+          ), // ← отступ между title и subtitle
+          child: Text(
+            subtitle,
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
+          ),
         ),
+        trailing: Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
+        onTap: onTap,
       ),
-      trailing: Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
-      onTap: onTap,
     );
   }
 }
@@ -245,55 +249,3 @@ class _SectionTile extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════════════
 //  SHARED ANIMATOR
 // ═══════════════════════════════════════════════════════════════════
-
-class _PageAnimator extends StatefulWidget {
-  const _PageAnimator({required this.child});
-  final Widget child;
-
-  @override
-  State<_PageAnimator> createState() => _PageAnimatorState();
-}
-
-class _PageAnimatorState extends State<_PageAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _anim.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}

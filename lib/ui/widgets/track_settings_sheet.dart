@@ -24,6 +24,7 @@ import '../../sources/soulseek_source.dart';
 import 'artwork.dart';
 import 'byte_format.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/motion.dart';
 import '../pages/downloads_page.dart';
 import 'track_details_sheet.dart';
 import 'sleep_timer_sheet.dart'; // <--- НОВЫЙ ИМПОРТ
@@ -512,9 +513,16 @@ class _BoostSliderState extends ConsumerState<BoostSlider>
 
   late final AnimationController _thumbAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 50),
+    duration: MotionDurations.progressThumb,
     value: 0,
   );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _thumbAnim.duration =
+        Motion.duration(context, MotionDurations.progressThumb);
+  }
 
   @override
   void dispose() {

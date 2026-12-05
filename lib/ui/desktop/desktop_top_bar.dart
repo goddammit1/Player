@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
 import 'design/dimens.dart';
 import 'soulseek_downloads_indicator.dart';
+import '../effects/motion.dart';
 
 /// Верхняя зона: круглая кнопка логотипа + широкая капсула поиска с динамической темой.
 class DesktopTopBar extends ConsumerStatefulWidget {
@@ -293,7 +294,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     return GestureDetector(
       onTap: () => _focus.requestFocus(),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: Motion.duration(context, MotionDurations.standard),
         curve: Curves.easeOutCubic,
         height: Dimens.topBarHeight,
         padding: const EdgeInsets.only(left: 24, right: 8),
@@ -462,7 +463,7 @@ class _ClearButtonState extends State<_ClearButton> {
             children: [
               // 1. Задний кружок 32x32 при наведении
               AnimatedOpacity(
-                duration: const Duration(milliseconds: 160),
+                duration: Motion.duration(context, MotionDurations.quick),
                 curve: Curves.easeOut,
                 opacity: _isHovered ? 1.0 : 0.0,
                 child: Container(
@@ -477,10 +478,10 @@ class _ClearButtonState extends State<_ClearButton> {
               // 2. Иконка с анимацией масштаба (+10% hover, 1.0 press) и цвета
               AnimatedScale(
                 scale: scale,
-                duration: const Duration(milliseconds: 140),
+                duration: Motion.duration(context, MotionDurations.tapPulse),
                 curve: Curves.easeOutCubic,
                 child: TweenAnimationBuilder<Color?>(
-                  duration: const Duration(milliseconds: 140),
+                  duration: Motion.duration(context, MotionDurations.tapPulse),
                   curve: Curves.easeOut,
                   tween: ColorTween(end: targetColor),
                   builder: (context, color, child) {

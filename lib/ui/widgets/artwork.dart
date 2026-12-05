@@ -10,6 +10,7 @@ import '../../core/artwork_helper.dart';
 import '../../core/artwork_image_provider.dart';
 import '../../core/providers.dart';
 import '../../sources/artwork_provider.dart';
+import '../effects/motion.dart';
 
 class Artwork extends ConsumerStatefulWidget {
   const Artwork({
@@ -129,7 +130,7 @@ class _ArtworkState extends ConsumerState<Artwork> {
                 size: size,
                 cacheSize: cacheSize,
                 aspectRatio: widget.aspectRatio,
-                fadeInDuration: const Duration(milliseconds: 100),
+                fadeInDuration: Motion.duration(context, MotionDurations.fadeIn),
                 placeholder: _Placeholder(colors: colors),
                 errorWidget: _Placeholder(colors: colors),
               )

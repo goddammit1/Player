@@ -39,6 +39,7 @@ import '../../../core/player_service_interface.dart';
 import '../../../core/providers/appearance_provider.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../l10n/l10n.dart';
+import '../../effects/motion.dart';
 import '../../lyrics_constants.dart';
 import '../../widgets/lyrics_editor_sheet.dart';
 
@@ -851,7 +852,7 @@ class _PlayerLyricsFieldState extends ConsumerState<PlayerLyricsField> {
                 bottom: inset,
                 child: AnimatedOpacity(
                   opacity: _actionButtonVisible ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: Motion.duration(context, MotionDurations.standard),
                   child: IgnorePointer(
                     key: const Key('lyrics_action_gate'),
                     ignoring: !_actionButtonVisible,
@@ -1414,6 +1415,10 @@ class _LyricsLineViewState extends State<_LyricsLineView>
   late final Ticker _ticker;
   Duration? _lastElapsed;
 
+  /// Слушатель для painter'а: создаётся один раз и обновляется только при
+  /// смене [widget.active] или [widget.clock], а не на каждом rebuild.
+  late Listenable _repaintScope;
+
   final Paint _fillPaint = Paint()..isAntiAlias = true;
   TextPainter? _fillPainter;
 
@@ -1442,6 +1447,7 @@ class _LyricsLineViewState extends State<_LyricsLineView>
     );
     _repaint = _LineRepaint();
     _ticker = createTicker(_onTick);
+    _repaintScope = _resolveRepaintScope();
 
     if (widget.active) widget.clock.addListener(_onClock);
     if (widget.active && widget.clock.playing && !widget.plain) {
@@ -1462,6 +1468,9 @@ class _LyricsLineViewState extends State<_LyricsLineView>
       } else {
         widget.clock.removeListener(_onClock);
       }
+    }
+    if (oldWidget.clock != widget.clock || oldWidget.active != widget.active) {
+      _repaintScope = _resolveRepaintScope();
     }
 
     if (oldWidget.role != widget.role) {
@@ -1621,6 +1630,9 @@ class _LyricsLineViewState extends State<_LyricsLineView>
 
   TextPainter? get currentFillPainter => _fillPainter;
 
+  Listenable _resolveRepaintScope() =>
+      widget.active ? Listenable.merge([_repaint, widget.clock]) : _repaint;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -1658,9 +1670,7 @@ class _LyricsLineViewState extends State<_LyricsLineView>
               widget.textDirection,
             );
 
-            final repaint = widget.active
-                ? Listenable.merge([_repaint, widget.clock])
-                : _repaint;
+            final repaint = _repaintScope;
 
             return CustomPaint(
               size: Size(width, height),

@@ -7,6 +7,8 @@ import '../../widgets/artwork.dart';
 import '../../widgets/byte_format.dart';
 import '../../widgets/soulseek_folder_sheet.dart';
 import '../../l10n/display_text.dart';
+import '../../effects/glass_pressable.dart';
+import '../../effects/glass_scroll_item.dart';
 
 /// Элемент выдачи поиска: трек или папка Soulseek (треки с общим
 /// `extra.folderKey`, см. SoulseekSource) — как карточки папок в Seeker.
@@ -167,115 +169,119 @@ class SearchFolderTileList extends StatelessWidget {
     final focus = targets.firstOrNull;
     final first = focus ?? tracks.first;
     final (title, subtitle) = _folderTitles(context, info, focus);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      decoration: BoxDecoration(
-        color: isPlaying ? colors.elevatedHi : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () =>
-              showSoulseekFolderSheet(context, tracks, targets: targets),
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                Stack(
+    return GlassScrollItem(
+      child: GlassPressable(
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          decoration: BoxDecoration(
+            color: isPlaying ? colors.elevatedHi : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () =>
+                  showSoulseekFolderSheet(context, tracks, targets: targets),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
                   children: [
-                    Artwork(
-                      url: info.artworkUrl,
-                      trackId: first.id,
-                      artist: first.artist,
-                      title: first.title,
-                      size: 54,
-                      borderRadius: 10,
-                    ),
-                    Positioned(
-                      right: 3,
-                      bottom: 3,
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(5),
+                    Stack(
+                      children: [
+                        Artwork(
+                          url: info.artworkUrl,
+                          trackId: first.id,
+                          artist: first.artist,
+                          title: first.title,
+                          size: 54,
+                          borderRadius: 10,
                         ),
-                        child: const Icon(
-                          Icons.folder_rounded,
-                          size: 12,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.hub_rounded,
-                            size: 11,
-                            color: colors.textTertiary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              _folderMeta(context, info, tracks.length),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.textTertiary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        Positioned(
+                          right: 3,
+                          bottom: 3,
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(5),
                             ),
+                            child: const Icon(
+                              Icons.folder_rounded,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.hub_rounded,
+                                size: 11,
+                                color: colors.textTertiary,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _folderMeta(context, info, tracks.length),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colors.textTertiary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      onPressed: onPlay,
+                      icon: Icon(
+                        Icons.play_circle_fill_rounded,
+                        color: colors.textPrimary,
+                      ),
+                      iconSize: 30,
+                      tooltip: focus == null
+                          ? context.l10n.playFolder
+                          : context.l10n.play,
+                    ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: onPlay,
-                  icon: Icon(
-                    Icons.play_circle_fill_rounded,
-                    color: colors.textPrimary,
-                  ),
-                  iconSize: 30,
-                  tooltip: focus == null
-                      ? context.l10n.playFolder
-                      : context.l10n.play,
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -311,127 +317,132 @@ class SearchFolderTileGrid extends StatelessWidget {
     final first = focus ?? tracks.first;
     final (title, subtitle) = _folderTitles(context, info, focus);
     final radius = SmoothBorderRadius(cornerRadius: 40, cornerSmoothing: 1.0);
-    return GestureDetector(
-      onTap: () => showSoulseekFolderSheet(context, tracks, targets: targets),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final side = constraints.maxWidth;
-          return ClipSmoothRect(
-            radius: radius,
-            child: Stack(
-              children: [
-                Artwork(
-                  url: info.artworkUrl,
-                  trackId: first.id,
-                  artist: first.artist,
-                  title: first.title,
-                  size: side,
-                  borderRadius: 0,
-                ),
-                const Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0x00161616),
-                          Color(0x00161616),
-                          Color(0x80161616),
-                          Color(0xCC161616),
-                        ],
-                        stops: [0.0, 0.35, 0.65, 1.0],
-                      ),
+    return GlassScrollItem(
+      child: GlassPressable(
+        child: GestureDetector(
+          onTap: () =>
+              showSoulseekFolderSheet(context, tracks, targets: targets),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final side = constraints.maxWidth;
+              return ClipSmoothRect(
+                radius: radius,
+                child: Stack(
+                  children: [
+                    Artwork(
+                      url: info.artworkUrl,
+                      trackId: first.id,
+                      artist: first.artist,
+                      title: first.title,
+                      size: side,
+                      borderRadius: 0,
                     ),
-                  ),
-                ),
-                if (isPlaying)
-                  Positioned.fill(
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.3),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.equalizer_rounded,
-                        color: colors.textPrimary,
-                        size: 28,
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  right: 10,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.folder_rounded,
-                            size: 10,
-                            color: Colors.white,
+                    const Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x00161616),
+                              Color(0x00161616),
+                              Color(0x80161616),
+                              Color(0xCC161616),
+                            ],
+                            stops: [0.0, 0.35, 0.65, 1.0],
                           ),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              _folderMeta(context, info, tracks.length),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                        ),
+                      ),
+                    ),
+                    if (isPlaying)
+                      Positioned.fill(
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.3),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.equalizer_rounded,
+                            color: colors.textPrimary,
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 10,
+                      left: 10,
+                      right: 10,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.folder_rounded,
+                                size: 10,
                                 color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
                               ),
-                            ),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  _folderMeta(context, info, tracks.length),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 24,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 24,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 12,
-                  child: Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 10,
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 12,
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 10,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }

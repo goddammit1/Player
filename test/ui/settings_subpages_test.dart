@@ -28,6 +28,7 @@ import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/pages/about_page.dart';
+import 'package:player/ui/pages/animations_page.dart';
 import 'package:player/ui/pages/appearance_page.dart';
 import 'package:player/ui/pages/backup_page.dart';
 import 'package:player/ui/pages/network_page.dart';
@@ -430,6 +431,30 @@ void main() {
         expect(find.byType(SettingsPage), findsOneWidget);
       },
     );
+
+    testWidgets('Animations tile on AppearancePage opens AnimationsPage', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(wrap(const AppearancePage()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Animations'), findsOneWidget);
+      await tester.ensureVisible(find.text('Animations'));
+      await tester.tap(find.text('Animations'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AnimationsPage), findsOneWidget);
+      expect(find.text('Tap animation'), findsOneWidget);
+      for (final label in ['Slow', 'Normal', 'Fast', 'Smooth']) {
+        expect(find.text(label), findsWidgets, reason: label);
+      }
+
+      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppearancePage), findsOneWidget);
+    });
 
     testWidgets('Backup tile opens BackupPage; back returns to settings', (
       tester,

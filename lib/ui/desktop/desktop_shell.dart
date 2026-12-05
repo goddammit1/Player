@@ -16,6 +16,7 @@ import 'desktop_home_page.dart';
 import 'desktop_top_bar.dart';
 import 'desktop_ui_state.dart';
 import 'queue_panel.dart';
+import '../effects/motion.dart';
 
 enum DesktopSection {
   playlists(Icons.library_music_rounded),
@@ -167,7 +168,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     bottom: 0,
                     right: 0,
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                      duration: Motion.duration(context, MotionDurations.sheetClose),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (child, animation) => SlideTransition(
@@ -273,7 +274,7 @@ class _CompactNavItemState extends State<_CompactNavItem>
     super.initState();
     _selectAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: MotionDurations.sheetFull,
       value: widget.selected ? 1.0 : 0.0,
     );
 
@@ -294,6 +295,13 @@ class _CompactNavItemState extends State<_CompactNavItem>
         reverseCurve: const Interval(0.0, 1.0, curve: Curves.easeIn),
       ),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _selectAnimController.duration =
+        Motion.duration(context, MotionDurations.sheetFull);
   }
 
   @override
@@ -351,7 +359,7 @@ class _CompactNavItemState extends State<_CompactNavItem>
                   children: [
                     // 1. Слой Hover-пилюли (56x32px, 50% прозрачности от elevatedHi)
                     AnimatedOpacity(
-                      duration: const Duration(milliseconds: 160),
+                      duration: Motion.duration(context, MotionDurations.quick),
                       curve: Curves.easeOut,
                       opacity: _isHovered ? 1.0 : 0.0,
                       child: Container(
@@ -392,7 +400,7 @@ class _CompactNavItemState extends State<_CompactNavItem>
                     // 3. Иконка с анимацией масштаба (hover -> 1.14, press -> 1.0)
                     AnimatedScale(
                       scale: iconScale,
-                      duration: const Duration(milliseconds: 140),
+                      duration: Motion.duration(context, MotionDurations.tapPulse),
                       curve: Curves.easeOutCubic,
                       child: Icon(
                         widget.section.icon,

@@ -16,6 +16,8 @@ import '../../../core/platform/haptic_helper.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../l10n/l10n.dart';
+import '../../effects/glass_pressable.dart';
+import '../../effects/motion.dart';
 import 'layout/player_layout_reference.dart';
 import 'play_pause_icon.dart';
 
@@ -47,14 +49,14 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   static const double _progressIndicatorSize = 24;
 
   // --- Длительности анимаций ---
-  static const Duration _animDurationLong = Duration(milliseconds: 500);
-  static const Duration _animDurationShort = Duration(milliseconds: 200);
-  static const Duration _pressDuration = Duration(milliseconds: 100);
-  static const Duration _releaseDuration = Duration(milliseconds: 450);
+  static const Duration _animDurationLong = MotionDurations.sheet;
+  static const Duration _animDurationShort = MotionDurations.standard;
+  static const Duration _pressDuration = MotionDurations.press;
+  static const Duration _releaseDuration = MotionDurations.release;
 
   /// Довод фазы нажатия до конца при быстром тапе (контроллер не успел
   /// дойти до expanded за [_pressDuration]).
-  static const Duration _pressCompleteDuration = Duration(milliseconds: 80);
+  static const Duration _pressCompleteDuration = MotionDurations.micro;
 
   /// Радиусы кнопки: круг (пауза) → «пилюля» (играет), как в MD3-плеере.
   static const double _playRadiusPaused = 32;
@@ -76,6 +78,14 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
     value: 0,
   );
 
+  /// Слушатель создаётся один раз. Иначе AnimatedBuilder на каждом кадре
+  /// нажатия отписывается от старого merge и подписывается на новый.
+  late final Listenable _pressAnimations = Listenable.merge([
+    _playAnim,
+    _prevAnim,
+    _nextAnim,
+  ]);
+
   bool _isPlayPressed = false;
   bool _isPrevPressed = false;
   bool _isNextPressed = false;
@@ -91,6 +101,14 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
       onError: (Object error) =>
           debugPrint('PlayerControls: position stream error: $error'),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _playAnim.duration = Motion.duration(context, _animDurationLong);
+    _prevAnim.duration = Motion.duration(context, _animDurationShort);
+    _nextAnim.duration = Motion.duration(context, _animDurationShort);
   }
 
   @override
@@ -111,7 +129,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   ) {
     if (!isPressed) {
       setPressed();
-      anim.animateTo(1, duration: _pressDuration, curve: Curves.easeInOutQuart);
+      anim.animateTo(
+        1,
+        duration: Motion.duration(context, _pressDuration),
+        curve: Curves.easeInOutQuart,
+      );
     }
   }
 
@@ -126,7 +148,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
       if (anim.value >= 0.999) {
         anim.animateTo(
           0,
-          duration: _releaseDuration,
+          duration: Motion.duration(context, _releaseDuration),
           curve: Curves.easeOutBack,
         );
       } else {
@@ -138,14 +160,14 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
         anim
             .animateTo(
               1.0,
-              duration: _pressCompleteDuration,
+              duration: Motion.duration(context, _pressCompleteDuration),
               curve: Curves.easeOutCubic,
             )
             .then((_) {
               if (!stillPressed()) {
                 anim.animateTo(
                   0,
-                  duration: _releaseDuration,
+                  duration: Motion.duration(context, _releaseDuration),
                   curve: Curves.easeOutBack,
                 );
               }
@@ -212,6 +234,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
     return Semantics(
       button: true,
       label: semanticLabel,
+      child: GlassPressable(
       child: Listener(
         onPointerDown: onPointerDown,
         onPointerUp: onPointerUp,
@@ -232,6 +255,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -264,7 +288,7 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
         final playing = st?.playing ?? false;
 
         return AnimatedBuilder(
-          animation: Listenable.merge([_playAnim, _prevAnim, _nextAnim]),
+          animation: _pressAnimations,
           builder: (context, _) {
             final playExpanded = _playAnim.value;
             final prevExpanded = _prevAnim.value;
@@ -326,44 +350,46 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
                       Semantics(
                         button: true,
                         label: playing ? context.l10n.pause : context.l10n.play,
-                        child: Listener(
-                          onPointerDown: _onPlayPointerDown,
-                          onPointerUp: _onPlayPointerUp,
-                          onPointerCancel: _onPlayPointerCancel,
-                          child: GestureDetector(
-                            onTap: () {
-                              playing
-                                  ? widget.player.pause()
-                                  : widget.player.play();
-                              HapticHelper.medium(ref: ref);
-                            },
-                            child: Material(
-                              color: widget.colors.elevatedHi,
-                              // Радиус меняется мгновенно вместе со статусом — без
-                              // задержки морфа, как и было изначально.
-                              borderRadius: BorderRadius.circular(
+                        child: GlassPressable(
+                          child: Listener(
+                            onPointerDown: _onPlayPointerDown,
+                            onPointerUp: _onPlayPointerUp,
+                            onPointerCancel: _onPlayPointerCancel,
+                            child: GestureDetector(
+                              onTap: () {
                                 playing
-                                    ? _playRadiusPlaying
-                                    : _playRadiusPaused,
-                              ),
-                              child: SizedBox(
-                                width: playWidth,
-                                height: _buttonHeight,
-                                child: Center(
-                                  child: loading
-                                      ? SizedBox(
-                                          width: _progressIndicatorSize,
-                                          height: _progressIndicatorSize,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.4,
+                                    ? widget.player.pause()
+                                    : widget.player.play();
+                                HapticHelper.medium(ref: ref);
+                              },
+                              child: Material(
+                                color: widget.colors.elevatedHi,
+                                // Радиус меняется мгновенно вместе со статусом — без
+                                // задержки морфа, как и было изначально.
+                                borderRadius: BorderRadius.circular(
+                                  playing
+                                      ? _playRadiusPlaying
+                                      : _playRadiusPaused,
+                                ),
+                                child: SizedBox(
+                                  width: playWidth,
+                                  height: _buttonHeight,
+                                  child: Center(
+                                    child: loading
+                                        ? SizedBox(
+                                            width: _progressIndicatorSize,
+                                            height: _progressIndicatorSize,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.4,
+                                              color: widget.colors.textPrimary,
+                                            ),
+                                          )
+                                        : PlayPauseIcon(
+                                            playing: playing,
                                             color: widget.colors.textPrimary,
+                                            size: _morphIconSize,
                                           ),
-                                        )
-                                      : PlayPauseIcon(
-                                          playing: playing,
-                                          color: widget.colors.textPrimary,
-                                          size: _morphIconSize,
-                                        ),
+                                  ),
                                 ),
                               ),
                             ),

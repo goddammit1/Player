@@ -15,6 +15,7 @@ import 'artwork.dart';
 import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
 import '../../models/track.dart';
+import '../effects/motion.dart';
 
 String _formatDuration(Duration? d) {
   if (d == null) return '--:--';
@@ -31,16 +32,25 @@ String _formatDuration(Duration? d) {
 }
 
 class QueueSheetController extends ChangeNotifier {
-  QueueSheetController({required this.vsync}) {
+  QueueSheetController({
+    required this.vsync,
+    this.scaleDuration = _identity,
+  }) {
     _anim = AnimationController(
       vsync: vsync,
-      duration: const Duration(milliseconds: 500),
+      duration: scaleDuration(MotionDurations.sheet),
       value: 0,
     )..addListener(notifyListeners);
   }
 
   final TickerProvider vsync;
   late final AnimationController _anim;
+
+  /// Масштаб длительностей из MotionScope. Контроллер не виджет, поэтому
+  /// функцию передаёт владелец (PlayerContent) в didChangeDependencies.
+  Duration Function(Duration) scaleDuration;
+
+  static Duration _identity(Duration duration) => duration;
 
   static const double partPosition = 0.62;
   static const double fullThreshold = 0.82;
@@ -51,19 +61,19 @@ class QueueSheetController extends ChangeNotifier {
 
   void openPart() => _anim.animateTo(
     partPosition,
-    duration: const Duration(milliseconds: 280),
+    duration: scaleDuration(MotionDurations.sheetPart),
     curve: Curves.easeOutCubic,
   );
 
   void openFull() => _anim.animateTo(
     1,
-    duration: const Duration(milliseconds: 240),
+    duration: scaleDuration(MotionDurations.sheetFull),
     curve: Curves.easeOutCubic,
   );
 
   void close() => _anim.animateTo(
     0,
-    duration: const Duration(milliseconds: 220),
+    duration: scaleDuration(MotionDurations.sheetClose),
     curve: Curves.easeOutCubic,
   );
 
@@ -133,9 +143,28 @@ class QueueSheet extends ConsumerWidget {
     final topInset = media.padding.top;
     final bottomInset = media.padding.bottom;
 
+    // Заголовок и список строятся один раз на изменение темы/очереди.
+    // Драг шторки обновляет только геометрию в _QueueBody.
+    final staticChild = _QueueStatic(
+      header: _Header(
+        player: player,
+        controller: controller,
+        colors: colors,
+      ),
+      list: _QueueList(
+        vibrationEnabled: enabled,
+        controller: controller,
+        player: player,
+        bottomInset: bottomInset,
+        maxHeight: maxHeight,
+        colors: colors,
+      ),
+    );
+
     return AnimatedBuilder(
       animation: controller,
-      builder: (context, _) {
+      child: staticChild,
+      builder: (context, staticChild) {
         final t = controller.value;
         final isClosed = t <= 0.001;
 
@@ -178,12 +207,10 @@ class QueueSheet extends ConsumerWidget {
                     child: Opacity(
                       opacity: contentOpacity,
                       child: _QueueBody(
-                        vibrationEnabled: enabled,
+                        staticChild: staticChild! as _QueueStatic,
                         controller: controller,
-                        player: player,
                         maxHeight: maxHeight,
                         topInset: topInset,
-                        bottomInset: bottomInset,
                         colors: colors,
                       ),
                     ),
@@ -198,23 +225,31 @@ class QueueSheet extends ConsumerWidget {
   }
 }
 
+/// Уже построенные тяжёлые части шторки. Передаются через `child`
+/// AnimatedBuilder, чтобы кадры драга их не пересобирали.
+class _QueueStatic extends StatelessWidget {
+  const _QueueStatic({required this.header, required this.list});
+
+  final Widget header;
+  final Widget list;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 class _QueueBody extends StatelessWidget {
   const _QueueBody({
-    required this.vibrationEnabled,
+    required this.staticChild,
     required this.controller,
-    required this.player,
     required this.maxHeight,
     required this.topInset,
-    required this.bottomInset,
     required this.colors,
   });
 
+  final _QueueStatic staticChild;
   final QueueSheetController controller;
-  final bool vibrationEnabled;
-  final PlayerServiceInterface player;
   final double maxHeight;
   final double topInset;
-  final double bottomInset;
   final dynamic colors;
 
   @override
@@ -265,22 +300,9 @@ class _QueueBody extends StatelessWidget {
                       Padding(
                         // ← убрали GestureDetector, оставили Padding
                         padding: EdgeInsets.only(top: topPad),
-                        child: _Header(
-                          player: player,
-                          controller: controller,
-                          colors: colors,
-                        ),
+                        child: staticChild.header,
                       ),
-                      Expanded(
-                        child: _QueueList(
-                          vibrationEnabled: vibrationEnabled,
-                          controller: controller,
-                          player: player,
-                          bottomInset: bottomInset,
-                          maxHeight: maxHeight,
-                          colors: colors,
-                        ),
-                      ),
+                      Expanded(child: staticChild.list),
                     ],
                   ),
                 ),
@@ -600,7 +622,7 @@ class _QueueListState extends State<_QueueList> {
 
     _scrollController.animateTo(
       clampedOffset,
-      duration: const Duration(milliseconds: 300),
+      duration: Motion.duration(context, MotionDurations.page),
       curve: Curves.easeOutCubic,
     );
   }
@@ -930,8 +952,8 @@ class _DismissibleQueueTileState extends ConsumerState<_DismissibleQueueTile> {
     return Dismissible(
       key: widget.key!,
       direction: DismissDirection.endToStart,
-      movementDuration: const Duration(milliseconds: 200),
-      resizeDuration: const Duration(milliseconds: 200),
+      movementDuration: Motion.duration(context, MotionDurations.standard),
+      resizeDuration: Motion.duration(context, MotionDurations.standard),
       onUpdate: _onUpdate,
       background: Container(
         alignment: Alignment.centerRight,

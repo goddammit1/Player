@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../effects/motion.dart';
 import 'playlist_reorder_scope.dart';
 
 /// Обёртка карточки плейлиста: long-press drag + drop-target + «живой»
@@ -43,7 +44,7 @@ class ReorderablePlaylistCard extends StatelessWidget {
   final void Function(int oldIndex, int newIndex) onReorder;
 
   /// Длительность анимации сдвига соседних карточек при preview.
-  static const Duration shiftDuration = Duration(milliseconds: 200);
+  static const Duration shiftDuration = MotionDurations.standard;
 
   /// Целевой сдвиг этой карточки в ДОЛЯХ размера ячейки с учётом
   /// зазоров: `Offset.zero`, если сдвига нет. Логика «разъезжания»:
@@ -155,7 +156,7 @@ class ReorderablePlaylistCard extends StatelessWidget {
             // привязки к абсолютным пикселям (spacing учтён в долях).
             return AnimatedSlide(
               offset: translation,
-              duration: shiftDuration,
+              duration: Motion.duration(context, shiftDuration),
               curve: Curves.easeOutCubic,
               child: LongPressDraggable<int>(
                 data: index,
@@ -172,7 +173,7 @@ class ReorderablePlaylistCard extends StatelessWidget {
                 onDragEnd: (_) => scope?.endDrag(),
                 onDraggableCanceled: (_, _) => scope?.endDrag(),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
+                  duration: Motion.duration(context, MotionDurations.faster),
                   decoration: highlighted
                       ? BoxDecoration(
                           border: Border.all(

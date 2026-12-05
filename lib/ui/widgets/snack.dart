@@ -15,6 +15,7 @@ void showSnack(BuildContext context, String message) {
   m.showSnackBar(
     SnackBar(
       content: Text(message),
+      // Не motion-длительность: время показа snackbar.
       duration: const Duration(milliseconds: 1200),
     ),
   );

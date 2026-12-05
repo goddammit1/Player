@@ -104,7 +104,7 @@ PlayerLayoutPlayback _playback(_FakePlayer player) {
   );
 }
 
-Widget _host(Widget child) {
+Widget _host(Widget child, {double height = 720}) {
   return ProviderScope(
     overrides: [
       vibrationEnabledProvider.overrideWith(
@@ -112,7 +112,9 @@ Widget _host(Widget child) {
       ),
     ],
     child: MaterialApp(
-      home: Scaffold(body: SizedBox(width: 360, height: 720, child: child)),
+      home: Scaffold(
+        body: SizedBox(width: 360, height: height, child: child),
+      ),
     ),
   );
 }
@@ -2288,4 +2290,46 @@ void main() {
     await tester.pump();
     expect(toggles, 1);
   });
+
+  testWidgets(
+    'custom composition stays pinned to the bottom when the viewport grows',
+    (tester) async {
+      // Режим системной навигации меняет высоту безопасной области: с
+      // панелью из трёх кнопок она на 48 dp меньше, чем с жестами. Нижний
+      // ряд не должен «всплывать» вверх и оставлять пустую полосу снизу.
+      final player = _FakePlayer();
+      final queueCtrl = QueueSheetController(vsync: tester);
+      addTearDown(queueCtrl.dispose);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      final more = find.byKey(const ValueKey('player_layout_element_more'));
+
+      for (final height in [692.0, 740.0]) {
+        await tester.pumpWidget(
+          _host(
+            PlayerLayoutCanvas(
+              layout: MobilePlayerLayoutTemplates.vertical(),
+              item: _item,
+              player: player,
+              colors: AppColors.fixed,
+              playback: _playback(player),
+              queueCtrl: queueCtrl,
+              lyricsActive: false,
+              onLyricsToggle: () {},
+            ),
+            height: height,
+          ),
+        );
+        await tester.pump();
+
+        final viewport = tester.getRect(find.byType(PlayerLayoutCanvas));
+        expect(viewport.height, height);
+        expect(
+          tester.getRect(more).bottom,
+          closeTo(viewport.bottom, 0.5),
+          reason: 'viewport $height',
+        );
+      }
+    },
+  );
 }

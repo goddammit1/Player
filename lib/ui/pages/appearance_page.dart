@@ -14,7 +14,10 @@ import '../../core/providers.dart';
 import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
+import '../effects/glass_pressable.dart';
+import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
+import 'animations_page.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
 import 'player/layout/mobile_player_editor_page.dart';
@@ -27,7 +30,7 @@ class AppearancePage extends ConsumerWidget {
     final colors = ref.watch(animatedPaletteProvider);
     final themeMode = ref.watch(appThemeModeProvider);
 
-    return _AppearingPageAnimator(
+    return PageEntrance(
       child: Stack(
         children: [
           Scaffold(
@@ -104,11 +107,10 @@ class AppearancePage extends ConsumerWidget {
                           const SizedBox(height: 8),
                           _LyricsSection(colors: colors),
                           const SizedBox(height: 8),
-                          // Мини-плеер только на мобильных — стиль анимации
-                          // оверлея десктопу без надобности. Вибрации тоже.
+                          _AnimationsLink(colors: colors),
+                          const SizedBox(height: 8),
+                          // Мини-плеер и вибрации — только на мобильных.
                           if (!isDesktop) ...[
-                            _AnimationSection(colors: colors),
-                            const SizedBox(height: 8),
                             _PlayerEffectsSection(colors: colors),
                             const SizedBox(height: 8),
                             _HapticsSection(colors: colors),
@@ -462,120 +464,6 @@ class _LanguageOption extends StatelessWidget {
 }
 
 // =====================================================================
-//  ANIMATION SECTION (Fade / Morphing)
-// =====================================================================
-
-typedef _AnimationOptionData = ({
-  PlayerOverlayAnimation style,
-  String label,
-  String description,
-  IconData icon,
-});
-
-List<_AnimationOptionData> _animationOptions(AppLocalizations l10n) => [
-  (
-    style: PlayerOverlayAnimation.fade,
-    label: l10n.animationFade,
-    description: l10n.animationFadeDescription,
-    icon: Icons.opacity_outlined,
-  ),
-  (
-    style: PlayerOverlayAnimation.morphing,
-    label: l10n.animationMorphing,
-    description: l10n.animationMorphingDescription,
-    icon: Icons.open_in_full_rounded,
-  ),
-];
-
-class _AnimationSection extends ConsumerWidget {
-  const _AnimationSection({required this.colors});
-  final dynamic colors;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(playerOverlayAnimationProvider);
-    final options = _animationOptions(context.l10n);
-    final selected = options.firstWhere((o) => o.style == style);
-
-    return _Section(
-      title: context.l10n.appearanceAnimation,
-      colors: colors,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.appearancePlayerOpening,
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                height: 44,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: colors.elevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: colors.outline, width: 1),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ViewModeOption(
-                        label: options[0].label,
-                        icon: options[0].icon,
-                        isSelected: style == options[0].style,
-                        onTap: () => ref
-                            .read(playerOverlayAnimationProvider.notifier)
-                            .set(options[0].style),
-                        colors: colors,
-                      ),
-                    ),
-                    VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: colors.outline,
-                      indent: 8,
-                      endIndent: 8,
-                    ),
-                    Expanded(
-                      child: _ViewModeOption(
-                        label: options[1].label,
-                        icon: options[1].icon,
-                        isSelected: style == options[1].style,
-                        onTap: () => ref
-                            .read(playerOverlayAnimationProvider.notifier)
-                            .set(options[1].style),
-                        colors: colors,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                selected.description,
-                style: TextStyle(
-                  color: colors.textTertiary,
-                  fontSize: 12,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-// =====================================================================
 //  COLOR INTENSITY SECTION (Classic / Perceptual / Blur)
 // =====================================================================
 
@@ -802,40 +690,42 @@ class _ViewModeOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: isSelected ? colors.textPrimary : colors.textTertiary,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: isSelected
-                          ? colors.textPrimary
-                          : colors.textTertiary,
-                      fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
+    return GlassPressable(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: isSelected ? colors.textPrimary : colors.textTertiary,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: isSelected
+                            ? colors.textPrimary
+                            : colors.textTertiary,
+                        fontSize: 14,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1163,6 +1053,45 @@ class _HapticsSection extends ConsumerWidget {
 }
 
 // =====================================================================
+//  LINK TO ANIMATIONS PAGE
+// =====================================================================
+
+class _AnimationsLink extends StatelessWidget {
+  const _AnimationsLink({required this.colors});
+  final dynamic colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Section(
+      title: 'More',
+      colors: colors,
+      children: [
+        GlassPressable(
+          child: ListTile(
+            leading: Icon(Icons.animation_rounded, color: colors.textPrimary),
+            title: Text(
+              'Animations',
+              style: TextStyle(color: colors.textPrimary),
+            ),
+            subtitle: Text(
+              'Tap motion, speed and player transitions',
+              style: TextStyle(color: colors.textSecondary),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: colors.textTertiary,
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const AnimationsPage())),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// =====================================================================
 //  SHARED WIDGETS
 // =====================================================================
 
@@ -1217,16 +1146,18 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 60,
+            height: 60,
+            child: Icon(icon, color: colors.textPrimary, size: 28),
+          ),
         ),
       ),
     );
@@ -1236,55 +1167,3 @@ class _CircleButton extends StatelessWidget {
 // =====================================================================
 //  SHARED ANIMATOR (по образцу остальных страниц)
 // =====================================================================
-
-class _AppearingPageAnimator extends StatefulWidget {
-  const _AppearingPageAnimator({required this.child});
-  final Widget child;
-
-  @override
-  State<_AppearingPageAnimator> createState() => _AppearingPageAnimatorState();
-}
-
-class _AppearingPageAnimatorState extends State<_AppearingPageAnimator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _slide;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _slide = Tween<double>(
-      begin: 10,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
-    _fade = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _anim.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) => Transform.translate(
-        offset: Offset(0, _slide.value),
-        child: Opacity(opacity: _fade.value, child: widget.child),
-      ),
-    );
-  }
-}

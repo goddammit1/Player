@@ -387,3 +387,351 @@ class AmbientGlowEnabledNotifier extends StateNotifier<bool> {
   /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
   Future<void> reload() => _load();
 }
+
+/// Плавное сжатие кнопок и карточек при нажатии (Glass Touch, этап 1).
+///
+/// По умолчанию выключено: эффект заметно меняет ощущение интерфейса,
+/// поэтому пользователь включает его осознанно в Appearance.
+final tapAnimationEnabledProvider =
+    StateNotifierProvider<TapAnimationEnabledNotifier, bool>((ref) {
+      return TapAnimationEnabledNotifier();
+    });
+
+class TapAnimationEnabledNotifier extends StateNotifier<bool> {
+  TapAnimationEnabledNotifier() : super(false) {
+    _ready = _load();
+  }
+
+  /// Тестовый конструктор: инициализирует состояние без чтения БД.
+  @visibleForTesting
+  TapAnimationEnabledNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'tap_animation_enabled';
+
+  Future<void> _load() async {
+    final raw = await AppDatabase.instance.getSetting(_key);
+    if (raw != null) state = raw == 'true' || raw == '1';
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    if (state == enabled) return;
+    state = enabled;
+    await AppDatabase.instance.setSetting(_key, enabled.toString());
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Глобальная скорость анимаций (как `speed` в Glass Touch).
+///
+/// Множитель применяется к длительностям: Fast ускоряет анимацию,
+/// Smooth — замедляет. Значение хранится в таблице settings.
+enum AnimationSpeed {
+  fast(0.7),
+  normal(1.0),
+  smooth(1.5);
+
+  const AnimationSpeed(this.multiplier);
+
+  final double multiplier;
+}
+
+final animationSpeedProvider =
+    StateNotifierProvider<AnimationSpeedNotifier, AnimationSpeed>((ref) {
+      return AnimationSpeedNotifier();
+    });
+
+class AnimationSpeedNotifier extends StateNotifier<AnimationSpeed> {
+  /// По умолчанию Fast — так просили для стеклянных нажатий.
+  AnimationSpeedNotifier() : super(AnimationSpeed.fast) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  AnimationSpeedNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'animation_speed';
+
+  Future<void> _load() async {
+    final saved = await AppDatabase.instance.getSetting(_key);
+    if (saved != null) {
+      state = AnimationSpeed.values.firstWhere(
+        (e) => e.name == saved,
+        orElse: () => AnimationSpeed.fast,
+      );
+    }
+  }
+
+  Future<void> set(AnimationSpeed value) async {
+    if (state == value) return;
+    state = value;
+    await AppDatabase.instance.setSetting(_key, value.name);
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Анимация появления строк списка при прокрутке (Material Expressive
+/// `list_enter`). Работает только на мобильных платформах.
+final scrollEntranceEnabledProvider =
+    StateNotifierProvider<ScrollEntranceEnabledNotifier, bool>((ref) {
+      return ScrollEntranceEnabledNotifier();
+    });
+
+class ScrollEntranceEnabledNotifier extends StateNotifier<bool> {
+  /// Включено по умолчанию на мобильных: это и есть новый эффект.
+  ScrollEntranceEnabledNotifier() : super(true) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  ScrollEntranceEnabledNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'scroll_entrance_enabled';
+
+  Future<void> _load() async {
+    final raw = await AppDatabase.instance.getSetting(_key);
+    if (raw != null) state = raw == 'true' || raw == '1';
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    if (state == enabled) return;
+    state = enabled;
+    await AppDatabase.instance.setSetting(_key, enabled.toString());
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Скорость именно анимации скролла, отдельно от глобальной Animation speed.
+/// Значения совпадают с MATERIAL-плагином: Плавно / Обычно / Быстро.
+enum ScrollEntranceSpeed {
+  slow(1.5),
+  normal(1.0),
+  fast(0.7);
+
+  const ScrollEntranceSpeed(this.multiplier);
+
+  final double multiplier;
+}
+
+final scrollEntranceSpeedProvider =
+    StateNotifierProvider<ScrollEntranceSpeedNotifier, ScrollEntranceSpeed>((
+      ref,
+    ) {
+      return ScrollEntranceSpeedNotifier();
+    });
+
+class ScrollEntranceSpeedNotifier extends StateNotifier<ScrollEntranceSpeed> {
+  /// «Плавно» — как в настройке motion-плагина для скролла.
+  ScrollEntranceSpeedNotifier() : super(ScrollEntranceSpeed.slow) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  ScrollEntranceSpeedNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'scroll_entrance_speed';
+
+  Future<void> _load() async {
+    final saved = await AppDatabase.instance.getSetting(_key);
+    if (saved != null) {
+      state = ScrollEntranceSpeed.values.firstWhere(
+        (e) => e.name == saved,
+        orElse: () => ScrollEntranceSpeed.slow,
+      );
+    }
+  }
+
+  Future<void> set(ScrollEntranceSpeed value) async {
+    if (state == value) return;
+    state = value;
+    await AppDatabase.instance.setSetting(_key, value.name);
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Сила пружины анимации скролла: натяжение overshoot-кривой и амплитуда.
+enum ScrollSpringStrength {
+  light(tension: 1.5, offset: 16, beginScale: 0.98),
+  medium(tension: 3.0, offset: 24, beginScale: 0.96),
+  strong(tension: 4.5, offset: 32, beginScale: 0.94);
+
+  const ScrollSpringStrength({
+    required this.tension,
+    required this.offset,
+    required this.beginScale,
+  });
+
+  /// Натяжение OvershootInterpolator — чем выше, тем сильнее отскок.
+  final double tension;
+
+  /// Стартовый сдвиг строки в пикселях.
+  final double offset;
+
+  /// Стартовый масштаб строки.
+  final double beginScale;
+}
+
+final scrollSpringStrengthProvider =
+    StateNotifierProvider<ScrollSpringStrengthNotifier, ScrollSpringStrength>((
+      ref,
+    ) {
+      return ScrollSpringStrengthNotifier();
+    });
+
+class ScrollSpringStrengthNotifier extends StateNotifier<ScrollSpringStrength> {
+  ScrollSpringStrengthNotifier() : super(ScrollSpringStrength.medium) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  ScrollSpringStrengthNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'scroll_spring_strength';
+
+  Future<void> _load() async {
+    final saved = await AppDatabase.instance.getSetting(_key);
+    if (saved != null) {
+      state = ScrollSpringStrength.values.firstWhere(
+        (e) => e.name == saved,
+        orElse: () => ScrollSpringStrength.medium,
+      );
+    }
+  }
+
+  Future<void> set(ScrollSpringStrength value) async {
+    if (state == value) return;
+    state = value;
+    await AppDatabase.instance.setSetting(_key, value.name);
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Тип движения анимации появления строк.
+enum ScrollEntranceMotion {
+  /// Пружинистое доезжание с лёгким перескоком.
+  spring,
+
+  /// Простое увеличение от уменьшенного размера до обычного.
+  grow;
+
+  bool get isSpring => this == ScrollEntranceMotion.spring;
+}
+
+final scrollEntranceMotionProvider =
+    StateNotifierProvider<ScrollEntranceMotionNotifier, ScrollEntranceMotion>((
+      ref,
+    ) {
+      return ScrollEntranceMotionNotifier();
+    });
+
+class ScrollEntranceMotionNotifier extends StateNotifier<ScrollEntranceMotion> {
+  ScrollEntranceMotionNotifier() : super(ScrollEntranceMotion.spring) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  ScrollEntranceMotionNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'scroll_entrance_motion';
+
+  Future<void> _load() async {
+    final saved = await AppDatabase.instance.getSetting(_key);
+    if (saved != null) {
+      state = ScrollEntranceMotion.values.firstWhere(
+        (e) => e.name == saved,
+        orElse: () => ScrollEntranceMotion.spring,
+      );
+    }
+  }
+
+  Future<void> set(ScrollEntranceMotion value) async {
+    if (state == value) return;
+    state = value;
+    await AppDatabase.instance.setSetting(_key, value.name);
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}
+
+/// Усиливать ли пружину при быстром скролле.
+final scrollVelocityBoostProvider =
+    StateNotifierProvider<ScrollVelocityBoostNotifier, bool>((ref) {
+      return ScrollVelocityBoostNotifier();
+    });
+
+class ScrollVelocityBoostNotifier extends StateNotifier<bool> {
+  ScrollVelocityBoostNotifier() : super(true) {
+    _ready = _load();
+  }
+
+  @visibleForTesting
+  ScrollVelocityBoostNotifier.seeded(super.initial) {
+    _ready = Future<void>.value();
+  }
+
+  @visibleForTesting
+  Future<void> get ready => _ready;
+  late final Future<void> _ready;
+
+  static const _key = 'scroll_velocity_boost';
+
+  Future<void> _load() async {
+    final raw = await AppDatabase.instance.getSetting(_key);
+    if (raw != null) state = raw == 'true' || raw == '1';
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    if (state == enabled) return;
+    state = enabled;
+    await AppDatabase.instance.setSetting(_key, enabled.toString());
+  }
+
+  /// Перечитывает значение из БД (нужно после импорта полного бэкапа).
+  Future<void> reload() => _load();
+}

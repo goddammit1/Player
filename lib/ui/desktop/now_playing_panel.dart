@@ -25,6 +25,7 @@ import '../widgets/track_settings_sheet.dart';
 import '../../l10n/l10n.dart';
 import '../l10n/display_text.dart';
 import 'design/dimens.dart';
+import '../effects/motion.dart';
 
 /// «SOURCE • QUALITY» для играющего трека; пустая строка — данных нет
 /// (никаких выдуманных значений по умолчанию).
@@ -353,7 +354,7 @@ class _HoverCoverState extends State<_HoverCover> {
               ),
               AnimatedOpacity(
                 opacity: _hovered ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 160),
+                duration: Motion.duration(context, MotionDurations.quick),
                 curve: Curves.easeOut,
                 child: IgnorePointer(
                   ignoring: !_hovered,
