@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/providers/soulseek_connection_provider.dart';
 import '../core/repositories/track_metadata_repository.dart';
 import '../models/track.dart';
 import '../sources/muzmo_source.dart';
@@ -82,8 +83,11 @@ class SearchState {
 }
 
 class SearchController extends StateNotifier<SearchState> {
-  SearchController({this.isolatedSourceIds = const {SoulseekSource.sourceId}})
-    : super(const SearchState()) {
+  SearchController({
+    this.isolatedSourceIds = const {SoulseekSource.sourceId},
+    bool Function()? isSoulseekOffline,
+  }) : _isSoulseekOffline = isSoulseekOffline,
+       super(const SearchState()) {
     // Переименование из шторки трека меняет плитки уже существующей выдачи
     // без нового поиска.
     _metadataSub = TrackMetadataRepository.instance.changes.listen(
@@ -101,6 +105,23 @@ class SearchController extends StateNotifier<SearchState> {
   /// источника инкрементирует его, чтобы stale-колбэки от старых futures
   /// не могли изменить актуальный state.
   int _searchGeneration = 0;
+  final bool Function()? _isSoulseekOffline;
+  Future<void> Function()? _pendingSoulseekSearch;
+
+  bool _deferSoulseekSearch(String sourceId, Future<void> Function() resume) {
+    if (sourceId != SoulseekSource.sourceId ||
+        _isSoulseekOffline?.call() != true) {
+      return false;
+    }
+    _pendingSoulseekSearch = resume;
+    return true;
+  }
+
+  void resumePendingSoulseekSearch() {
+    final resume = _pendingSoulseekSearch;
+    _pendingSoulseekSearch = null;
+    if (resume != null) unawaited(resume());
+  }
 
   /// Текущий выбранный источник (или [kAllSourcesId]).
   String get sourceId => state.sourceId;
@@ -210,6 +231,7 @@ class SearchController extends StateNotifier<SearchState> {
   }
 
   Future<void> search(String query, {String? sourceId}) async {
+    _pendingSoulseekSearch = null;
     // Отписка ДО новых подписок: если новый поиск тот же (смена чипа
     // «Все» → «Soulseek»), источник присоединит его к идущему P2P-поиску.
     _cancelActiveSearches();
@@ -240,6 +262,7 @@ class SearchController extends StateNotifier<SearchState> {
     // Хелпер: актуален ли ещё этот поиск (пользователь не сменил запрос
     // или источник за время сетевого запроса).
     bool isStale() =>
+        !mounted ||
         _searchGeneration != generation ||
         state.query != myQuery ||
         state.sourceId != useSource;
@@ -247,6 +270,8 @@ class SearchController extends StateNotifier<SearchState> {
     try {
       if (useSource == kAllSourcesId) {
         await _searchAll(myQuery, generation, isStale);
+      } else if (_deferSoulseekSearch(useSource, () => search(myQuery))) {
+        state = state.copyWith(results: const [], loading: false);
       } else {
         await _searchOne(useSource, myQuery, generation, isStale);
       }
@@ -614,12 +639,25 @@ class SearchController extends StateNotifier<SearchState> {
       apply(index, list);
     }
 
-    await Future.wait([for (var i = 0; i < sources.length; i++) run(i)]);
+    final searches = <Future<void>>[];
+    for (var index = 0; index < sources.length; index++) {
+      if (_deferSoulseekSearch(sources[index].id, () {
+        completed[index] = false;
+        if (isolated) state = state.copyWith(isolatedLoading: true);
+        return run(index);
+      })) {
+        // Пока нет соединения, этот источник не держит индикатор загрузки.
+        completed[index] = true;
+      } else {
+        searches.add(run(index));
+      }
+    }
+    await Future.wait(searches);
 
     // Все источники либо ответили, либо упали по таймауту.
     if (isStale()) return;
     if (isolated) {
-      state = state.copyWith(isolatedLoading: false);
+      state = state.copyWith(isolatedLoading: completed.contains(false));
     } else if (!firstResultShown) {
       // Ни один не ответил — сбрасываем loading и показываем пустой список.
       state = state.copyWith(results: const [], loading: false);
@@ -735,5 +773,8 @@ class SearchController extends StateNotifier<SearchState> {
 final searchProvider = StateNotifierProvider<SearchController, SearchState>((
   ref,
 ) {
-  return SearchController();
+  return SearchController(
+    isSoulseekOffline: () =>
+        soulseekNotConnected(ref.read(soulseekConnectionProvider)),
+  );
 });

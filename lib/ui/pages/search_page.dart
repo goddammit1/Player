@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../models/track.dart';
 import '../../search/source_failure.dart';
 import '../../search/source_failure_l10n.dart';
+import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
 import '../../l10n/app_localizations.dart';
@@ -128,6 +129,13 @@ class _SearchPageState extends ConsumerState<SearchPage>
   Widget build(BuildContext context) {
     final state = ref.watch(searchProvider);
     final searchCtl = ref.read(searchProvider.notifier);
+    // Поиск, отложенный из-за отсутствия соединения, повторяем сразу после
+    // подключения Soulseek.
+    ref.listen(soulseekConnectionProvider, (_, connection) {
+      if (connection.value?.state == SoulseekConnectionState.connected) {
+        searchCtl.resumePendingSoulseekSearch();
+      }
+    });
     final sources = SourceRegistry.instance.searchable;
     final currentSourceId = state.sourceId;
     final colors = ref.watch(animatedPaletteProvider);

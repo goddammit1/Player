@@ -11,6 +11,7 @@
 // результатов 0» и проверяет:
 //   1) иконки фильтров по-прежнему видны;
 //   2) тап по активному чипу возвращает источник на kAllSourcesId.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -217,6 +218,27 @@ class _FailingSource extends _EmptySource {
   @override
   Future<List<Track>> search(String query, {int limit = 20}) async {
     throw SocketException('offline');
+  }
+}
+
+class _RecordingSource extends _EmptySource {
+  _RecordingSource({required super.id, required super.displayName});
+
+  final queries = <String>[];
+  bool available = true;
+
+  @override
+  Future<List<Track>> search(String query, {int limit = 20}) async {
+    queries.add(query);
+    if (!available) return const [];
+    return [
+      Track(
+        id: '1',
+        sourceId: id,
+        title: '$displayName result',
+        artist: 'Test',
+      ),
+    ];
   }
 }
 
@@ -566,6 +588,74 @@ void main() {
       await tester.pump();
       expect(find.byType(SoulseekSettingsPage), findsNothing);
       expect(container.read(searchProvider).sourceId, search.kAllSourcesId);
+    });
+
+    testWidgets('connecting from the filter resumes the active query', (
+      tester,
+    ) async {
+      final regular = _RecordingSource(id: 'fake_a', displayName: 'Fake A');
+      final soulseek = _RecordingSource(id: 'soulseek', displayName: 'Soulseek')
+        ..available = false;
+      SourceRegistry.instance.register(regular);
+      SourceRegistry.instance.register(soulseek);
+      addTearDown(() async => await SourceRegistry.instance.disposeAll());
+
+      final connection = StreamController<SoulseekConnectionEvent?>();
+      addTearDown(connection.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerServiceProvider.overrideWithValue(_FakePlayer()),
+            soulseekConnectionProvider.overrideWith((ref) => connection.stream),
+          ],
+          child: const MaterialApp(
+            home: SearchPage(showNowPlayingOverlay: false),
+          ),
+        ),
+      );
+      connection.add(
+        const SoulseekConnectionEvent(
+          state: SoulseekConnectionState.disconnected,
+        ),
+      );
+      await tester.pump();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchPage)),
+      );
+      const query = 'Daft Punk';
+      await container.read(searchProvider.notifier).search(query);
+      await tester.pumpAndSettle();
+      final regularResults = container.read(searchProvider).results;
+      expect(regularResults.single.sourceId, regular.id);
+      expect(container.read(searchProvider).isolatedResults, isEmpty);
+
+      await tester.tap(find.byKey(soulseekChip));
+      await tester.pumpAndSettle();
+      expect(find.byType(SoulseekSettingsPage), findsOneWidget);
+
+      const connected = SoulseekConnectionEvent(
+        state: SoulseekConnectionState.connected,
+      );
+      soulseek.available = true;
+      connection.add(connected);
+      await tester.pump();
+      connection.add(connected);
+      await tester.pump();
+      expect(
+        container.read(searchProvider).isolatedResults.map((t) => t.sourceId),
+        [soulseek.id],
+      );
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      final state = container.read(searchProvider);
+      expect(state.query, query);
+      expect(state.sourceId, search.kAllSourcesId);
+      expect(state.results, same(regularResults));
+      expect(state.isolatedLoading, isFalse);
+      expect(regular.queries, [query]);
+      expect(soulseek.queries, [query]);
+      expect(find.text('Soulseek result'), findsOneWidget);
     });
   });
 }
