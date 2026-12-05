@@ -99,8 +99,8 @@ transition = transition.replace(
     "page: RepaintBoundary(key: frame, child: const PlayerPage()),",
 )
 transition = transition.replace(
-    "    await tester.pump(const Duration(milliseconds: 150));",
-    """    await tester.pump(const Duration(milliseconds: 150));
+    "    await pumpMidpoint();",
+    """    await pumpMidpoint();
     final customAlpha = custom.evaluate().isEmpty ? 0.0 : sceneOpacity(custom);
     final stockAlpha = stock.evaluate().isEmpty ? 0.0 : sceneOpacity(stock);
     debugPrint('Opening midpoint opacity: custom=$customAlpha, stock=$stockAlpha');
