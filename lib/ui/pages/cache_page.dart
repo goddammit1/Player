@@ -13,7 +13,6 @@ import '../../core/soulseek_settings_repository.dart';
 import '../../core/youtube_cache.dart';
 import '../../sources/artwork_provider.dart';
 import '../../sources/soulseek_platform_channel.dart';
-import '../effects/glass_pressable.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/byte_format.dart';
 import '../../l10n/app_localizations.dart';
@@ -587,19 +586,17 @@ class _CachePageState extends ConsumerState<CachePage> {
             ),
           ),
           // Кнопка очистки
-          GlassPressable(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: onClear,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Colors.redAccent.withValues(alpha: 0.8),
-                    size: 20,
-                  ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onClear,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.redAccent.withValues(alpha: 0.8),
+                  size: 20,
                 ),
               ),
             ),
@@ -608,14 +605,12 @@ class _CachePageState extends ConsumerState<CachePage> {
       ),
     );
     if (onTap == null) return row;
-    return GlassPressable(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          onTap: onTap,
-          child: row,
-        ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        onTap: onTap,
+        child: row,
       ),
     );
   }
@@ -711,37 +706,35 @@ class _CachePageState extends ConsumerState<CachePage> {
     required VoidCallback onTap,
     required dynamic colors,
   }) {
-    return GlassPressable(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            height: 52,
-            decoration: BoxDecoration(
-              color: Colors.redAccent.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: Colors.redAccent.withValues(alpha: 0.2),
-                width: 1,
-              ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            color: Colors.redAccent.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Colors.redAccent.withValues(alpha: 0.2),
+              width: 1,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: Colors.redAccent, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: Colors.redAccent,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.redAccent, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -766,33 +759,31 @@ class _LimitChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: isSelected
-            ? colors.accent.withValues(alpha: 0.15)
-            : colors.background,
+    return Material(
+      color: isSelected
+          ? colors.accent.withValues(alpha: 0.15)
+          : colors.background,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? colors.accent.withValues(alpha: 0.4)
-                    : colors.outline,
-                width: 1,
-              ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected
+                  ? colors.accent.withValues(alpha: 0.4)
+                  : colors.outline,
+              width: 1,
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? colors.accent : colors.textSecondary,
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-              ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? colors.accent : colors.textSecondary,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
         ),
@@ -818,18 +809,16 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: colors.elevated,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: Icon(icon, color: colors.textPrimary, size: 28),
-          ),
+    return Material(
+      color: colors.elevated,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 60,
+          height: 60,
+          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );

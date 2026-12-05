@@ -18,7 +18,6 @@ import '../../core/providers.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../l10n/l10n.dart';
 import '../widgets/back_button.dart';
-import '../effects/glass_pressable.dart';
 import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -218,30 +217,28 @@ class _SectionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: ListTile(
-        minVerticalPadding: 16,
-        leading: Icon(icon, color: colors.textPrimary, size: 24),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-          ),
+    return ListTile(
+      minVerticalPadding: 16,
+      leading: Icon(icon, color: colors.textPrimary, size: 24),
+      title: Text(
+        title,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(
-            top: 4,
-          ), // ← отступ между title и subtitle
-          child: Text(
-            subtitle,
-            style: TextStyle(color: colors.textSecondary, fontSize: 14),
-          ),
-        ),
-        trailing: Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
-        onTap: onTap,
       ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(
+          top: 4,
+        ), // ← отступ между title и subtitle
+        child: Text(
+          subtitle,
+          style: TextStyle(color: colors.textSecondary, fontSize: 14),
+        ),
+      ),
+      trailing: Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
+      onTap: onTap,
     );
   }
 }

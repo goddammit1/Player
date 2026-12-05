@@ -14,8 +14,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/build_flags.dart';
 import '../../core/providers.dart';
-import '../effects/glass_list_tile.dart';
-import '../effects/glass_pressable.dart';
 import '../effects/page_entrance.dart';
 import '../../core/session_log_buffer.dart';
 import '../../l10n/l10n.dart';
@@ -101,7 +99,7 @@ class AboutPage extends ConsumerWidget {
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              GlassListTile(
+                              ListTile(
                                 leading: Icon(
                                   Icons.info_outline_rounded,
                                   color: colors.textPrimary,
@@ -124,7 +122,7 @@ class AboutPage extends ConsumerWidget {
                                   (Platform.isAndroid ||
                                       Platform.isIOS ||
                                       Platform.isWindows))
-                                GlassListTile(
+                                ListTile(
                                   leading: Icon(
                                     Icons.system_update_alt_rounded,
                                     color: colors.textPrimary,
@@ -141,7 +139,7 @@ class AboutPage extends ConsumerWidget {
                                   ),
                                   onTap: () => showUpdateFlow(context, colors),
                                 ),
-                              GlassListTile(
+                              ListTile(
                                 leading: Icon(
                                   Icons.bug_report_outlined,
                                   color: colors.textPrimary,
@@ -167,7 +165,7 @@ class AboutPage extends ConsumerWidget {
                                       context.l10n.aboutDiagnosticShareSubject,
                                 ),
                               ),
-                              GlassListTile(
+                              ListTile(
                                 leading: Icon(
                                   Icons.description_outlined,
                                   color: colors.textPrimary,
@@ -186,7 +184,7 @@ class AboutPage extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                              GlassListTile(
+                              ListTile(
                                 leading: Icon(
                                   Icons.gavel_rounded,
                                   color: colors.textPrimary,
@@ -239,18 +237,16 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: colors.elevated,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: Icon(icon, color: colors.textPrimary, size: 28),
-          ),
+    return Material(
+      color: colors.elevated,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 60,
+          height: 60,
+          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );
@@ -260,4 +256,3 @@ class _CircleButton extends StatelessWidget {
 // =====================================================================
 //  SHARED ANIMATOR (по образцу остальных страниц)
 // =====================================================================
-

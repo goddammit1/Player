@@ -18,8 +18,6 @@ import '../../core/providers.dart';
 import '../../core/providers/mobile_player_layout_provider.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
-import '../effects/glass_list_tile.dart';
-import '../effects/glass_pressable.dart';
 import '../effects/page_entrance.dart';
 import '../l10n/known_error_l10n.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -93,7 +91,7 @@ class BackupPage extends ConsumerWidget {
                           MediaQuery.of(context).padding.bottom,
                     ),
                     children: [
-                      GlassListTile(
+                      ListTile(
                         leading: Icon(
                           Icons.file_upload_outlined,
                           color: colors.textPrimary,
@@ -129,7 +127,7 @@ class BackupPage extends ConsumerWidget {
                           }
                         },
                       ),
-                      GlassListTile(
+                      ListTile(
                         leading: Icon(
                           Icons.file_download_outlined,
                           color: colors.textPrimary,
@@ -273,7 +271,6 @@ class BackupPage extends ConsumerWidget {
 //  SHARED ANIMATOR (по образцу остальных страниц)
 // =====================================================================
 
-
 // =====================================================================
 //  КРУГЛАЯ КНОПКА 60×60
 // =====================================================================
@@ -291,18 +288,16 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: colors.elevated,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: Icon(icon, color: colors.textPrimary, size: 28),
-          ),
+    return Material(
+      color: colors.elevated,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 60,
+          height: 60,
+          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );

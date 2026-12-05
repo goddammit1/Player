@@ -209,48 +209,36 @@ class _TrackSettingsSheetState extends ConsumerState<_TrackSettingsSheet> {
               const SizedBox(height: 12),
 
               // ── Action buttons ──
+              // Всегда в один ряд: внешние углы — полное скругление, внутренние
+              // (у разделителя) — 5 px. IntrinsicHeight выравнивает высоту,
+              // когда подпись переносится на вторую строку.
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scale = MediaQuery.textScalerOf(context).scale(1);
-                    final stacked = constraints.maxWidth < 420 || scale > 1.25;
-                    final addToPlaylist = _ActionButton(
-                      icon: Icons.playlist_add_rounded,
-                      label: context.l10n.trackAddToPlaylist,
-                      onTap: () => _showAddToPlaylist(context, t),
-                      colors: colors,
-                      position: stacked
-                          ? _ButtonPosition.single
-                          : _ButtonPosition.left,
-                    );
-                    final playNext = _ActionButton(
-                      icon: Icons.queue_play_next_rounded,
-                      label: context.l10n.trackPlayNext,
-                      onTap: () => _addToQueueNext(context, player, t),
-                      colors: colors,
-                      position: stacked
-                          ? _ButtonPosition.single
-                          : _ButtonPosition.right,
-                    );
-                    if (!stacked) {
-                      return Row(
-                        children: [
-                          Expanded(child: addToPlaylist),
-                          const SizedBox(width: 5),
-                          Expanded(child: playNext),
-                        ],
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        addToPlaylist,
-                        const SizedBox(height: 5),
-                        playNext,
-                      ],
-                    );
-                  },
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _ActionButton(
+                          icon: Icons.playlist_add_rounded,
+                          label: context.l10n.trackAddToPlaylist,
+                          onTap: () => _showAddToPlaylist(context, t),
+                          colors: colors,
+                          position: _ButtonPosition.left,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: _ActionButton(
+                          icon: Icons.queue_play_next_rounded,
+                          label: context.l10n.trackPlayNext,
+                          onTap: () => _addToQueueNext(context, player, t),
+                          colors: colors,
+                          position: _ButtonPosition.right,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -419,7 +407,7 @@ class _TrackHeader extends StatelessWidget {
 // ACTION BUTTON
 // =============================================================================
 
-enum _ButtonPosition { left, right, single }
+enum _ButtonPosition { left, right }
 
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
@@ -438,20 +426,23 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Внешние углы — «таблетка»: радиус больше половины высоты, поэтому
+    // кнопка скругляется полностью даже когда подпись переносится на 2 строки.
+    const outer = Radius.circular(999);
+    const inner = Radius.circular(5);
     final borderRadius = switch (position) {
       _ButtonPosition.left => const BorderRadius.only(
-        topLeft: Radius.circular(32),
-        bottomLeft: Radius.circular(32),
-        topRight: Radius.circular(5),
-        bottomRight: Radius.circular(5),
+        topLeft: outer,
+        bottomLeft: outer,
+        topRight: inner,
+        bottomRight: inner,
       ),
       _ButtonPosition.right => const BorderRadius.only(
-        topLeft: Radius.circular(5),
-        bottomLeft: Radius.circular(5),
-        topRight: Radius.circular(32),
-        bottomRight: Radius.circular(32),
+        topLeft: inner,
+        bottomLeft: inner,
+        topRight: outer,
+        bottomRight: outer,
       ),
-      _ButtonPosition.single => BorderRadius.circular(32),
     };
 
     return Material(

@@ -232,6 +232,92 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vibrationOff => 'Haptic feedback is disabled.';
 
   @override
+  String get appearanceTabAnimations => 'Animations';
+
+  @override
+  String get appearanceTabOther => 'Other';
+
+  @override
+  String get appearanceEditPlayer => 'Edit Player';
+
+  @override
+  String get appearanceGeneralSection => 'General';
+
+  @override
+  String get appearanceInteractionSection => 'Interaction';
+
+  @override
+  String get appearanceTapAnimation => 'Tap animation';
+
+  @override
+  String get appearanceTapAnimationOn => 'Jelly motion, strong strength (14%).';
+
+  @override
+  String get appearanceTapAnimationOff =>
+      'Buttons and cards have no press animation.';
+
+  @override
+  String get appearanceAnimationSpeed => 'Animation speed';
+
+  @override
+  String get appearanceSpeedFast => 'Fast';
+
+  @override
+  String get appearanceSpeedNormal => 'Normal';
+
+  @override
+  String get appearanceSpeedSmooth => 'Smooth';
+
+  @override
+  String get appearanceListsSection => 'Lists';
+
+  @override
+  String get appearanceListEntrance => 'List entrance';
+
+  @override
+  String get appearanceListEntranceOn => 'New rows slide in while scrolling.';
+
+  @override
+  String get appearanceListEntranceOff => 'Rows appear without animation.';
+
+  @override
+  String get appearanceMotion => 'Motion';
+
+  @override
+  String get appearanceMotionSpring => 'Spring';
+
+  @override
+  String get appearanceMotionGrow => 'Grow';
+
+  @override
+  String get appearanceVelocityBoost => 'Velocity boost';
+
+  @override
+  String get appearanceVelocityBoostOn =>
+      'Spring gets stronger when you scroll fast.';
+
+  @override
+  String get appearanceVelocityBoostOff => 'Spring strength stays constant.';
+
+  @override
+  String get appearanceSpeed => 'Speed';
+
+  @override
+  String get appearanceSpeedSlow => 'Slow';
+
+  @override
+  String get appearanceSpringStrength => 'Spring strength';
+
+  @override
+  String get appearanceStrengthLight => 'Light';
+
+  @override
+  String get appearanceStrengthMedium => 'Medium';
+
+  @override
+  String get appearanceStrengthStrong => 'Strong';
+
+  @override
   String get languageSection => 'Language';
 
   @override

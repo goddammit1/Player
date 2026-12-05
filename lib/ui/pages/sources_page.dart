@@ -16,7 +16,6 @@ import '../../core/providers.dart';
 import '../../l10n/l10n.dart';
 import '../../sources/muzmo_source.dart';
 import '../../sources/source_registry.dart';
-import '../effects/glass_pressable.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/back_button.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -335,27 +334,24 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
-    return GlassPressable(
-      enabled: enabled,
-      child: Material(
-        color: filled ? colors.accent : colors.elevatedVariant,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: filled ? BorderSide.none : BorderSide(color: colors.outline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 48,
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: enabled ? colors.textPrimary : colors.textTertiary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+    return Material(
+      color: filled ? colors.accent : colors.elevatedVariant,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: filled ? BorderSide.none : BorderSide(color: colors.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: enabled ? colors.textPrimary : colors.textTertiary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

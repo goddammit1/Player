@@ -232,6 +232,93 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vibrationOff => 'Вибрация отключена.';
 
   @override
+  String get appearanceTabAnimations => 'Анимации';
+
+  @override
+  String get appearanceTabOther => 'Другое';
+
+  @override
+  String get appearanceEditPlayer => 'Изменить плеер';
+
+  @override
+  String get appearanceGeneralSection => 'Основное';
+
+  @override
+  String get appearanceInteractionSection => 'Взаимодействие';
+
+  @override
+  String get appearanceTapAnimation => 'Анимация нажатия';
+
+  @override
+  String get appearanceTapAnimationOn =>
+      'Желейное движение, сильная амплитуда (14 %).';
+
+  @override
+  String get appearanceTapAnimationOff =>
+      'У кнопок и карточек нет анимации нажатия.';
+
+  @override
+  String get appearanceAnimationSpeed => 'Скорость анимации';
+
+  @override
+  String get appearanceSpeedFast => 'Быстро';
+
+  @override
+  String get appearanceSpeedNormal => 'Обычно';
+
+  @override
+  String get appearanceSpeedSmooth => 'Плавно';
+
+  @override
+  String get appearanceListsSection => 'Списки';
+
+  @override
+  String get appearanceListEntrance => 'Появление списка';
+
+  @override
+  String get appearanceListEntranceOn => 'Новые строки выезжают при прокрутке.';
+
+  @override
+  String get appearanceListEntranceOff => 'Строки появляются без анимации.';
+
+  @override
+  String get appearanceMotion => 'Движение';
+
+  @override
+  String get appearanceMotionSpring => 'Пружина';
+
+  @override
+  String get appearanceMotionGrow => 'Рост';
+
+  @override
+  String get appearanceVelocityBoost => 'Усиление при скорости';
+
+  @override
+  String get appearanceVelocityBoostOn =>
+      'Пружина сильнее при быстрой прокрутке.';
+
+  @override
+  String get appearanceVelocityBoostOff => 'Сила пружины постоянна.';
+
+  @override
+  String get appearanceSpeed => 'Скорость';
+
+  @override
+  String get appearanceSpeedSlow => 'Медленно';
+
+  @override
+  String get appearanceSpringStrength => 'Сила пружины';
+
+  @override
+  String get appearanceStrengthLight => 'Лёгкая';
+
+  @override
+  String get appearanceStrengthMedium => 'Средняя';
+
+  @override
+  String get appearanceStrengthStrong => 'Сильная';
+
+  @override
   String get languageSection => 'Язык';
 
   @override

@@ -20,7 +20,18 @@ import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
 
 class NowPlayingOverlay extends ConsumerStatefulWidget {
-  const NowPlayingOverlay({super.key});
+  const NowPlayingOverlay({super.key, this.bottomOffset = 0, this.bottomLayer});
+
+  /// Дополнительный нижний отступ (например, под плавающую навигационную
+  /// пилюлю страницы «Внешний вид»). Сдвигает и мини-бар, и стартовую точку
+  /// полёта обложки; на остальных страницах равен 0.
+  final double bottomOffset;
+
+  /// Слой страницы, который должен лежать поверх скрима, но под окном
+  /// плеера (плавающая навигационная пилюля). Разворачивается на весь
+  /// экран, позиционирует содержимое сам. Скрим при этом доходит до нижней
+  /// кромки экрана, а не обрывается над пилюлей.
+  final Widget? bottomLayer;
 
   static const double miniHeight = 64;
 
@@ -203,13 +214,18 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
 
     final media = MediaQuery.of(context);
     _maxHeight = media.size.height;
-    final bottomInset = media.padding.bottom;
+    final bottomInset = media.padding.bottom + widget.bottomOffset;
 
     return StreamBuilder<MediaItem?>(
       stream: player.mediaItem,
       builder: (context, snap) {
         final item = snap.data;
-        if (item == null) return const SizedBox.shrink();
+        if (item == null) {
+          // Пилюля навигации не зависит от того, играет ли трек.
+          final layer = widget.bottomLayer;
+          if (layer == null) return const SizedBox.shrink();
+          return Stack(children: [Positioned.fill(child: layer)]);
+        }
 
         return AnimatedBuilder(
           animation: _ctrl,
@@ -237,73 +253,95 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
             // Fade-ветка без глобального перехвата жестов: свайп работает
             // только над мини-баром (раскрытие) и открытым плеером
             // (закрытие); тапы страницы проходят мимо оверлея.
-            return Transform.translate(
-              offset: Offset(0, slideOffset),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: PlayerTransitionLayer(
-                      interactive: t >= 0.9,
-                      child: Opacity(
-                        opacity: contentFade,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragStart: _onDragStart,
-                          onVerticalDragUpdate: _onDragUpdate,
-                          onVerticalDragEnd: _onDragEnd,
-                          child: Material(
-                            color: colors.background,
-                            child: PlayerContent(
-                              onClose: _collapse,
-                              active: t > 0,
-                            ),
-                          ),
-                        ),
-                      ),
+            final contentLayer = Positioned.fill(
+              child: PlayerTransitionLayer(
+                interactive: t >= 0.9,
+                child: Opacity(
+                  opacity: contentFade,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: _onDragStart,
+                    onVerticalDragUpdate: _onDragUpdate,
+                    onVerticalDragEnd: _onDragEnd,
+                    child: Material(
+                      color: colors.background,
+                      child: PlayerContent(onClose: _collapse, active: t > 0),
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: miniScrim(colors, miniOpacity),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: MorphStart.barLayerHeight(),
-                    child: PlayerTransitionLayer(
-                      interactive: t <= 0.1,
-                      child: Opacity(
-                        opacity: miniOpacity,
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: isDesktop ? 720 : double.infinity,
-                            ),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onVerticalDragStart: _onDragStart,
-                              onVerticalDragUpdate: _onDragUpdate,
-                              onVerticalDragEnd: _onDragEnd,
-                              child: _MiniBar(
-                                player: player,
-                                item: item,
-                                onTap: _expand,
-                                colors: colors,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
+            );
+            final barLayer = Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: MorphStart.barLayerHeight(),
+              child: PlayerTransitionLayer(
+                interactive: t <= 0.1,
+                child: Opacity(
+                  opacity: miniOpacity,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isDesktop ? 720 : double.infinity,
+                      ),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragStart: _onDragStart,
+                        onVerticalDragUpdate: _onDragUpdate,
+                        onVerticalDragEnd: _onDragEnd,
+                        child: _MiniBar(
+                          player: player,
+                          item: item,
+                          onTap: _expand,
+                          colors: colors,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            final bottomLayer = widget.bottomLayer;
+            if (bottomLayer == null) {
+              return Transform.translate(
+                offset: Offset(0, slideOffset),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    contentLayer,
+                    Positioned.fill(child: miniScrim(colors, miniOpacity)),
+                    barLayer,
+                  ],
+                ),
+              );
+            }
+
+            // Страница передала нижний слой (навигационную пилюлю). Скрим
+            // живёт в экранных координатах и доходит до нижней кромки, а не
+            // обрывается над пилюлей: пилюля рисуется поверх скрима, окно
+            // плеера — поверх пилюли (и перекрывает её при раскрытии).
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: (1 - t) * MorphStart.barLayerTop(media.size, bottomInset),
+                  bottom: 0,
+                  child: miniScrim(colors, miniOpacity, fadeEnd: 1),
+                ),
+                Positioned.fill(child: bottomLayer),
+                Transform.translate(
+                  offset: Offset(0, slideOffset),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [contentLayer, barLayer],
+                  ),
+                ),
+              ],
             );
           },
         );
@@ -313,7 +351,16 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
 
   /// Нижний скрим мини-состояния: сплошной цвет у низа экрана, к краю
   /// бара затухает (fade-ветка).
-  Widget miniScrim(dynamic colors, double miniOpacity) => IgnorePointer(
+  ///
+  /// [fadeEnd] — доля высоты, на которой скрим становится сплошным. По
+  /// умолчанию затухание короткое (10 %): скрим тянется до низа экрана.
+  /// Когда скрим ограничен высотой слоя бара, затухание занимает всю его
+  /// высоту ([fadeEnd] = 1).
+  Widget miniScrim(
+    dynamic colors,
+    double miniOpacity, {
+    double fadeEnd = 0.1,
+  }) => IgnorePointer(
     ignoring: true,
     child: Opacity(
       opacity: miniOpacity,
@@ -322,7 +369,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: [0.0, 0.1],
+            stops: [0.0, fadeEnd],
             colors: [
               colors.background.withValues(alpha: 0.0),
               colors.background,
@@ -728,6 +775,10 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        // Слой страницы (навигационная пилюля) — под dim, чтобы во время
+        // раскрытия гаснуть вместе со страницей, как раньше.
+        if (widget.bottomLayer != null)
+          Positioned.fill(child: widget.bottomLayer!),
         // Dim страницы под окном (сырой t): тот же скрим, что у
         // fade-ветки — градиент прозрачный у верха экрана, сплошной
         // фон ниже (miniScrim).

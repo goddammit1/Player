@@ -28,7 +28,7 @@ import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/pages/about_page.dart';
-import 'package:player/ui/pages/animations_page.dart';
+import 'package:player/ui/pages/appearance/appearance_bottom_nav.dart';
 import 'package:player/ui/pages/appearance_page.dart';
 import 'package:player/ui/pages/backup_page.dart';
 import 'package:player/ui/pages/network_page.dart';
@@ -300,12 +300,10 @@ void main() {
       expect(find.byType(AppearancePage), findsOneWidget);
       // Заголовок страницы в AppBar.
       expect(find.text('Appearance'), findsOneWidget);
-      // Заголовок секции _Section рендерит через toUpperCase().
-      expect(find.text('APPEARANCE'), findsOneWidget);
-      // Раздел «Тема» и переключатель вибрации действительно на месте.
-      expect(find.text('Theme'), findsOneWidget);
-      // Заголовок секции «Haptics» рендерится как «HAPTICS» (toUpperCase).
-      expect(find.text('HAPTICS'), findsOneWidget);
+      // Нижняя навигация: три таба.
+      expect(find.text('Player'), findsWidgets);
+      expect(find.text('Animations'), findsOneWidget);
+      expect(find.text('Other'), findsOneWidget);
     });
 
     testWidgets('BackupPage renders its title and actions', (tester) async {
@@ -358,11 +356,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Тема живёт на табе «Other» и открывается шторкой.
+      await tester.tap(find.text('Other'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Theme'));
+      await tester.pumpAndSettle();
+
       for (final label in ['Fixed', 'Classic', 'Perceptual', 'Blur']) {
-        expect(find.text(label), findsOneWidget, reason: label);
+        expect(find.text(label), findsWidgets, reason: label);
       }
 
-      await tester.ensureVisible(find.text('Blur'));
       await tester.tap(find.text('Blur'));
       await tester.pumpAndSettle();
 
@@ -432,28 +435,76 @@ void main() {
       },
     );
 
-    testWidgets('Animations tile on AppearancePage opens AnimationsPage', (
-      tester,
-    ) async {
+    testWidgets('Animations tab shows the ported settings', (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(wrap(const AppearancePage()));
       await tester.pumpAndSettle();
 
       expect(find.text('Animations'), findsOneWidget);
-      await tester.ensureVisible(find.text('Animations'));
       await tester.tap(find.text('Animations'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AnimationsPage), findsOneWidget);
       expect(find.text('Tap animation'), findsOneWidget);
-      for (final label in ['Slow', 'Normal', 'Fast', 'Smooth']) {
+      for (final label in ['Fast', 'Normal', 'Smooth']) {
         expect(find.text(label), findsWidgets, reason: label);
       }
+    });
 
-      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    testWidgets('bottom nav switches tabs and hides on scroll', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(wrap(const AppearancePage()));
       await tester.pumpAndSettle();
-      expect(find.byType(AppearancePage), findsOneWidget);
+
+      // Пилюля живёт вне Scaffold (в NowPlayingOverlay), поэтому ей нужен
+      // собственный Material: иначе Text наследует служебный стиль с жёлтым
+      // двойным подчёркиванием.
+      final label = find.descendant(
+        of: find.byType(AppearanceBottomNav),
+        matching: find.text('Player'),
+      );
+      expect(
+        DefaultTextStyle.of(tester.element(label)).style.decoration,
+        isNot(TextDecoration.underline),
+      );
+
+      // «Other» скрыт, пока выбран Player.
+      expect(find.text('Theme'), findsNothing);
+      await tester.tap(find.text('Other'));
+      await tester.pumpAndSettle();
+      expect(find.text('Theme'), findsOneWidget);
+
+      final nav = find.byType(AppearanceBottomNav);
+      final scroll = find.byType(SingleChildScrollView);
+
+      // Скролл вниз прячет пилюлю (уезжает за нижнюю кромку).
+      await tester.drag(scroll, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, greaterThan(800));
+
+      // Скролл вверх возвращает.
+      await tester.drag(scroll, const Offset(0, 200));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, lessThan(800));
+    });
+
+    testWidgets('tabs stay readable at 320x800 and 200% text', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(wrap(const AppearancePage()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      for (final tab in ['Animations', 'Other']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: tab);
+      }
     });
 
     testWidgets('Backup tile opens BackupPage; back returns to settings', (

@@ -518,6 +518,174 @@ abstract class AppLocalizations {
   /// **'Haptic feedback is disabled.'**
   String get vibrationOff;
 
+  /// No description provided for @appearanceTabAnimations.
+  ///
+  /// In en, this message translates to:
+  /// **'Animations'**
+  String get appearanceTabAnimations;
+
+  /// No description provided for @appearanceTabOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get appearanceTabOther;
+
+  /// No description provided for @appearanceEditPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Player'**
+  String get appearanceEditPlayer;
+
+  /// No description provided for @appearanceGeneralSection.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get appearanceGeneralSection;
+
+  /// No description provided for @appearanceInteractionSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Interaction'**
+  String get appearanceInteractionSection;
+
+  /// No description provided for @appearanceTapAnimation.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap animation'**
+  String get appearanceTapAnimation;
+
+  /// No description provided for @appearanceTapAnimationOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Jelly motion, strong strength (14%).'**
+  String get appearanceTapAnimationOn;
+
+  /// No description provided for @appearanceTapAnimationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Buttons and cards have no press animation.'**
+  String get appearanceTapAnimationOff;
+
+  /// No description provided for @appearanceAnimationSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Animation speed'**
+  String get appearanceAnimationSpeed;
+
+  /// No description provided for @appearanceSpeedFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get appearanceSpeedFast;
+
+  /// No description provided for @appearanceSpeedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get appearanceSpeedNormal;
+
+  /// No description provided for @appearanceSpeedSmooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Smooth'**
+  String get appearanceSpeedSmooth;
+
+  /// No description provided for @appearanceListsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists'**
+  String get appearanceListsSection;
+
+  /// No description provided for @appearanceListEntrance.
+  ///
+  /// In en, this message translates to:
+  /// **'List entrance'**
+  String get appearanceListEntrance;
+
+  /// No description provided for @appearanceListEntranceOn.
+  ///
+  /// In en, this message translates to:
+  /// **'New rows slide in while scrolling.'**
+  String get appearanceListEntranceOn;
+
+  /// No description provided for @appearanceListEntranceOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows appear without animation.'**
+  String get appearanceListEntranceOff;
+
+  /// No description provided for @appearanceMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion'**
+  String get appearanceMotion;
+
+  /// No description provided for @appearanceMotionSpring.
+  ///
+  /// In en, this message translates to:
+  /// **'Spring'**
+  String get appearanceMotionSpring;
+
+  /// No description provided for @appearanceMotionGrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Grow'**
+  String get appearanceMotionGrow;
+
+  /// No description provided for @appearanceVelocityBoost.
+  ///
+  /// In en, this message translates to:
+  /// **'Velocity boost'**
+  String get appearanceVelocityBoost;
+
+  /// No description provided for @appearanceVelocityBoostOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Spring gets stronger when you scroll fast.'**
+  String get appearanceVelocityBoostOn;
+
+  /// No description provided for @appearanceVelocityBoostOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Spring strength stays constant.'**
+  String get appearanceVelocityBoostOff;
+
+  /// No description provided for @appearanceSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get appearanceSpeed;
+
+  /// No description provided for @appearanceSpeedSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Slow'**
+  String get appearanceSpeedSlow;
+
+  /// No description provided for @appearanceSpringStrength.
+  ///
+  /// In en, this message translates to:
+  /// **'Spring strength'**
+  String get appearanceSpringStrength;
+
+  /// No description provided for @appearanceStrengthLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceStrengthLight;
+
+  /// No description provided for @appearanceStrengthMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get appearanceStrengthMedium;
+
+  /// No description provided for @appearanceStrengthStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong'**
+  String get appearanceStrengthStrong;
+
   /// No description provided for @languageSection.
   ///
   /// In en, this message translates to:

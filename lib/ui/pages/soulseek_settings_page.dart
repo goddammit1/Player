@@ -19,7 +19,6 @@ import '../../sources/soulseek_models.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../sources/soulseek_source.dart';
 import '../../sources/source_registry.dart';
-import '../effects/glass_pressable.dart';
 import '../effects/motion.dart';
 import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
@@ -1768,54 +1767,53 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      enabled: onTap != null,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 56,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+    final body = InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 56,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: titleColor ?? colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
                       Text(
-                        title,
+                        subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: titleColor ?? colors.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
+                          color: colors.textTertiary,
+                          fontSize: 12,
+                          height: 1.2,
                         ),
                       ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.textTertiary,
-                            fontSize: 12,
-                            height: 1.2,
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
-                if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-              ],
-            ),
+              ),
+              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            ],
           ),
         ),
       ),
     );
+
+    return body;
   }
 }
 
@@ -1957,29 +1955,26 @@ class _BigButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     final background = filled ? colors.accent : colors.elevatedVariant;
-    return GlassPressable(
-      enabled: enabled,
-      child: Material(
-        color: enabled ? background : background.withValues(alpha: 0.35),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: outlined && !filled
-              ? BorderSide(color: colors.outline)
-              : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 56,
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: enabled ? colors.textPrimary : colors.textTertiary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+    return Material(
+      color: enabled ? background : background.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: outlined && !filled
+            ? BorderSide(color: colors.outline)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 56,
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: enabled ? colors.textPrimary : colors.textTertiary,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -2439,18 +2434,16 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: colors.elevated,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: Icon(icon, color: colors.textPrimary, size: 28),
-          ),
+    return Material(
+      color: colors.elevated,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 60,
+          height: 60,
+          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );
@@ -2472,30 +2465,28 @@ class _FormatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPressable(
-      child: Material(
-        color: selected ? colors.elevatedVariant : Colors.transparent,
+    return Material(
+      color: selected ? colors.elevatedVariant : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: selected ? colors.elevatedHi : colors.outline,
-                width: 1,
-              ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? colors.elevatedHi : colors.outline,
+              width: 1,
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? colors.textPrimary : colors.textTertiary,
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                letterSpacing: 0.3,
-              ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? colors.textPrimary : colors.textTertiary,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              letterSpacing: 0.3,
             ),
           ),
         ),
@@ -2555,8 +2546,7 @@ class _PulsingDotState extends State<_PulsingDot>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _controller.duration =
-        Motion.duration(context, MotionDurations.equalizer);
+    _controller.duration = Motion.duration(context, MotionDurations.equalizer);
   }
 
   @override
