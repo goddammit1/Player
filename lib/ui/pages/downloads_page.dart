@@ -15,7 +15,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/artwork_helper.dart';
@@ -743,7 +742,7 @@ class _DownloadsBody extends StatelessWidget {
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
-      scrollCacheExtent: isDesktop ? null : const ScrollCacheExtent.pixels(0),
+      cacheExtent: isDesktop ? null : 0.0,
       slivers: [
         SliverToBoxAdapter(
           child: Padding(

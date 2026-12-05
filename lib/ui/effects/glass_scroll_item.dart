@@ -8,7 +8,7 @@
 //
 // Не трогаем ScrollPhysics и не вешаем NotificationListener: Flutter сам
 // лениво строит элементы, когда они попадают в вьюпорт. На мобильных
-// scrollCacheExtent = 0, поэтому анимация видна именно во время скролла.
+// cacheExtent = 0, поэтому анимация видна именно во время скролла.
 // На десктопе обёртка — no-op.
 
 import 'package:flutter/material.dart';

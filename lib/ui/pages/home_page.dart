@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
@@ -103,9 +102,7 @@ class HomePage extends ConsumerWidget {
                       : 2;
                   return CustomScrollView(
                     physics: const BouncingScrollPhysics(),
-                    scrollCacheExtent: isDesktop
-                        ? null
-                        : const ScrollCacheExtent.pixels(0),
+                    cacheExtent: isDesktop ? null : 0.0,
                     slivers: [
                       if (isDesktop)
                         const SliverConstrainedCrossAxis(

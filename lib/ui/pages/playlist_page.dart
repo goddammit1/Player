@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/backup/playlist_backup.dart';
@@ -748,9 +747,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 ),
                 child: CustomScrollView(
                   controller: _scrollController,
-                  scrollCacheExtent: isDesktop
-                      ? null
-                      : const ScrollCacheExtent.pixels(0),
+                  cacheExtent: isDesktop ? null : 0.0,
                   physics: const BouncingScrollPhysics(),
                   slivers: [
                     // ── Top Bar ──

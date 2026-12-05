@@ -1,6 +1,5 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
@@ -207,9 +206,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                 top: widget.showInPageSearchBar,
                 bottom: false,
                 child: CustomScrollView(
-                  scrollCacheExtent: isDesktop
-                      ? null
-                      : const ScrollCacheExtent.pixels(0),
+                  cacheExtent: isDesktop ? null : 0.0,
                   slivers: [
                     // === PINNED SEARCH BAR ===
                     if (widget.showInPageSearchBar)

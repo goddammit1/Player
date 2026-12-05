@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/artwork_helper.dart';
@@ -493,7 +492,7 @@ class _HistoryBody extends StatelessWidget {
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
-      scrollCacheExtent: isDesktop ? null : const ScrollCacheExtent.pixels(0),
+      cacheExtent: isDesktop ? null : 0.0,
       slivers: [
         // ── Заголовок HISTORY + кнопка Clear ──
         SliverToBoxAdapter(
