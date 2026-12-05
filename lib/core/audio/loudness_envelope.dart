@@ -309,7 +309,7 @@ class LoudnessEnvelopeService {
 
   /// Помечает ключ как неудачный (не перезапускать анализ в сессии).
   void _markFailed(String key) {
-    _markFailed(key);
+    _failedKeys.add(key);
     _trimSessionCaches();
   }
 
