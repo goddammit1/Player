@@ -3,6 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
 
+/// Чтение настройки не должно ронять приложение или тест, если БД уже
+/// закрыта: фоновая загрузка notifier'а может завершиться после dispose.
+Future<String?> _readSetting(String key) async {
+  try {
+    return await AppDatabase.instance.getSetting(key);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Алгоритм, которым цвета интерфейса извлекаются из обложки.
 enum PaletteAlgorithm {
   /// Прежний HSL-экстрактор поверх palette_generator (dynamic_colors.dart).
@@ -69,7 +79,8 @@ class AppThemeModeNotifier extends StateNotifier<AppThemeMode> {
   static const _key = 'app_theme_mode';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       final mode = AppThemeMode.values.firstWhere(
         (e) => e.name == saved,
@@ -123,7 +134,8 @@ class PlayerOverlayAnimationNotifier
   static const _key = 'player_overlay_animation';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = PlayerOverlayAnimation.values.firstWhere(
         (e) => e.name == saved,
@@ -168,7 +180,8 @@ class ColorIntensityNotifier extends StateNotifier<double> {
   static const maxValue = 1.0;
 
   Future<void> _load() async {
-    final raw = await AppDatabase.instance.getSetting(_key);
+    final raw = await _readSetting(_key);
+    if (!mounted) return;
     if (raw != null) {
       final value = double.tryParse(raw);
       if (value != null) {
@@ -217,7 +230,8 @@ class LyricsTextSizeNotifier extends StateNotifier<LyricsTextSize> {
   static const _key = 'lyrics_text_size';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = LyricsTextSize.values.firstWhere(
         (e) => e.name == saved,
@@ -269,7 +283,8 @@ class LyricsTextWeightNotifier extends StateNotifier<LyricsTextWeight> {
   static const _key = 'lyrics_text_weight';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = LyricsTextWeight.values.firstWhere(
         (e) => e.name == saved,
@@ -307,7 +322,8 @@ class LyricsGradientEnabledNotifier extends StateNotifier<bool> {
   static const _key = 'lyrics_gradient_enabled';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) state = saved == 'true' || saved == '1';
   }
 
@@ -339,7 +355,8 @@ class LyricsBlurEnabledNotifier extends StateNotifier<bool> {
   static const _key = 'lyrics_blur_enabled';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) state = saved == 'true' || saved == '1';
   }
 
@@ -373,7 +390,8 @@ class AmbientGlowEnabledNotifier extends StateNotifier<bool> {
   static const _key = 'ambient_glow_enabled';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = saved == 'true' || saved == '1';
     }
@@ -415,7 +433,8 @@ class TapAnimationEnabledNotifier extends StateNotifier<bool> {
   static const _key = 'tap_animation_enabled';
 
   Future<void> _load() async {
-    final raw = await AppDatabase.instance.getSetting(_key);
+    final raw = await _readSetting(_key);
+    if (!mounted) return;
     if (raw != null) state = raw == 'true' || raw == '1';
   }
 
@@ -466,7 +485,8 @@ class AnimationSpeedNotifier extends StateNotifier<AnimationSpeed> {
   static const _key = 'animation_speed';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = AnimationSpeed.values.firstWhere(
         (e) => e.name == saved,
@@ -510,7 +530,8 @@ class ScrollEntranceEnabledNotifier extends StateNotifier<bool> {
   static const _key = 'scroll_entrance_enabled';
 
   Future<void> _load() async {
-    final raw = await AppDatabase.instance.getSetting(_key);
+    final raw = await _readSetting(_key);
+    if (!mounted) return;
     if (raw != null) state = raw == 'true' || raw == '1';
   }
 
@@ -561,7 +582,8 @@ class ScrollEntranceSpeedNotifier extends StateNotifier<ScrollEntranceSpeed> {
   static const _key = 'scroll_entrance_speed';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = ScrollEntranceSpeed.values.firstWhere(
         (e) => e.name == saved,
@@ -626,7 +648,8 @@ class ScrollSpringStrengthNotifier extends StateNotifier<ScrollSpringStrength> {
   static const _key = 'scroll_spring_strength';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = ScrollSpringStrength.values.firstWhere(
         (e) => e.name == saved,
@@ -680,7 +703,8 @@ class ScrollEntranceMotionNotifier extends StateNotifier<ScrollEntranceMotion> {
   static const _key = 'scroll_entrance_motion';
 
   Future<void> _load() async {
-    final saved = await AppDatabase.instance.getSetting(_key);
+    final saved = await _readSetting(_key);
+    if (!mounted) return;
     if (saved != null) {
       state = ScrollEntranceMotion.values.firstWhere(
         (e) => e.name == saved,
@@ -722,7 +746,8 @@ class ScrollVelocityBoostNotifier extends StateNotifier<bool> {
   static const _key = 'scroll_velocity_boost';
 
   Future<void> _load() async {
-    final raw = await AppDatabase.instance.getSetting(_key);
+    final raw = await _readSetting(_key);
+    if (!mounted) return;
     if (raw != null) state = raw == 'true' || raw == '1';
   }
 
