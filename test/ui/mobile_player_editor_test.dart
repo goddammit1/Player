@@ -472,12 +472,24 @@ void main() {
     final duration = find.text('03:20');
     final elapsedLeft = tester.getRect(elapsed).left;
     final durationRight = tester.getRect(duration).right;
+    FontWeight? effectiveWeight(Finder label) {
+      final text = tester.widget<Text>(label);
+      return DefaultTextStyle.of(
+        tester.element(label),
+      ).style.merge(text.style).fontWeight;
+    }
+
+    final timeWeights = (effectiveWeight(elapsed), effectiveWeight(duration));
 
     void expectTimeAnchors() {
       expect(elapsed, findsOneWidget);
       expect(duration, findsOneWidget);
       expect(tester.getRect(elapsed).left, closeTo(elapsedLeft, 0.1));
       expect(tester.getRect(duration).right, closeTo(durationRight, 0.1));
+      expect((
+        effectiveWeight(elapsed),
+        effectiveWeight(duration),
+      ), timeWeights);
     }
 
     final gesture = await tester.startGesture(tester.getCenter(previous));
@@ -526,6 +538,10 @@ void main() {
         tester.getTopLeft(artwork).dy -
         tester.getTopLeft(find.byType(PlayerLayoutCanvas)).dy;
     final top = artworkTop();
+    double artistTop() =>
+        tester.getTopLeft(find.text(_item.artist!).first).dy -
+        tester.getTopLeft(find.byType(PlayerLayoutCanvas)).dy;
+    final artistBefore = artistTop();
 
     await tester.tap(alignLeft);
     await tester.pumpAndSettle();
@@ -535,6 +551,7 @@ void main() {
     );
     expect(tester.getSize(artwork).width, closeTo(width, 0.1));
     expect(artworkTop(), closeTo(top, 0.1));
+    expect(artistTop(), closeTo(artistBefore, 0.1));
   });
 
   testWidgets('editing artwork keeps the unedited lyrics scene in place', (
@@ -631,6 +648,15 @@ void main() {
       );
       final previousSurfaceSize = tester.getSize(previous);
       final nextSurfaceSize = tester.getSize(next);
+      final decorationFinder = find.descendant(
+        of: stockRow,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Container && widget.decoration is BoxDecoration,
+        ),
+      );
+      final stockDecoration =
+          tester.widget<Container>(decorationFinder).decoration!
+              as BoxDecoration;
       final surfaceColor = tester
           .widget<PlayerLyricsField>(field)
           .colors
@@ -679,6 +705,16 @@ void main() {
         expect(navSurfaceSize('previous'), previousSurfaceSize);
         expect(navSurfaceSize('next'), nextSurfaceSize);
         expect(coloredPanel, findsNothing);
+        final artwork = find.byType(PlayerLayoutArtwork);
+        final roundedArtwork = find.descendant(
+          of: artwork,
+          matching: find.byType(AnimatedContainer),
+        );
+        final decoration =
+            tester.widget<AnimatedContainer>(roundedArtwork).decoration!
+                as BoxDecoration;
+        expect(decoration.borderRadius, stockDecoration.borderRadius);
+        expect(decoration.boxShadow ?? [], isEmpty);
       }
 
       expectStableAppearance();
@@ -687,6 +723,61 @@ void main() {
       expectStableAppearance();
     },
   );
+
+  testWidgets('custom player and stock lyrics overlap during playback', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final player = _FakePlayer();
+    final notifier = _RecordingNotifier(
+      MobilePlayerLayoutTemplates.current().copyWith(
+        template: MobilePlayerLayoutTemplate.custom,
+      ),
+    );
+    await tester.pumpWidget(
+      _host(
+        notifier: notifier,
+        player: player,
+        page: const PlayerPage(),
+        lyricsService: _SyncedLyricsService(),
+      ),
+    );
+    player._media.add(_item);
+    player._state.add(
+      PlaybackState(playing: true, processingState: AudioProcessingState.ready),
+    );
+    player._position.add(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    final custom = find.byType(PlayerLayoutCanvas);
+    final stock = find.byType(PlayerLyricsField);
+    double sceneOpacity(Finder scene) => tester
+        .widgetList<Opacity>(
+          find.ancestor(of: scene, matching: find.byType(Opacity)),
+        )
+        .fold(1.0, (opacity, widget) => opacity * widget.opacity);
+
+    await tester.tap(find.byKey(const Key('player_bottom_row_lyrics')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(custom, findsOneWidget);
+    expect(stock, findsOneWidget);
+    expect(sceneOpacity(custom), greaterThan(0.4));
+    expect(sceneOpacity(stock), greaterThan(0.4));
+    await tester.pumpAndSettle();
+    expect(custom, findsNothing);
+    expect(stock, findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('player_bottom_row_lyrics')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(sceneOpacity(custom), greaterThan(0.4));
+    expect(sceneOpacity(stock), greaterThan(0.4));
+    await tester.pumpAndSettle();
+    expect(custom, findsOneWidget);
+    expect(stock, findsNothing);
+  });
 
   testWidgets('the lyrics bottom row keeps its scroll range during a drag', (
     tester,

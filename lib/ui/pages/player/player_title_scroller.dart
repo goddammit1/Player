@@ -35,7 +35,7 @@ class PlayerTitleScroller extends StatelessWidget {
       maxLines: 1,
     )..layout();
     final textWidth = painter.width;
-    final height = math.max(30.0, painter.height);
+    final height = math.max(playerTitleMinimumHeight, painter.height);
     painter.dispose();
 
     return SizedBox(

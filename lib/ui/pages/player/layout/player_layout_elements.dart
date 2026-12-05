@@ -74,9 +74,10 @@ TextStyle resolvePlayerLayoutTextStyle(BuildContext context, TextStyle style) {
 
 const playerTimeLabelStyle = TextStyle(
   fontSize: 12,
-  fontWeight: FontWeight.w500,
   fontFeatures: [FontFeature.tabularFigures()],
 );
+
+const double playerTitleMinimumHeight = 30;
 
 double _shapeRadius(String variant, Size size) {
   switch (variant) {
@@ -206,6 +207,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
     required this.colors,
     required this.interactive,
     this.scaleOnPause = true,
+    this.showShadow = true,
   });
 
   final MediaItem item;
@@ -216,6 +218,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
   final AppColors colors;
   final bool interactive;
   final bool scaleOnPause;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -240,10 +243,11 @@ class PlayerLayoutArtwork extends StatelessWidget {
               color: framed ? colors.elevated : null,
               borderRadius: BorderRadius.circular(effectiveRadius),
               boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 10,
-                ),
+                if (showShadow)
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.15),
+                    blurRadius: 10,
+                  ),
               ],
             ),
             child: IgnorePointer(

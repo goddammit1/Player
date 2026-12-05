@@ -12,6 +12,7 @@ import '../../../core/player_service_interface.dart';
 import '../../../core/providers.dart';
 import '../../l10n/display_text.dart';
 import '../../effects/motion.dart';
+import 'layout/player_layout_elements.dart' show playerTimeLabelStyle;
 import 'layout/player_layout_reference.dart';
 import 'seek_haptic_gate.dart';
 
@@ -45,8 +46,10 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _thumbAnim.duration =
-        Motion.duration(context, MotionDurations.progressThumb);
+    _thumbAnim.duration = Motion.duration(
+      context,
+      MotionDurations.progressThumb,
+    );
   }
 
   @override
@@ -196,12 +199,8 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                                               )
                                             : position,
                                       ),
-                                      style: TextStyle(
+                                      style: playerTimeLabelStyle.copyWith(
                                         color: widget.colors.textPrimary,
-                                        fontSize: 12,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
                                       ),
                                     ),
                                   ),
@@ -210,12 +209,8 @@ class _PlayerProgressBarState extends ConsumerState<PlayerProgressBar>
                                     MobilePlayerElementId.remaining,
                                     Text(
                                       formatPlayerTime(duration),
-                                      style: TextStyle(
+                                      style: playerTimeLabelStyle.copyWith(
                                         color: widget.colors.textSecondary,
-                                        fontSize: 12,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
                                       ),
                                     ),
                                   ),

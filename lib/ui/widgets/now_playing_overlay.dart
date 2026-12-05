@@ -462,6 +462,9 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     final customLayout = _lyricsMode
         ? config.lyricsLayout ?? MobilePlayerLayoutTemplates.lyrics()
         : config.layout;
+    final lyricsArtworkCard =
+        toLyrics ||
+        MobilePlayerLayoutSolver.usesLyricsArtworkCard(customLayout);
 
     Widget? flight;
     final inFlight = t > 0 && t < 1;
@@ -513,7 +516,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
               endScale: _lyricsMode || playing
                   ? 1.0
                   : MobilePlayerLayoutSolver.artworkPausedScale,
-              endRadius: toLyrics
+              endRadius: lyricsArtworkCard
                   ? kLyricsSmallArtRadius
                   : (_lyricsMode || playing
                         ? customRadius
@@ -533,11 +536,11 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(f.innerRadius),
                     boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 10,
-                        offset: Offset.zero,
-                      ),
+                      if (!lyricsArtworkCard)
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 10,
+                        ),
                     ],
                   ),
                   child: ExcludeSemantics(

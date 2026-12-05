@@ -34,6 +34,7 @@ import '../../../core/lyrics/lyrics_query.dart';
 import '../../../core/lyrics/lyrics_service.dart';
 import '../../../core/lyrics/playback_clock.dart';
 import '../../../core/mobile_player/player_layout.dart';
+import '../../../core/mobile_player/player_layout_metrics.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_conversions.dart';
 import '../../../core/player_service_interface.dart';
@@ -49,7 +50,7 @@ import 'layout/player_layout_elements.dart';
 const double kLyricsSmallArtSize = 64;
 
 /// Радиус малой обложки.
-const double kLyricsSmallArtRadius = 12;
+const double kLyricsSmallArtRadius = playerLyricsArtworkRadius;
 
 // ── Размеры и кривые текста ──────────────────────────────────────────────────
 const double _kSyncedFontSize = 24;

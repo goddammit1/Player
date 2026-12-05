@@ -251,6 +251,11 @@ abstract final class MobilePlayerLayoutSolver {
   /// Масштаб обложки на паузе — как у штатной ветки (0.93).
   static const double artworkPausedScale = 0.93;
 
+  static bool usesLyricsArtworkCard(MobilePlayerLayout layout) =>
+      layout[MobilePlayerElementId.lyricsPanel].visible &&
+      layout[MobilePlayerElementId.artwork].variant ==
+          PlayerElementVariants.artworkCard;
+
   /// Радиус обложки по варианту. Ширина — фактическая ширина слота,
   /// чтобы круг оставался кругом на любой ширине экрана.
   static double artworkRadius(String variant, double width) {
@@ -372,10 +377,12 @@ abstract final class MobilePlayerLayoutSolver {
     }
 
     final artFrame = frames[MobilePlayerElementId.artwork];
-    final artworkRadius = MobilePlayerLayoutSolver.artworkRadius(
-      artwork.variant,
-      artFrame?.width ?? 0,
-    );
+    final artworkRadius = usesLyricsArtworkCard(layout)
+        ? playerLyricsArtworkRadius
+        : MobilePlayerLayoutSolver.artworkRadius(
+            artwork.variant,
+            artFrame?.width ?? 0,
+          );
 
     final trackFrame = frames[MobilePlayerElementId.track];
     final inset = trackFrame == null

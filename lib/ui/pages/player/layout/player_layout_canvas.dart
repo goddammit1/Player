@@ -1127,6 +1127,9 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               variant: placement.variant,
               colors: widget.colors,
               scaleOnPause: !hasLyricsPanel,
+              showShadow: !MobilePlayerLayoutSolver.usesLyricsArtworkCard(
+                widget.layout,
+              ),
               interactive: widget.playback.interactive && !showLyrics,
             ),
           ),
@@ -1492,22 +1495,24 @@ Map<MobilePlayerElementId, double> measurePlayerLayoutTextHeights({
   final result = <MobilePlayerElementId, double>{};
   final lyrics = layout[MobilePlayerElementId.lyricsPanel].visible;
   final titlePlacement = layout[MobilePlayerElementId.title];
-  final titleStyle = resolvePlayerLayoutTextStyle(
-    context,
-    playerTitleStyle(titlePlacement.variant, lyrics: lyrics),
-  );
+  final titleStyle = playerTitleStyle(titlePlacement.variant, lyrics: lyrics);
+  final largeTitle =
+      titlePlacement.variant == PlayerElementVariants.titleLargeCenter;
   final titleHeight = measurePlayerTextHeight(
     text: item.title,
-    style: titleStyle,
-    maxWidth: titlePlacement.w * contentWidth,
+    // The stock title scroller measures its single line before applying the
+    // ambient text style. Use the same height when materializing its slot.
+    style: largeTitle
+        ? titleStyle
+        : resolvePlayerLayoutTextStyle(context, titleStyle),
+    maxWidth: largeTitle ? double.infinity : titlePlacement.w * contentWidth,
     textScaler: scaler,
     maxLines: titlePlacement.variant == PlayerElementVariants.titleTwoLines
         ? 2
         : 1,
   );
-  result[MobilePlayerElementId.title] =
-      titlePlacement.variant == PlayerElementVariants.titleLargeCenter
-      ? math.max(30, titleHeight)
+  result[MobilePlayerElementId.title] = largeTitle
+      ? math.max(playerTitleMinimumHeight, titleHeight)
       : titleHeight;
   final artistPlacement = layout[MobilePlayerElementId.artist];
   result[MobilePlayerElementId.artist] = measurePlayerTextHeight(
