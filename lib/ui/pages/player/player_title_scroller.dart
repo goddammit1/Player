@@ -8,8 +8,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
 
+import '../../../core/mobile_player/player_layout.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../effects/motion.dart';
+import 'layout/player_layout_elements.dart';
 
 class PlayerTitleScroller extends StatelessWidget {
   const PlayerTitleScroller({
@@ -23,12 +25,9 @@ class PlayerTitleScroller extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = Motion.reduced(context);
-    final style = TextStyle(
-      color: colors.textPrimary,
-      fontSize: 22,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.4,
-    );
+    final style = playerTitleStyle(
+      PlayerElementVariants.titleLargeCenter,
+    ).copyWith(color: colors.textPrimary);
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: Directionality.of(context),
@@ -61,11 +60,15 @@ class PlayerTitleScroller extends StatelessWidget {
             velocity: 30,
             pauseAfterRound: const Duration(seconds: 2),
             startPadding: 0,
-            accelerationDuration:
-                Motion.duration(context, MotionDurations.long),
+            accelerationDuration: Motion.duration(
+              context,
+              MotionDurations.long,
+            ),
             accelerationCurve: Curves.easeOut,
-            decelerationDuration:
-                Motion.duration(context, MotionDurations.long),
+            decelerationDuration: Motion.duration(
+              context,
+              MotionDurations.long,
+            ),
             decelerationCurve: Curves.easeIn,
             fadingEdgeStartFraction: 0.06,
             fadingEdgeEndFraction: 0.06,

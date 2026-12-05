@@ -30,6 +30,7 @@ import 'player/player_morph.dart';
 import 'player/player_progress_bar.dart';
 import 'player/player_title_scroller.dart';
 import 'player/layout/player_layout_canvas.dart';
+import 'player/layout/player_layout_elements.dart';
 import 'player/layout/player_layout_playback.dart';
 import 'player/layout/player_layout_reference.dart';
 
@@ -208,6 +209,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   /// `_titleBlockKey` — общий блок названия и исполнителя.
   bool _customLayoutActive = false;
 
+  /// Своя геометрия хотя бы у одной сцены: на середине фейда меняется холст.
+  bool _separateLyricsScenes = false;
+
   // --- Lyrics-режим (текст песни) ---
   // Только вертикальная раскладка; без сервисов поиска — фолбек «Not found».
   // Кроссфейд по референсу md3_player (PlayerSheet.setLyricsFraction):
@@ -247,11 +251,14 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   double get _lyricsF =>
       _referenceLyrics ? 1 : Curves.easeInOutCubic.transform(_lyricsAnim.value);
 
+  double get _stockLyricsF =>
+      _separateLyricsScenes ? (_lyricsF >= 0.5 ? 1.0 : 0.0) : _lyricsF;
+
   /// Группа A (обложка + большой title) растворяется на первых ~62%.
-  double get _playerAlpha => (1 - _lyricsF * 1.6).clamp(0.0, 1.0);
+  double get _playerAlpha => (1 - _stockLyricsF * 1.6).clamp(0.0, 1.0);
 
   /// Lyrics-панель проявляется с ~35%.
-  double get _lyricsAlpha => ((_lyricsF - 0.35) / 0.65).clamp(0.0, 1.0);
+  double get _lyricsAlpha => ((_stockLyricsF - 0.35) / 0.65).clamp(0.0, 1.0);
 
   /// Ключ малой обложки lyrics-панели (слот ряда title/artist).
   final GlobalKey _smallArtKey = GlobalKey();
@@ -641,11 +648,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
       textAlign: centered ? TextAlign.center : null,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: colors.textSecondary,
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-      ),
+      style: playerArtistStyle(
+        PlayerElementVariants.artistCenter,
+      ).copyWith(color: colors.textSecondary),
     );
   }
 
@@ -657,29 +662,25 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   ) {
     final config = ref.watch(mobilePlayerLayoutProvider).activeConfig;
     final useLyricsLayout = _lyricsF >= 0.5;
-    final customNormal = usesCustomGridLayout(config.layout);
-    final customLyrics = config.lyricsLayout != null || customNormal;
-    final useCustomLayout =
-        PlayerLayoutReference.maybeOf(context) == null &&
-        !isDesktop &&
-        (useLyricsLayout ? customLyrics : customNormal);
-    _customLayoutActive = useCustomLayout;
-    if (useCustomLayout) {
+    final allowCustom =
+        PlayerLayoutReference.maybeOf(context) == null && !isDesktop;
+    final customNormal = allowCustom && usesCustomGridLayout(config.layout);
+    final customLyrics = allowCustom && config.lyricsLayout != null;
+    _separateLyricsScenes = customNormal || customLyrics;
+    _customLayoutActive = useLyricsLayout ? customLyrics : customNormal;
+    if (_customLayoutActive) {
       return Opacity(
         opacity: (1 - 2 * _lyricsF).abs(),
         child: _buildCustomLayout(
           item,
           player,
           colors,
-          useLyricsLayout
-              ? config.lyricsLayout ??
-                    MobilePlayerLayoutTemplates.lyricsFrom(config.layout)
-              : config.layout,
+          useLyricsLayout ? config.lyricsLayout! : config.layout,
           showLyrics: useLyricsLayout,
         ),
       );
     }
-    return Align(
+    final stockScene = Align(
       alignment: Alignment.center,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -719,6 +720,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
         ),
       ),
     );
+    return _separateLyricsScenes
+        ? Opacity(opacity: (1 - 2 * _lyricsF).abs(), child: stockScene)
+        : stockScene;
   }
 
   /// Пользовательская раскладка: те же данные и команды, что у штатной
@@ -824,7 +828,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     // _lyricsAnim (там полный rebuild контента — см. комментарий в build),
     // поэтому собственный AnimatedBuilder внутри сцены избыточен: он
     // заставлял строить её дважды за тик.
-    final f = _lyricsF;
+    final f = _stockLyricsF;
     final reference = PlayerLayoutReference.maybeOf(context);
     // Уходящие слои: вниз по ходу кроссфейда.
     final shiftOut = Offset(0, _lyricsShift * f);
@@ -1043,7 +1047,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   /// `null` — полёта нет: не morphing-настройка, краевая фаза, слоты ещё
   /// не измерены или у трека нет обложки (тогда остаётся кроссфейд).
   Widget? _lyricsArtFlight(MediaItem item, bool morphAnim) {
-    if (!morphAnim || _customLayoutActive) return null;
+    if (!morphAnim || _separateLyricsScenes) return null;
     final f = _lyricsF;
     if (f <= 0 || f >= 1) return null;
     final artwork = _artworkFor(item);
@@ -1128,7 +1132,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
       }
       return;
     }
-    final f = _lyricsF;
+    final f = _stockLyricsF;
     final big = measureRect(_artKey, context, requireUnclipped: true);
     final small = measureRect(_smallArtKey, context, requireUnclipped: true);
     // Большая обложка уезжает вниз, малый ряд въезжает сверху.
@@ -1136,7 +1140,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     _smallArtSlotRect = small?.shift(
       Offset(0, _lyricsShift * (1 - _lyricsAlpha)),
     );
-    final activeSlot = _lyricsMode ? _smallArtSlotRect : _artSlotRect;
+    final activeSlot = (_separateLyricsScenes ? f >= 0.5 : _lyricsMode)
+        ? _smallArtSlotRect
+        : _artSlotRect;
     if (activeSlot == null) {
       widget.onArtSlotMissing?.call();
     } else {
@@ -1151,8 +1157,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   /// (`_titleBlockKey`). Коррекция на сдвиг сцены — та же, что в
   /// [_measureArtSlot] (Transform кроссфейда входит в localToGlobal).
   void _measureTitleSlot() {
-    final f = _lyricsF;
-    if (_lyricsMode && !_customLayoutActive) {
+    final f = _stockLyricsF;
+    final showStockLyrics = _separateLyricsScenes ? f >= 0.5 : _lyricsMode;
+    if (showStockLyrics && !_customLayoutActive) {
       final raw = measureRect(_lyricsTextKey, context, requireUnclipped: true);
       if (raw == null) {
         if (_titleSlotRect != null) {

@@ -1040,12 +1040,17 @@ bool usesCustomGridLayout(MobilePlayerLayout layout) =>
 /// прежней сетке на ширине контента 360 dp (колонка 45 dp, строка 8 dp),
 /// поэтому старая запись мигрирует без сдвига на этой ширине.
 abstract final class MobilePlayerLayoutTemplates {
-  static MobilePlayerLayout lyricsFrom(MobilePlayerLayout layout) {
+  /// Базовая раскладка лирики для редактора. Правки основной сцены её не меняют.
+  static MobilePlayerLayout lyrics() => _lyrics;
+
+  static final MobilePlayerLayout _lyrics = _buildLyrics();
+
+  static MobilePlayerLayout _buildLyrics() {
+    final layout = current();
     final artwork = layout[MobilePlayerElementId.artwork];
-    final panelHeight = artwork.visible ? artwork.h.clamp(180.0, 360.0) : 240.0;
+    final panelHeight = artwork.h;
     final metadataTop = panelHeight + 20;
     return layout
-        .copyWith(template: MobilePlayerLayoutTemplate.custom)
         .withElement(
           MobilePlayerElementId.lyricsPanel,
           specFor(
@@ -1065,6 +1070,7 @@ abstract final class MobilePlayerLayoutTemplates {
             h: 28,
             variant: PlayerElementVariants.titleCompactLeft,
             align: PlayerElementVariants.alignLeft,
+            overflow: PlayerElementVariants.overflowEllipsis,
           ),
         )
         .withElement(

@@ -33,6 +33,7 @@ import '../../../core/lyrics/lyrics_providers.dart';
 import '../../../core/lyrics/lyrics_query.dart';
 import '../../../core/lyrics/lyrics_service.dart';
 import '../../../core/lyrics/playback_clock.dart';
+import '../../../core/mobile_player/player_layout.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/player_conversions.dart';
 import '../../../core/player_service_interface.dart';
@@ -42,6 +43,7 @@ import '../../../l10n/l10n.dart';
 import '../../effects/motion.dart';
 import '../../lyrics_constants.dart';
 import '../../widgets/lyrics_editor_sheet.dart';
+import 'layout/player_layout_elements.dart';
 
 /// Габарит малой обложки (совпадает с малым рядом макета).
 const double kLyricsSmallArtSize = 64;
@@ -2081,22 +2083,20 @@ class PlayerLyricsTrackRow extends StatelessWidget {
                       key: titleKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: playerTitleStyle(
+                        PlayerElementVariants.titleCompactLeft,
+                        lyrics: true,
+                      ).copyWith(color: colors.textPrimary),
                     ),
                     Text(
                       artist ?? '',
                       key: artistKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: playerArtistStyle(
+                        PlayerElementVariants.artistCompactLeft,
+                        lyrics: true,
+                      ).copyWith(color: colors.textSecondary),
                     ),
                   ],
                 ),
