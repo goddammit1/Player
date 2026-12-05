@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/lyrics/lyrics_providers.dart';
 import '../../../core/mobile_player/player_layout.dart';
+import '../../../core/mobile_player/player_layout_metrics.dart';
 import '../../../core/platform/haptic_helper.dart';
 import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
@@ -33,19 +34,19 @@ class PlayerControls extends ConsumerStatefulWidget {
 class _PlayerControlsState extends ConsumerState<PlayerControls>
     with TickerProviderStateMixin {
   // --- Размеры (вместо магических чисел) ---
-  static const double _sideButtonBaseWidth = 56;
+  static const double _sideButtonBaseWidth = PlayerTransportMetrics.sideWidth;
   static const double _sideButtonExpanded = 24;
   static const double _sideButtonCompressed = 20;
   static const double _playButtonBaseWidth = 170;
   static const double _playButtonExpanded = 40;
   static const double _playWidthSideReduction = 30;
-  static const double _buttonHeight = 64;
+  static const double _buttonHeight = PlayerTransportMetrics.height;
   static const double _gapSmall = 5;
   static const double _gapMedium = 10;
-  static const double _iconSizeSide = 28;
+  static const double _iconSizeSide = PlayerTransportMetrics.sideIconSize;
 
   /// Размер иконки: визуально совпадает со старым Icons.play_arrow_rounded(36).
-  static const double _morphIconSize = 24;
+  static const double _morphIconSize = PlayerTransportMetrics.playIconSize;
   static const double _progressIndicatorSize = 24;
 
   // --- Длительности анимаций ---
@@ -59,8 +60,8 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   static const Duration _pressCompleteDuration = MotionDurations.micro;
 
   /// Радиусы кнопки: круг (пауза) → «пилюля» (играет), как в MD3-плеере.
-  static const double _playRadiusPaused = 32;
-  static const double _playRadiusPlaying = 20;
+  static const double _playRadiusPaused = PlayerTransportMetrics.height / 2;
+  static const double _playRadiusPlaying = PlayerTransportMetrics.playingRadius;
 
   late final AnimationController _playAnim = AnimationController(
     vsync: this,
@@ -235,27 +236,27 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
       button: true,
       label: semanticLabel,
       child: GlassPressable(
-      child: Listener(
-        onPointerDown: onPointerDown,
-        onPointerUp: onPointerUp,
-        onPointerCancel: onPointerCancel,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Material(
-            color: widget.colors.elevated,
-            borderRadius: BorderRadius.circular(32), // всегда 32
-            child: SizedBox(
-              width: width,
-              height: _buttonHeight,
-              child: Icon(
-                icon,
-                color: widget.colors.textPrimary,
-                size: _iconSizeSide,
+        child: Listener(
+          onPointerDown: onPointerDown,
+          onPointerUp: onPointerUp,
+          onPointerCancel: onPointerCancel,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Material(
+              color: widget.colors.elevated,
+              borderRadius: BorderRadius.circular(_buttonHeight / 2),
+              child: SizedBox(
+                width: width,
+                height: _buttonHeight,
+                child: Icon(
+                  icon,
+                  color: widget.colors.textPrimary,
+                  size: _iconSizeSide,
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

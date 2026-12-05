@@ -6,6 +6,8 @@
 
 import 'player_layout.dart';
 
+const double playerLyricsArtworkRadius = 12;
+
 const playerBottomActionIds = [
   MobilePlayerElementId.repeat,
   MobilePlayerElementId.lyrics,
@@ -40,4 +42,12 @@ abstract final class PlayerBottomRowMetrics {
 
   /// Смещение queue от левого края контента.
   static const double queueLeftOffset = buttonHeight * 2 + innerGap * 2;
+}
+
+abstract final class PlayerTransportMetrics {
+  static const double sideWidth = 56;
+  static const double height = 64;
+  static const double sideIconSize = 28;
+  static const double playIconSize = 24;
+  static const double playingRadius = 20;
 }

@@ -19,6 +19,7 @@ import 'package:marquee/marquee.dart';
 
 import '../../../../core/lyrics/lyrics_providers.dart';
 import '../../../../core/mobile_player/player_layout.dart';
+import '../../../../core/mobile_player/player_layout_metrics.dart';
 import '../../../../core/mobile_player/player_layout_solver.dart';
 import '../../../../core/platform/haptic_helper.dart';
 import '../../../../core/player_conversions.dart';
@@ -73,9 +74,10 @@ TextStyle resolvePlayerLayoutTextStyle(BuildContext context, TextStyle style) {
 
 const playerTimeLabelStyle = TextStyle(
   fontSize: 12,
-  fontWeight: FontWeight.w500,
   fontFeatures: [FontFeature.tabularFigures()],
 );
+
+const double playerTitleMinimumHeight = 30;
 
 double _shapeRadius(String variant, Size size) {
   switch (variant) {
@@ -205,6 +207,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
     required this.colors,
     required this.interactive,
     this.scaleOnPause = true,
+    this.showShadow = true,
   });
 
   final MediaItem item;
@@ -215,6 +218,7 @@ class PlayerLayoutArtwork extends StatelessWidget {
   final AppColors colors;
   final bool interactive;
   final bool scaleOnPause;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -239,10 +243,11 @@ class PlayerLayoutArtwork extends StatelessWidget {
               color: framed ? colors.elevated : null,
               borderRadius: BorderRadius.circular(effectiveRadius),
               boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 10,
-                ),
+                if (showShadow)
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.15),
+                    blurRadius: 10,
+                  ),
               ],
             ),
             child: IgnorePointer(
@@ -281,16 +286,15 @@ class PlayerLayoutArtwork extends StatelessWidget {
 //  Название и исполнитель
 // ─────────────────────────────────────────────────────────────────────────
 
-TextStyle playerTitleStyle(String variant) {
+TextStyle playerTitleStyle(String variant, {bool lyrics = false}) {
   switch (variant) {
-    case PlayerElementVariants.titleBadge:
     case 'compact_left':
-      return const TextStyle(
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
-        height: 1.25,
-      );
+      if (lyrics) {
+        return const TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+      }
+      return _compactTitleStyle;
+    case PlayerElementVariants.titleBadge:
+      return _compactTitleStyle;
     case 'two_lines':
       return const TextStyle(
         fontSize: 19,
@@ -304,14 +308,23 @@ TextStyle playerTitleStyle(String variant) {
         fontSize: 22,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
-        height: 1.25,
       );
   }
 }
 
-TextStyle playerArtistStyle(String variant) {
+const _compactTitleStyle = TextStyle(
+  fontSize: 19,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -0.3,
+  height: 1.25,
+);
+
+TextStyle playerArtistStyle(String variant, {bool lyrics = false}) {
   switch (variant) {
     case 'compact_left':
+      if (lyrics) {
+        return const TextStyle(fontSize: 16, fontWeight: FontWeight.w500);
+      }
       return const TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w500,
@@ -325,11 +338,7 @@ TextStyle playerArtistStyle(String variant) {
       );
     case 'center':
     default:
-      return const TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        height: 1.3,
-      );
+      return const TextStyle(fontSize: 16, fontWeight: FontWeight.w500);
   }
 }
 
@@ -341,6 +350,7 @@ class PlayerLayoutTitle extends StatelessWidget {
     required this.align,
     required this.overflow,
     required this.colors,
+    this.lyrics = false,
   });
 
   final String text;
@@ -348,12 +358,16 @@ class PlayerLayoutTitle extends StatelessWidget {
   final String? align;
   final String? overflow;
   final AppColors colors;
+  final bool lyrics;
 
   @override
   Widget build(BuildContext context) {
     final base = resolvePlayerLayoutTextStyle(
       context,
-      playerTitleStyle(variant).copyWith(color: colors.textPrimary),
+      playerTitleStyle(
+        variant,
+        lyrics: lyrics,
+      ).copyWith(color: colors.textPrimary),
     );
     final twoLines = variant == 'two_lines';
     final badge = variant == PlayerElementVariants.titleBadge;
@@ -394,6 +408,7 @@ class PlayerLayoutTitle extends StatelessWidget {
                 Text(
                   text,
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: textAlignOf(alignValue),
                   style: base,
                 ),
@@ -447,12 +462,14 @@ class PlayerLayoutArtist extends StatelessWidget {
     required this.variant,
     required this.align,
     required this.colors,
+    this.lyrics = false,
   });
 
   final MediaItem item;
   final String variant;
   final String? align;
   final AppColors colors;
+  final bool lyrics;
 
   @override
   Widget build(BuildContext context) {
@@ -462,13 +479,13 @@ class PlayerLayoutArtist extends StatelessWidget {
     return Align(
       alignment: alignmentOf(align ?? 'center'),
       child: Text(
-        displayMediaArtist(context, item),
+        lyrics ? item.artist ?? '' : displayMediaArtist(context, item),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: textAlignOf(align ?? 'center'),
         style: resolvePlayerLayoutTextStyle(
           context,
-          playerArtistStyle(variant).copyWith(color: color),
+          playerArtistStyle(variant, lyrics: lyrics).copyWith(color: color),
         ),
       ),
     );
@@ -487,6 +504,7 @@ class PlayerLayoutNavButton extends ConsumerStatefulWidget {
     required this.player,
     required this.playback,
     required this.colors,
+    this.stockShape = false,
   });
 
   final bool forward;
@@ -494,6 +512,7 @@ class PlayerLayoutNavButton extends ConsumerStatefulWidget {
   final PlayerServiceInterface player;
   final PlayerLayoutPlayback playback;
   final AppColors colors;
+  final bool stockShape;
 
   @override
   ConsumerState<PlayerLayoutNavButton> createState() =>
@@ -575,8 +594,12 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
             },
             child: Center(
               child: SizedBox(
-                width: bare ? size.width : size.shortestSide,
-                height: bare ? size.height : size.shortestSide,
+                width: bare || widget.stockShape
+                    ? size.width
+                    : size.shortestSide,
+                height: bare || widget.stockShape
+                    ? size.height
+                    : size.shortestSide,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: bare
@@ -584,12 +607,14 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                         : (accent || filled
                               ? widget.colors.elevatedHi
                               : widget.colors.elevated),
-                    shape: outlined || bare || accent
+                    shape: outlined || bare || accent || widget.stockShape
                         ? BoxShape.rectangle
                         : BoxShape.circle,
-                    borderRadius: outlined || accent
-                        ? BorderRadius.circular(14)
-                        : null,
+                    borderRadius: widget.stockShape
+                        ? BorderRadius.circular(size.height / 2)
+                        : (outlined || accent
+                              ? BorderRadius.circular(14)
+                              : null),
                     border: outlined
                         ? Border.all(color: widget.colors.outline, width: 1)
                         : null,
@@ -598,10 +623,17 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
                     child: Icon(
                       icon,
                       color: widget.colors.textPrimary,
-                      size: math.min(
-                        bare ? 34 : 28,
-                        size.shortestSide * (bare ? 0.5 : 0.46),
-                      ),
+                      size: widget.stockShape
+                          ? PlayerTransportMetrics.sideIconSize *
+                                math.min(
+                                  1.0,
+                                  size.shortestSide /
+                                      PlayerTransportMetrics.sideWidth,
+                                )
+                          : math.min(
+                              bare ? 34 : 28,
+                              size.shortestSide * (bare ? 0.5 : 0.46),
+                            ),
                     ),
                   ),
                 ),
@@ -621,12 +653,14 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
     required this.player,
     required this.playback,
     required this.colors,
+    this.stockShape = false,
   });
 
   final String variant;
   final PlayerServiceInterface player;
   final PlayerLayoutPlayback playback;
   final AppColors colors;
+  final bool stockShape;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -678,9 +712,21 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                   visualWidth = size.width;
                   visualHeight = size.height;
                   shape = BoxShape.rectangle;
-                  radius = BorderRadius.circular(visualHeight / 2);
+                  radius = BorderRadius.circular(
+                    stockShape && playing
+                        ? visualHeight *
+                              PlayerTransportMetrics.playingRadius /
+                              PlayerTransportMetrics.height
+                        : visualHeight / 2,
+                  );
               }
-              final iconSize = bare
+              final iconSize = stockShape
+                  ? PlayerTransportMetrics.playIconSize *
+                        math.min(
+                          1.0,
+                          size.height / PlayerTransportMetrics.height,
+                        )
+                  : bare
                   ? math.min(40.0, size.shortestSide * 0.55)
                   : math.min(
                       accentSquare ? 30.0 : 26.0,

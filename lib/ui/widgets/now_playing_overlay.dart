@@ -395,22 +395,30 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
   /// исполнителю — масштаб берётся из его варианта.
   double _customTextEndScale(MobilePlayerLayout layout) {
     final title = layout[MobilePlayerElementId.title];
-    if (title.visible) {
-      return (playerTitleStyle(title.variant).fontSize ?? 22) / 16;
-    }
-    final artist = layout[MobilePlayerElementId.artist];
-    return (playerArtistStyle(artist.variant).fontSize ?? 16) / 16;
+    return title.visible
+        ? _titleEndScale(layout)
+        : _artistEndScale(layout) * 0.75;
   }
 
   double _titleEndScale(MobilePlayerLayout layout) {
     final title = layout[MobilePlayerElementId.title];
-    return (playerTitleStyle(title.variant).fontSize ?? 22) / 16;
+    return (playerTitleStyle(
+              title.variant,
+              lyrics: layout[MobilePlayerElementId.lyricsPanel].visible,
+            ).fontSize ??
+            22) /
+        16;
   }
 
   double _artistEndScale(MobilePlayerLayout layout) {
     final artist = layout[MobilePlayerElementId.artist];
     // Летящая строка исполнителя набрана 12 pt — масштаб до целевого.
-    return (playerArtistStyle(artist.variant).fontSize ?? 16) / 12;
+    return (playerArtistStyle(
+              artist.variant,
+              lyrics: layout[MobilePlayerElementId.lyricsPanel].visible,
+            ).fontSize ??
+            16) /
+        12;
   }
 
   Widget _textFlightCopy({
@@ -497,14 +505,13 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     // масштаб шрифта заголовка: полёт обязан сесть в то, что рендерит
     // живой элемент, иначе на посадке будет скачок.
     final config = ref.watch(mobilePlayerLayoutProvider).activeConfig;
-    final toLyrics =
-        _lyricsMode &&
-        config.lyricsLayout == null &&
-        !usesCustomGridLayout(config.layout);
-    final customLayout = _lyricsMode && !toLyrics
-        ? config.lyricsLayout ??
-              MobilePlayerLayoutTemplates.lyricsFrom(config.layout)
+    final toLyrics = _lyricsMode && config.lyricsLayout == null;
+    final customLayout = _lyricsMode
+        ? config.lyricsLayout ?? MobilePlayerLayoutTemplates.lyrics()
         : config.layout;
+    final lyricsArtworkCard =
+        toLyrics ||
+        MobilePlayerLayoutSolver.usesLyricsArtworkCard(customLayout);
 
     Widget? flight;
     final inFlight = t > 0 && t < 1;
@@ -556,7 +563,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
               endScale: _lyricsMode || playing
                   ? 1.0
                   : MobilePlayerLayoutSolver.artworkPausedScale,
-              endRadius: toLyrics
+              endRadius: lyricsArtworkCard
                   ? kLyricsSmallArtRadius
                   : (_lyricsMode || playing
                         ? customRadius
@@ -576,11 +583,11 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(f.innerRadius),
                     boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 10,
-                        offset: Offset.zero,
-                      ),
+                      if (!lyricsArtworkCard)
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 10,
+                        ),
                     ],
                   ),
                   child: ExcludeSemantics(
@@ -1125,8 +1132,9 @@ class _ProgressFillState extends State<_ProgressFill> {
         // Не motion-длительность: троттлинг позиции плеера.
         .throttleTime(const Duration(milliseconds: 100))
         .doOnData((value) => _lastPosition = value);
-    _duration = (player.durationStream as Stream<Duration?>)
-        .doOnData((value) => _lastDuration = value);
+    _duration = (player.durationStream as Stream<Duration?>).doOnData(
+      (value) => _lastDuration = value,
+    );
   }
 
   @override

@@ -86,7 +86,7 @@ class MobilePlayerEditorPage extends ConsumerStatefulWidget {
 class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     with TickerProviderStateMixin {
   late MobilePlayerLayout _normalDraft;
-  late MobilePlayerLayout _defaultLyricsDraft;
+  final _defaultLyricsDraft = MobilePlayerLayoutTemplates.lyrics();
   MobilePlayerLayout? _lyricsDraft;
   bool _editLyrics = false;
   MobilePlayerLayout get _draft =>
@@ -98,14 +98,14 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
           : layout;
     } else {
       _normalDraft = layout;
-      _defaultLyricsDraft = MobilePlayerLayoutTemplates.lyricsFrom(layout);
     }
   }
 
   bool get _usesReference =>
       _placementPreview == null &&
-      !usesCustomGridLayout(_normalDraft) &&
-      (!_editLyrics || _lyricsDraft == null);
+      (_editLyrics
+          ? _lyricsDraft == null
+          : !usesCustomGridLayout(_normalDraft));
   late MobilePlayerLayout _gestureBase;
   late final QueueSheetController _queueCtrl;
   final ValueNotifier<double?> _previewFraction = ValueNotifier<double?>(null);
@@ -257,10 +257,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   //  Геометрия
   // ─────────────────────────────────────────────────────────────────────
 
-  MobilePlayerLayout get _layoutForEditing {
+  MobilePlayerLayout _layoutForEditing({bool detachActions = false}) {
     final layout = _usesReference && _referenceFrames.isNotEmpty
         ? _layoutFromReference()
         : _draft;
+    if (!detachActions) return layout;
     final width = _virtualContentWidth;
     final row = canonicalBottomRow(layout, width);
     if (row == null) return layout;
@@ -523,7 +524,14 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     if (!specFor(id).draggable || (_gestureId != null && _gestureId != id)) {
       return;
     }
-    if (_gestureId == null) _gestureBase = _layoutForEditing;
+    if (_gestureId == null) {
+      _gestureBase = _layoutForEditing(
+        detachActions:
+            playerBottomActionIds.contains(id) ||
+            (_selection.contains(id) &&
+                _selection.any(playerBottomActionIds.contains)),
+      );
+    }
     final ids = {
       if (_selection.contains(id) && _selection.length > 1)
         ..._selection.where(
@@ -600,7 +608,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     if (!specFor(id).resizable || (_gestureId != null && _gestureId != id)) {
       return;
     }
-    if (_gestureId == null) _gestureBase = _layoutForEditing;
+    if (_gestureId == null) {
+      _gestureBase = _layoutForEditing(
+        detachActions: playerBottomActionIds.contains(id),
+      );
+    }
     final current = _gestureBase[id];
     final frame = _geometry(_gestureBase).rectOf(id);
     final width = _virtualContentWidth;
@@ -776,7 +788,9 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         ? _selection.where((other) => specFor(other).draggable).toSet()
         : {id};
     if (ids.isEmpty) return;
-    final base = _layoutForEditing;
+    final base = _layoutForEditing(
+      detachActions: ids.any(playerBottomActionIds.contains),
+    );
     final geometry = _geometry(base, resolveCollisions: true);
     var candidate = base;
     var outside = false;
@@ -804,7 +818,9 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   void _resizeStep(MobilePlayerElementId id, double dwDp, double dhDp) {
     final spec = specFor(id);
     if (!spec.resizable || _gestureId != null) return;
-    final base = _layoutForEditing;
+    final base = _layoutForEditing(
+      detachActions: playerBottomActionIds.contains(id),
+    );
     final current = base[id];
     final frame = _geometry(base).rectOf(id);
     final (candidate, outside) = _resizedPlacement(
@@ -847,7 +863,9 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   }
 
   void _setVariant(MobilePlayerElementId id, String variant) {
-    final base = _layoutForEditing;
+    final base = _layoutForEditing(
+      detachActions: playerBottomActionIds.contains(id),
+    );
     var candidate = base[id].copyWith(variant: variant);
     if (id == MobilePlayerElementId.remaining &&
         variant != PlayerElementVariants.timePill) {
@@ -859,10 +877,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
 
   void _setRemainingTimeMode(String mode) {
     const id = MobilePlayerElementId.remaining;
-    final placement = _draft[id];
+    final base = _layoutForEditing();
+    final placement = base[id];
     if (placement.timeMode == mode) return;
     _commit(
-      _draft.withElement(id, placement.copyWith(timeMode: mode)),
+      base.withElement(id, placement.copyWith(timeMode: mode)),
       resolve: false,
     );
   }
@@ -874,7 +893,9 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         id == MobilePlayerElementId.lyricsPanel) {
       return;
     }
-    final base = _layoutForEditing;
+    final base = _layoutForEditing(
+      detachActions: playerBottomActionIds.contains(id),
+    );
     final current = base[id];
     if (current.visible) {
       _commit(
@@ -979,9 +1000,6 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     setState(() {
       _selectedConfigId = config.id;
       _normalDraft = config.layout.sanitized();
-      _defaultLyricsDraft = MobilePlayerLayoutTemplates.lyricsFrom(
-        _normalDraft,
-      );
       _lyricsDraft = config.lyricsLayout;
       _invalid = const {};
       if (changed) {
@@ -1130,16 +1148,20 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   }
 
   void _setAlign(MobilePlayerElementId id, String align) {
+    if (_draft[id].align == align) return;
+    final base = _layoutForEditing();
     _commit(
-      _draft.withElement(id, _draft[id].copyWith(align: align)),
+      base.withElement(id, base[id].copyWith(align: align)),
       keep: {id},
       resolve: false,
     );
   }
 
   void _setOverflow(MobilePlayerElementId id, String overflow) {
+    if (_draft[id].overflow == overflow) return;
+    final base = _layoutForEditing();
     _commit(
-      _draft.withElement(id, _draft[id].copyWith(overflow: overflow)),
+      base.withElement(id, base[id].copyWith(overflow: overflow)),
       keep: {id},
       resolve: false,
     );
@@ -1148,11 +1170,12 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
   void _toggleAutoHeight(MobilePlayerElementId id) {
     final spec = specFor(id);
     if (!spec.supportsAutoHeight) return;
-    final current = _draft[id];
+    final base = _layoutForEditing();
+    final current = base[id];
     if (current.autoHeight) {
-      final frame = _geometry(_draft).frameOf(id);
+      final frame = _geometry(base, resolveCollisions: true).frameOf(id);
       _commit(
-        _draft.withElement(
+        base.withElement(
           id,
           current.copyWith(autoHeight: false, h: frame?.height ?? current.h),
         ),
@@ -1160,19 +1183,22 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
       );
     } else {
       _commit(
-        _draft.withElement(id, current.copyWith(autoHeight: true)),
+        base.withElement(id, current.copyWith(autoHeight: true)),
         keep: {id},
       );
     }
   }
 
   void _alignGroup(_AlignAxis axis, _AlignEdge edge) {
-    final geometry = _geometry(_draft);
+    final base = _layoutForEditing(
+      detachActions: _selection.any(playerBottomActionIds.contains),
+    );
+    final geometry = _geometry(base, resolveCollisions: true);
     final rects = <MobilePlayerElementId, Rect>{};
     for (final id in _selection) {
       if (specFor(id).kind == MobilePlayerElementKind.marker) continue;
       final rect = geometry.rectOf(id);
-      if (rect != null && _draft[id].visible) rects[id] = rect;
+      if (rect != null && base[id].visible) rects[id] = rect;
     }
     if (rects.length < 2) return;
     double target;
@@ -1193,7 +1219,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         _AlignEdge.end => rects.values.map((r) => r.bottom).reduce(math.max),
       };
     }
-    var candidate = _draft;
+    var candidate = base;
     for (final entry in rects.entries) {
       final rect = entry.value;
       final placement = candidate[entry.key];
@@ -1226,16 +1252,19 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         );
       }
     }
-    _commitPlacement(candidate, rects.keys.toSet());
+    _commitPlacement(candidate, rects.keys.toSet(), base: base);
   }
 
   void _distributeGroup(_AlignAxis axis) {
-    final geometry = _geometry(_draft);
+    final base = _layoutForEditing(
+      detachActions: _selection.any(playerBottomActionIds.contains),
+    );
+    final geometry = _geometry(base, resolveCollisions: true);
     final entries = <(MobilePlayerElementId, Rect)>[];
     for (final id in _selection) {
       if (specFor(id).kind == MobilePlayerElementKind.marker) continue;
       final rect = geometry.rectOf(id);
-      if (rect != null && _draft[id].visible) entries.add((id, rect));
+      if (rect != null && base[id].visible) entries.add((id, rect));
     }
     if (entries.length < 3) return;
     entries.sort(
@@ -1256,7 +1285,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     );
     final gap = (span - used) / (entries.length - 1);
     var cursor = axis == _AlignAxis.horizontal ? first.left : first.top;
-    var candidate = _draft;
+    var candidate = base;
     for (final (id, rect) in entries) {
       final placement = candidate[id];
       if (axis == _AlignAxis.horizontal) {
@@ -1280,7 +1309,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
         cursor += rect.height + gap;
       }
     }
-    _commitPlacement(candidate, entries.map((entry) => entry.$1).toSet());
+    _commitPlacement(
+      candidate,
+      entries.map((entry) => entry.$1).toSet(),
+      base: base,
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -2110,10 +2143,13 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                   }
                 : const {},
             gestureLayout: isReference || bottomRowIsStock(_draft)
-                ? _layoutForEditing
+                ? _layoutForEditing(detachActions: true)
                 : null,
-            padding: const EdgeInsets.symmetric(
-              horizontal: MobilePlayerBounds.contentPadding,
+            padding: const EdgeInsets.fromLTRB(
+              MobilePlayerBounds.contentPadding,
+              0,
+              MobilePlayerBounds.contentPadding,
+              8,
             ),
           ),
         ],

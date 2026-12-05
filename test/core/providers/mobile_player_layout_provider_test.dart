@@ -52,7 +52,7 @@ void main() {
     final notifier = MobilePlayerLayoutNotifier();
     await notifier.ready;
     final normal = MobilePlayerLayoutTemplates.current();
-    final lyrics = MobilePlayerLayoutTemplates.lyricsFrom(normal);
+    final lyrics = MobilePlayerLayoutTemplates.lyrics();
     final artwork = lyrics[MobilePlayerElementId.artwork];
     final adjusted = lyrics.withElement(
       MobilePlayerElementId.artwork,

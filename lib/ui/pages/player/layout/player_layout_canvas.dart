@@ -478,8 +478,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
         );
 
         final contentBottom = math.max(
-          geometry.contentHeight,
-          math.max(widget.minHeight, _independentPill(geometry)?.bottom ?? 0),
+          math.max(
+                geometry.contentHeight,
+                _independentPill(geometry)?.bottom ?? 0,
+              ) +
+              widget.padding.bottom,
+          widget.minHeight,
         );
         final hiddenLyricsExtra = _usesHiddenLyrics
             ? _hiddenLyricsGap + _hiddenLyricsHeight(contentWidth)
@@ -952,11 +956,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     Widget child, {
     required double radius,
     required bool showClose,
+    Color color = Colors.transparent,
   }) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: ColoredBox(
-        color: widget.colors.elevated,
+        color: color,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1097,6 +1102,10 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     MobilePlayerLayoutGeometry geometry,
     Rect frame,
   ) {
+    final lyrics = widget.layout[MobilePlayerElementId.lyricsPanel].visible;
+    final stockVariant =
+        widget.layout.template == MobilePlayerLayoutTemplate.current &&
+        placement.variant == MobilePlayerLayoutTemplates.current()[id].variant;
     switch (id) {
       case MobilePlayerElementId.artwork:
         final hasLyricsPanel =
@@ -1118,6 +1127,9 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               variant: placement.variant,
               colors: widget.colors,
               scaleOnPause: !hasLyricsPanel,
+              showShadow: !MobilePlayerLayoutSolver.usesLyricsArtworkCard(
+                widget.layout,
+              ),
               interactive: widget.playback.interactive && !showLyrics,
             ),
           ),
@@ -1157,6 +1169,9 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           context,
           widget.lyricsChild ?? const SizedBox.shrink(),
           radius: 18,
+          color: placement.variant == PlayerElementVariants.lyricsPanelCompact
+              ? widget.colors.elevated
+              : Colors.transparent,
           showClose:
               !widget.layout[MobilePlayerElementId.lyrics].visible &&
               widget.playback.interactive,
@@ -1168,6 +1183,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           align: placement.align,
           overflow: placement.overflow,
           colors: widget.colors,
+          lyrics: lyrics,
         );
         if (widget.titleHidden) {
           title = Opacity(opacity: 0, child: title);
@@ -1188,6 +1204,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           variant: placement.variant,
           align: placement.align,
           colors: widget.colors,
+          lyrics: lyrics,
         );
         if (widget.artistHidden) {
           artist = Opacity(opacity: 0, child: artist);
@@ -1205,6 +1222,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
+          stockShape: stockVariant,
         );
       case MobilePlayerElementId.playPause:
         return PlayerLayoutPlayPause(
@@ -1212,6 +1230,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
+          stockShape: stockVariant,
         );
       case MobilePlayerElementId.next:
         return PlayerLayoutNavButton(
@@ -1220,6 +1239,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
+          stockShape: stockVariant,
         );
       case MobilePlayerElementId.repeat:
         return PlayerLayoutRepeatButton(
@@ -1456,9 +1476,11 @@ class _LayoutGuidesPainter extends CustomPainter {
 
 /// Текст исполнителя в том же виде, что покажет плеер: измерение и
 /// рендер не расходятся на пустом/множественном артисте.
-String artistTextForMeasure(BuildContext context, MediaItem item) {
-  return displayMediaArtist(context, item);
-}
+String artistTextForMeasure(
+  BuildContext context,
+  MediaItem item, {
+  bool lyrics = false,
+}) => lyrics ? item.artist ?? '' : displayMediaArtist(context, item);
 
 /// Высоты текстовых элементов на конкретной ширине контента. Один и тот
 /// же расчёт используют живой холст и редактор, поэтому редактор больше
@@ -1471,26 +1493,33 @@ Map<MobilePlayerElementId, double> measurePlayerLayoutTextHeights({
 }) {
   final scaler = MediaQuery.textScalerOf(context);
   final result = <MobilePlayerElementId, double>{};
+  final lyrics = layout[MobilePlayerElementId.lyricsPanel].visible;
   final titlePlacement = layout[MobilePlayerElementId.title];
-  final titleStyle = resolvePlayerLayoutTextStyle(
-    context,
-    playerTitleStyle(titlePlacement.variant),
-  );
-  result[MobilePlayerElementId.title] = measurePlayerTextHeight(
+  final titleStyle = playerTitleStyle(titlePlacement.variant, lyrics: lyrics);
+  final largeTitle =
+      titlePlacement.variant == PlayerElementVariants.titleLargeCenter;
+  final titleHeight = measurePlayerTextHeight(
     text: item.title,
-    style: titleStyle,
-    maxWidth: titlePlacement.w * contentWidth,
+    // The stock title scroller measures its single line before applying the
+    // ambient text style. Use the same height when materializing its slot.
+    style: largeTitle
+        ? titleStyle
+        : resolvePlayerLayoutTextStyle(context, titleStyle),
+    maxWidth: largeTitle ? double.infinity : titlePlacement.w * contentWidth,
     textScaler: scaler,
     maxLines: titlePlacement.variant == PlayerElementVariants.titleTwoLines
         ? 2
         : 1,
   );
+  result[MobilePlayerElementId.title] = largeTitle
+      ? math.max(playerTitleMinimumHeight, titleHeight)
+      : titleHeight;
   final artistPlacement = layout[MobilePlayerElementId.artist];
   result[MobilePlayerElementId.artist] = measurePlayerTextHeight(
-    text: artistTextForMeasure(context, item),
+    text: artistTextForMeasure(context, item, lyrics: lyrics),
     style: resolvePlayerLayoutTextStyle(
       context,
-      playerArtistStyle(artistPlacement.variant),
+      playerArtistStyle(artistPlacement.variant, lyrics: lyrics),
     ),
     maxWidth: artistPlacement.w * contentWidth,
     textScaler: scaler,
