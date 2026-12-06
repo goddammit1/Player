@@ -302,6 +302,9 @@ Future<void> _expandPanel(WidgetTester tester) async {
 }
 
 void main() {
+  MobilePlayerLayout draftOf(WidgetTester tester) =>
+      tester.widget<PlayerLayoutCanvas>(find.byType(PlayerLayoutCanvas)).layout;
+
   setUp(() {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     binding.platformDispatcher.textScaleFactorTestValue = 1.0;
@@ -434,7 +437,7 @@ void main() {
     expect(after.left, before.left);
   });
 
-  testWidgets('first button drag keeps artwork and time labels unchanged', (
+  testWidgets('first drag keeps artwork, artist and time labels stable', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(400, 1080);
@@ -468,6 +471,8 @@ void main() {
         .painter;
     final artwork = find.byType(PlayerInteractiveArtwork);
     final before = tester.getRect(artwork);
+    final artist = find.byKey(const Key('player_layout_gesture_artist'));
+    final artistBefore = tester.getRect(artist);
     final elapsed = find.text('00:00');
     final duration = find.text('03:20');
     final elapsedLeft = tester.getRect(elapsed).left;
@@ -500,6 +505,11 @@ void main() {
     final during = tester.getRect(artwork);
     expect(during.width, closeTo(before.width, 0.1));
     expect(during.top, closeTo(before.top, 0.1));
+    expect(tester.getRect(artist).width, closeTo(artistBefore.width, 0.1));
+    expect(
+      tester.getRect(artist).center.dx,
+      closeTo(artistBefore.center.dx, 0.1),
+    );
     expectTimeAnchors();
     final painters = tester.widgetList<CustomPaint>(
       find.descendant(of: track, matching: find.byType(CustomPaint)),
@@ -511,6 +521,7 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(artwork).top, closeTo(before.top, 0.1));
+    expect(tester.getRect(artist).width, closeTo(artistBefore.width, 0.1));
     expectTimeAnchors();
   });
 
@@ -553,6 +564,60 @@ void main() {
     expect(artworkTop(), closeTo(top, 0.1));
     expect(artistTop(), closeTo(artistBefore, 0.1));
   });
+
+  for (final id in ['previous', 'next']) {
+    testWidgets('dragging $id preserves its stock shape on a narrow screen', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(272, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          notifier: _RecordingNotifier(MobilePlayerLayoutTemplates.current()),
+          player: _FakePlayer(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final target = find.byKey(Key('player_layout_gesture_$id'));
+      final before = tester.getRect(target);
+      final surface = find.descendant(
+        of: find.byKey(Key('player_layout_content_box_$id')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).borderRadius != null,
+        ),
+      );
+
+      void expectMovedWithoutResizing() {
+        final moved = tester.getRect(surface);
+        final gestureBounds = tester.getRect(target);
+        final border = find.byKey(Key('player_layout_border_$id'));
+        expect(gestureBounds, moved);
+        expect(tester.getRect(border), moved);
+        expect(moved.width, closeTo(before.width, 0.1));
+        expect(moved.height, closeTo(before.height, 0.1));
+        expect(moved.left, closeTo(before.left, 0.1));
+        expect(moved.top, greaterThan(before.top));
+      }
+
+      final gesture = await tester.startGesture(before.center);
+      await gesture.moveBy(const Offset(0, 20));
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump();
+      expectMovedWithoutResizing();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expectMovedWithoutResizing();
+
+      final layout = draftOf(tester);
+      final element = MobilePlayerElementId.fromId(id)!;
+      expect(layout.sanitized()[element], layout[element]);
+    });
+  }
 
   testWidgets('editing artwork keeps the unedited lyrics scene in place', (
     tester,
@@ -671,6 +736,14 @@ void main() {
         ),
       );
       expect(coloredPanel, findsNothing);
+      final lyricsState = tester.state(field);
+      final firstLine = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.label == 'First line',
+      );
+      expect(firstLine, findsWidgets);
+      final artistZone = find.byKey(const Key('player_layout_gesture_artist'));
+      final artistBefore = tester.getRect(artistZone);
       final repeat = find.byKey(const Key('player_layout_gesture_repeat'));
       await tester.ensureVisible(repeat);
       final start = tester.getCenter(repeat);
@@ -681,6 +754,12 @@ void main() {
       expect(tester.getCenter(repeat).dy, lessThan(start.dy));
 
       void expectStableAppearance() {
+        expect(tester.state(field), same(lyricsState));
+        expect(firstLine, findsWidgets);
+        expect(find.text('Searching for lyrics…'), findsNothing);
+        final artistFrame = tester.getRect(artistZone);
+        expect(artistFrame.left, closeTo(artistBefore.left, 0.1));
+        expect(artistFrame.width, closeTo(artistBefore.width, 0.1));
         expect(
           tester.widget<Text>(find.text(_item.title)).style!.fontSize,
           before.$1,
@@ -720,6 +799,17 @@ void main() {
       expectStableAppearance();
       await gesture.up();
       await tester.pumpAndSettle();
+      expectStableAppearance();
+
+      final undo = find.byKey(const Key('player_layout_undo'));
+      await tester.tap(undo);
+      await tester.pump();
+      expect(tester.state(field), same(lyricsState));
+      expect(firstLine, findsWidgets);
+
+      final redo = find.byKey(const Key('player_layout_redo'));
+      await tester.tap(redo);
+      await tester.pump();
       expectStableAppearance();
     },
   );
@@ -1838,9 +1928,6 @@ void main() {
     expect(position.maxScrollExtent, greaterThan(0));
   });
 
-  MobilePlayerLayout draftOf(WidgetTester tester) =>
-      tester.widget<PlayerLayoutCanvas>(find.byType(PlayerLayoutCanvas)).layout;
-
   MobilePlayerLayout layoutWithFreeSpace() {
     final initial = MobilePlayerLayoutTemplates.current();
     return initial
@@ -2117,8 +2204,8 @@ void main() {
     await tester.pump();
     final top = _elementTopDp(tester, 'previous');
     final grid = find.byKey(const Key('player_layout_grid'));
-    final left =
-        (tester.getRect(previous).left - tester.getRect(grid).left) / unit;
+    final slot = find.byKey(const Key('player_layout_element_previous'));
+    final left = (tester.getRect(slot).left - tester.getRect(grid).left) / unit;
     expect(left, closeTo(72, 0.01));
     expect(top, closeTo(160, 0.01));
     expect(_elementTopDp(tester, 'next'), closeTo(160, 0.01));
@@ -2129,6 +2216,7 @@ void main() {
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
     final saved = notifier.saved!;
+    expect(saved[MobilePlayerElementId.previous].x, closeTo(left / 352, 0.01));
     expect(saved[MobilePlayerElementId.previous].y, closeTo(top, 0.01));
     expect(
       saved[MobilePlayerElementId.next],

@@ -623,6 +623,13 @@ class MobilePlayerLayout {
           ? specFor(id).defaultPlacement().copyWith(visible: false)
           : elements[id]!);
 
+  bool usesStockNavigation(MobilePlayerElementId id) =>
+      template == MobilePlayerLayoutTemplate.current &&
+      (id == MobilePlayerElementId.previous ||
+          id == MobilePlayerElementId.next) &&
+      (elements[id]?.variant ?? PlayerElementVariants.navDarkCircle) ==
+          PlayerElementVariants.navDarkCircle;
+
   MobilePlayerLayout copyWith({
     MobilePlayerLayoutTemplate? template,
     Map<MobilePlayerElementId, PlayerElementPlacement>? elements,
@@ -835,7 +842,8 @@ class MobilePlayerLayout {
         final minWidthFraction =
             spec.minWidth / MobilePlayerBounds.referenceWidth;
         final w = placement.w.clamp(minWidthFraction, 1.0);
-        var h = placement.h.clamp(spec.minHeight, MobilePlayerBounds.maxHeight);
+        final minHeight = usesStockNavigation(id) ? 1.0 : spec.minHeight;
+        final h = placement.h.clamp(minHeight, MobilePlayerBounds.maxHeight);
         final x = placement.x.clamp(0.0, 1.0 - w).toDouble();
         final y = placement.y.clamp(0.0, MobilePlayerBounds.maxHeight - h);
         placement = placement.copyWith(x: x, y: y, w: w, h: h);

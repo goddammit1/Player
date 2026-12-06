@@ -606,7 +606,14 @@ abstract final class MobilePlayerLayoutSolver {
     Rect rectFor(MobilePlayerElementId id, {double? artworkOverride}) {
       final placement = layout[id];
       final spec = specFor(id);
-      final slotWidth = math.max(placement.w * contentWidth, spec.minWidth);
+      // The stock transport row can be scaled down before the editor measures it.
+      // Keep that measured size when the editor switches to the free layout.
+      final stockNavigation =
+          layout.usesStockNavigation(id) &&
+          placement.w >= spec.minWidth / MobilePlayerBounds.referenceWidth;
+      final minWidth = stockNavigation ? 1.0 : spec.minWidth;
+      final minHeight = stockNavigation ? 1.0 : spec.minHeight;
+      final slotWidth = math.max(placement.w * contentWidth, minWidth);
       final left = (placement.x * contentWidth)
           .clamp(0.0, math.max(0.0, contentWidth - slotWidth))
           .toDouble();
@@ -643,7 +650,7 @@ abstract final class MobilePlayerLayoutSolver {
             spec.minHeight,
             MobilePlayerBounds.maxHeight,
           ),
-        _ => placement.h.clamp(spec.minHeight, MobilePlayerBounds.maxHeight),
+        _ => placement.h.clamp(minHeight, MobilePlayerBounds.maxHeight),
       };
       return Rect.fromLTWH(left, placement.y, slotWidth, height.toDouble());
     }

@@ -298,12 +298,20 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
       if (id == MobilePlayerElementId.previous ||
           id == MobilePlayerElementId.playPause ||
           id == MobilePlayerElementId.next) {
-        final left = (rect.left - 3).clamp(0.0, width);
-        final right = (rect.right + 3).clamp(left, width);
+        final left = (rect.left - playerLayoutControlPadding).clamp(0.0, width);
+        final right = (rect.right + playerLayoutControlPadding).clamp(
+          left,
+          width,
+        );
         adjusted = adjusted.copyWith(
           x: left / width,
           w: (right - left) / width,
           h: rect.height,
+        );
+      } else if (id == MobilePlayerElementId.artist) {
+        adjusted = adjusted.copyWith(
+          x: rect.left / width,
+          w: rect.width / width,
         );
       } else if (id == MobilePlayerElementId.artwork ||
           id == MobilePlayerElementId.lyricsPanel) {
@@ -328,9 +336,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
           x: left.clamp(0.0, width - slotWidth) / width,
           w: slotWidth / width,
         );
-      } else if (_editLyrics &&
-          (id == MobilePlayerElementId.title ||
-              id == MobilePlayerElementId.artist)) {
+      } else if (_editLyrics && id == MobilePlayerElementId.title) {
         final x = (rect.left / width).clamp(0.0, 0.75);
         adjusted = adjusted.copyWith(x: x, w: 1 - x);
       }
@@ -362,6 +368,26 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
           box.getTransformTo(root),
           Offset.zero & box.size,
         ).shift(const Offset(-MobilePlayerBounds.contentPadding, 0));
+      }
+      if (frames[MobilePlayerElementId.artist] case final artist?) {
+        final minWidth = specFor(MobilePlayerElementId.artist).minWidth;
+        final editableWidth = math.max(
+          minWidth,
+          minWidth * width / MobilePlayerBounds.referenceWidth,
+        );
+        final artistWidth = math.min(
+          math.max(artist.width, editableWidth),
+          width,
+        );
+        final left = _editLyrics
+            ? artist.left
+            : artist.center.dx - artistWidth / 2;
+        frames[MobilePlayerElementId.artist] = Rect.fromLTWH(
+          left.clamp(0, width - artistWidth),
+          artist.top,
+          artistWidth,
+          artist.height,
+        );
       }
       final row = canonicalBottomRow(_draft, width);
       final stockRow = frames.remove(MobilePlayerElementId.repeat);
@@ -2100,16 +2126,20 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
             lyricsFraction: _editLyrics ? 1 : 0,
             lyricsChild: _editLyrics && reference == null
                 ? IgnorePointer(
-                    child: PlayerLyricsField(
-                      colors: colors,
-                      item: item,
-                      player: player,
-                      service: ref.read(lyricsServiceProvider),
-                      compact:
-                          (_placementPreview ??
-                                  _draft)[MobilePlayerElementId.lyricsPanel]
-                              .variant ==
-                          PlayerElementVariants.lyricsPanelCompact,
+                    child: KeyedSubtree(
+                      // Reuse the field mounted by PlayerLayoutReference.slot.
+                      key: _referenceSlots[MobilePlayerElementId.lyricsPanel],
+                      child: PlayerLyricsField(
+                        colors: colors,
+                        item: item,
+                        player: player,
+                        service: ref.read(lyricsServiceProvider),
+                        compact:
+                            (_placementPreview ??
+                                    _draft)[MobilePlayerElementId.lyricsPanel]
+                                .variant ==
+                            PlayerElementVariants.lyricsPanelCompact,
+                      ),
                     ),
                   )
                 : null,

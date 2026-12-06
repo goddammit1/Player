@@ -615,6 +615,13 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
       return PlayerElementFrame(rect: actual, rows: 0);
     }
 
+    Rect occupiedRectOf(MobilePlayerElementId id, Rect rect) {
+      if (reference != null || !_usesStockTransportSurface(id)) return rect;
+      // The saved slot includes spacing around the button's surface.
+      final inset = math.min(playerLayoutControlPadding, rect.width / 2);
+      return EdgeInsets.symmetric(horizontal: inset).deflateRect(rect);
+    }
+
     final order = <MobilePlayerElementId>[];
     for (final id in widget.layout.readingOrder) {
       if (geometry.frameOf(id) != null) order.add(id);
@@ -649,7 +656,8 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
                 occupied: [
                   for (final id in order)
                     if (widget.layout[id].visible)
-                      if (frameOf(id) case final frame?) frame.rect,
+                      if (frameOf(id) case final frame?)
+                        occupiedRectOf(id, frame.rect),
                 ],
               ),
             ),
@@ -700,7 +708,9 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     for (final id in order) {
       final frame = frameOf(id);
       if (frame == null) continue;
-      guideRects[id] = frame.rect;
+      final occupied = occupiedRectOf(id, frame.rect);
+      final controlInset = occupied.left - frame.left;
+      guideRects[id] = occupied;
       final inRow = rowIds.contains(id);
       if (inRow && !widget.editable) continue;
       final placement = widget.layout[id];
@@ -725,7 +735,9 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
         // Небольшой зазор между соседними кнопками: визуальные границы
         // не слипаются, но область касания остаётся в пределах кадра.
         content = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(
+            horizontal: playerLayoutControlPadding,
+          ),
           child: content,
         );
       }
@@ -753,11 +765,15 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               if (widget.editable)
                 Positioned.fill(
                   key: ValueKey('player_layout_gesture_box_${id.id}'),
+                  left: controlInset,
+                  right: controlInset,
                   child: _gestureTarget(id, frame.rect),
                 ),
               if (selected || invalid)
                 Positioned.fill(
                   key: ValueKey('player_layout_border_${id.id}'),
+                  left: controlInset,
+                  right: controlInset,
                   child: IgnorePointer(
                     child: Container(
                       decoration: BoxDecoration(
@@ -813,7 +829,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
                 child: CustomPaint(
                   key: const Key('player_layout_guides'),
                   painter: _LayoutGuidesPainter(
-                    selected: selectedFrame.rect,
+                    selected: occupiedRectOf(selectedId, selectedFrame.rect),
                     others: [
                       for (final entry in guideRects.entries)
                         if (entry.key != selectedId) entry.value,
@@ -833,11 +849,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
         specFor(selectedId).resizable) {
       final frame = frameOf(selectedId);
       if (frame != null) {
+        final occupied = occupiedRectOf(selectedId, frame.rect);
         const hit = 48.0;
         const visual = 28.0;
         final canvasWidth = geometry.contentWidth + widget.padding.horizontal;
         final canvasHeight = math.max(geometry.contentHeight, widget.minHeight);
-        final left = (widget.padding.left + frame.rect.right - hit / 2)
+        final left = (widget.padding.left + occupied.right - hit / 2)
             .clamp(0.0, math.max(0.0, canvasWidth - hit))
             .toDouble();
         final top = (frame.rect.bottom - hit / 2)
@@ -1095,6 +1112,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     );
   }
 
+  bool _usesStockTransportSurface(MobilePlayerElementId id) =>
+      widget.layout.usesStockNavigation(id) ||
+      (id == MobilePlayerElementId.playPause &&
+          widget.layout.template == MobilePlayerLayoutTemplate.current &&
+          widget.layout[id].variant == PlayerElementVariants.playCapsule);
+
   Widget _buildElement(
     BuildContext context,
     MobilePlayerElementId id,
@@ -1103,9 +1126,6 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     Rect frame,
   ) {
     final lyrics = widget.layout[MobilePlayerElementId.lyricsPanel].visible;
-    final stockVariant =
-        widget.layout.template == MobilePlayerLayoutTemplate.current &&
-        placement.variant == MobilePlayerLayoutTemplates.current()[id].variant;
     switch (id) {
       case MobilePlayerElementId.artwork:
         final hasLyricsPanel =
@@ -1222,7 +1242,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
-          stockShape: stockVariant,
+          stockShape: _usesStockTransportSurface(id),
         );
       case MobilePlayerElementId.playPause:
         return PlayerLayoutPlayPause(
@@ -1230,7 +1250,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
-          stockShape: stockVariant,
+          stockShape: _usesStockTransportSurface(id),
         );
       case MobilePlayerElementId.next:
         return PlayerLayoutNavButton(
@@ -1239,7 +1259,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           player: widget.player,
           playback: widget.playback,
           colors: widget.colors,
-          stockShape: stockVariant,
+          stockShape: _usesStockTransportSurface(id),
         );
       case MobilePlayerElementId.repeat:
         return PlayerLayoutRepeatButton(

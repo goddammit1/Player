@@ -7,6 +7,7 @@
 import 'player_layout.dart';
 
 const double playerLyricsArtworkRadius = 12;
+const double playerLayoutControlPadding = 3;
 
 const playerBottomActionIds = [
   MobilePlayerElementId.repeat,
