@@ -1,0 +1,37 @@
+Temporary diagnostic test output (not part of PR #1).
+
+PR head, after the first artwork resize (normal mode):
+STOCK  nav=28.0/28.0 play=24.0 time=[TextStyle(inherit: true, size: 12.0), ...]
+CANVAS nav=28.0/28.0 play=24.0 time=[TextStyle(..., size: 12.0, weight: 500), ...]
+
+main, same scenario:
+STOCK  nav=28.0/28.0 play=24.0 time=[TextStyle(inherit: true, size: 12.0), ...]
+CANVAS nav=25.76/25.76 play=23.04 time=[TextStyle(..., size: 12.0, weight: 500), ...]
+
+PR head, first lyrics edit:
+LYRICS stock mini-art radius=12.0
+LYRICS canvas mini-art radius=15.0
+
+PR head, first title-alignment edit:
+ALIGN time Rect(31.7, 655.0, 85.6, 669.9) -> same
+      duration Rect(266.4, 655.0, 320.3, 669.9) -> same
+      artist Rect(61.6, 483.4, 290.4, 503.6) -> Rect(61.6, 484.2, 290.4, 504.5)
+      nav Rect(43.1, 528.2, 92.4, 584.6) -> same
+
+PR head, 320 dp / 200% text, first lyrics gesture:
+NARROW before=(22.0, 16.0, 28.0, 28.0) after=(22.0, 16.0, 28.0, 28.0)
+
+PR new tests replayed on main (with lyrics() -> lyricsFrom(current())):
+- changing title alignment keeps the original cover frame:
+  Expected a numeric value within 0.1 of 10.56, actual 0.0.
+- first lyrics drag retains the panel, nav icons and text styles:
+  Expected 20.0, actual 19.0.
+- editing artwork keeps the unedited lyrics scene in place:
+  Expected Rect(21.1, 122.6, 330.9, 432.3),
+  actual Rect(21.1, 112.0, 330.9, 358.4).
+
+Full suite on the PR head:
+01:44 +1874 ~4 -2: Some tests failed.
+The two failures are `first artwork edit keeps transport and time styles` and
+`first lyrics edit keeps the mini artwork radius` from the temporary diagnostic
+file; every test from the PR passed.
