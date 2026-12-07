@@ -215,6 +215,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     final media = MediaQuery.of(context);
     _maxHeight = media.size.height;
     final bottomInset = media.padding.bottom + widget.bottomOffset;
+    final barHeight = MorphStart.barHeightFor(context);
 
     return StreamBuilder<MediaItem?>(
       stream: player.mediaItem,
@@ -234,7 +235,8 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
             final morphing = animStyle == PlayerOverlayAnimation.morphing;
             final miniOpacity = (1 - t / 0.55).clamp(0.0, 1.0);
             final contentFade = ((t - 0.15) / 0.5).clamp(0.0, 1.0);
-            final collapsedBottom = MorphStart.barLayerHeight() + bottomInset;
+            final collapsedBottom =
+                MorphStart.barLayerHeight(barHeight: barHeight) + bottomInset;
             final slideOffset = (1 - t) * (_maxHeight - collapsedBottom);
 
             if (morphing) {
@@ -246,6 +248,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                   colors: colors,
                   screen: media.size,
                   bottomInset: bottomInset,
+                  barHeight: barHeight,
                 ),
               );
             }
@@ -275,7 +278,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
               left: 0,
               right: 0,
               top: 0,
-              height: MorphStart.barLayerHeight(),
+              height: MorphStart.barLayerHeight(barHeight: barHeight),
               child: PlayerTransitionLayer(
                 interactive: t <= 0.1,
                 child: Opacity(
@@ -296,6 +299,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                           item: item,
                           onTap: _expand,
                           colors: colors,
+                          height: barHeight,
                         ),
                       ),
                     ),
@@ -329,7 +333,13 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                 Positioned(
                   left: 0,
                   right: 0,
-                  top: (1 - t) * MorphStart.barLayerTop(media.size, bottomInset),
+                  top:
+                      (1 - t) *
+                      MorphStart.barLayerTop(
+                        media.size,
+                        bottomInset,
+                        barHeight: barHeight,
+                      ),
                   bottom: 0,
                   child: miniScrim(colors, miniOpacity, fadeEnd: 1),
                 ),
@@ -455,11 +465,14 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     required dynamic colors,
     required Size screen,
     required double bottomInset,
+    required double barHeight,
   }) {
     // Поверхность бара: замеренная визуальная, резерв — константа.
     // Замер убирает «обрезки»/зазоры по краям стартового окна: реальные
     // маржины _MiniBar сдвигают поверхность от идеализированного ректа.
-    final bar = _miniBarRect ?? MorphStart.bar(screen, bottomInset);
+    final bar =
+        _miniBarRect ??
+        MorphStart.bar(screen, bottomInset, barHeight: barHeight);
 
     // Замер слота мини-обложки и ректа поверхности бара. Точный только
     // при t == 0: слой мини-бара тогда в тождественном отображении. Кэш
@@ -804,8 +817,12 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                 right: 0,
                 // Естественное положение слоя мини-бара (низ прижат к
                 // системному инсету); рект бокса берётся через barKey.
-                top: MorphStart.barLayerTop(screen, bottomInset),
-                height: MorphStart.barLayerHeight(),
+                top: MorphStart.barLayerTop(
+                  screen,
+                  bottomInset,
+                  barHeight: barHeight,
+                ),
+                height: MorphStart.barLayerHeight(barHeight: barHeight),
                 // Драг-раскрытие — на самом баре (как в fade-ветке):
                 // внешний слой окна больше не перехватывает жесты.
                 child: GestureDetector(
@@ -818,6 +835,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
                     item: item,
                     onTap: _expand,
                     colors: colors,
+                    height: barHeight,
                     // Полёт рисует летящая копия со стартовой точки
                     // мини-версии — свою на время полёта прячем.
                     artOpacity: artworkInFlight ? 0 : 1,
@@ -853,6 +871,7 @@ class _MiniBar extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.colors,
+    this.height = NowPlayingOverlay.miniHeight,
     this.artOpacity = 1.0,
     this.artKey,
     this.barKey,
@@ -868,6 +887,7 @@ class _MiniBar extends StatelessWidget {
   final MediaItem item;
   final VoidCallback onTap;
   final dynamic colors;
+  final double height;
 
   /// Прозрачность обложки (морфинг прячет её, пока летит полноэкранная).
   final double artOpacity;
@@ -927,7 +947,7 @@ class _MiniBar extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               child: SizedBox(
-                height: NowPlayingOverlay.miniHeight,
+                height: height,
                 child: Stack(
                   children: [
                     _ProgressFill(player: player, item: item, colors: colors),

@@ -18,6 +18,7 @@ Future<void> showTrackDetailsSheet(BuildContext context, Track track) {
     maxWidth: 520,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     builder: (sheetCtx) => _TrackDetailsSheet(track: track),
   );
@@ -125,7 +126,7 @@ class _TrackDetailsSheetState extends ConsumerState<_TrackDetailsSheet> {
           color: colors.background,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -248,17 +249,22 @@ class _DetailRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Text(
-            label,
-            style: TextStyle(color: colors.textSecondary, fontSize: 14),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: colors.textSecondary, fontSize: 14),
+            ),
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -325,12 +331,22 @@ class _BitrateRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Text(
-            context.l10n.bitrate,
-            style: TextStyle(color: colors.textSecondary, fontSize: 14),
+          Expanded(
+            child: Text(
+              context.l10n.bitrate,
+              style: TextStyle(color: colors.textSecondary, fontSize: 14),
+            ),
           ),
-          const Spacer(),
-          trailing,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: DefaultTextStyle.merge(
+                textAlign: TextAlign.end,
+                child: trailing,
+              ),
+            ),
+          ),
         ],
       ),
     );

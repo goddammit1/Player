@@ -287,6 +287,31 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
     return independent;
   }
 
+  Rect _timeReferenceRect(MobilePlayerElementId id, Rect rect, double width) {
+    final spec = specFor(id);
+    final placement = _draft[id];
+    final editableWidth = math.max(
+      spec.minWidth,
+      spec.minWidth * width / MobilePlayerBounds.referenceWidth,
+    );
+    final slotWidth = math
+        .max(rect.width, math.max(placement.w * width, editableWidth))
+        .clamp(0.0, width)
+        .toDouble();
+    final left =
+        (id == MobilePlayerElementId.elapsed
+                ? rect.left
+                : rect.right - slotWidth)
+            .clamp(0.0, math.max(0.0, width - slotWidth))
+            .toDouble();
+    return Rect.fromLTWH(
+      left,
+      rect.top,
+      slotWidth,
+      math.max(rect.height, spec.minHeight),
+    );
+  }
+
   MobilePlayerLayout _layoutFromReference() {
     final width = _virtualContentWidth;
     var layout = _draft;
@@ -321,20 +346,10 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
           h: rect.height,
         );
       } else if (specFor(id).kind == MobilePlayerElementKind.time) {
-        // Штатный ряд измеряет текст, а холст выравнивает его внутри слота.
-        // Сохраняем видимый край текста и место для более длинного таймкода.
-        final slotWidth = math
-            .max(
-              rect.width,
-              math.max(placement.w * width, specFor(id).minWidth),
-            )
-            .clamp(0.0, width);
-        final left = id == MobilePlayerElementId.elapsed
-            ? rect.left
-            : rect.right - slotWidth;
+        final normalized = _timeReferenceRect(id, rect, width);
         adjusted = adjusted.copyWith(
-          x: left.clamp(0.0, width - slotWidth) / width,
-          w: slotWidth / width,
+          x: normalized.left / width,
+          w: normalized.width / width,
         );
       } else if (_editLyrics && id == MobilePlayerElementId.title) {
         final x = (rect.left / width).clamp(0.0, 0.75);
@@ -386,8 +401,35 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
           left.clamp(0, width - artistWidth),
           artist.top,
           artistWidth,
-          artist.height,
+          math.max(artist.height, specFor(MobilePlayerElementId.artist).minHeight),
         );
+      }
+      if (frames[MobilePlayerElementId.title] case final title?) {
+        final minHeight = specFor(MobilePlayerElementId.title).minHeight;
+        if (_editLyrics) {
+          final left = title.left.clamp(0.0, width * 0.75).toDouble();
+          frames[MobilePlayerElementId.title] = Rect.fromLTWH(
+            left,
+            title.top,
+            math.max(0.0, width - left),
+            math.max(title.height, minHeight),
+          );
+        } else {
+          frames[MobilePlayerElementId.title] = Rect.fromLTWH(
+            title.left,
+            title.top,
+            title.width,
+            math.max(title.height, minHeight),
+          );
+        }
+      }
+      for (final id in const [
+        MobilePlayerElementId.elapsed,
+        MobilePlayerElementId.remaining,
+      ]) {
+        if (frames[id] case final time?) {
+          frames[id] = _timeReferenceRect(id, time, width);
+        }
       }
       final row = canonicalBottomRow(_draft, width);
       final stockRow = frames.remove(MobilePlayerElementId.repeat);

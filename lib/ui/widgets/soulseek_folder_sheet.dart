@@ -106,6 +106,7 @@ Future<void> showSoulseekFolderSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.5),
     builder: (_) => SoulseekFolderSheet(tracks: tracks, targets: targets),
@@ -180,29 +181,7 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
         color: colors.background,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.textTertiary,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-          ),
-          _buildHeader(info, colors),
-          _buildActions(colors),
-          const Divider(height: 1),
-          Flexible(child: _buildList(colors, media.padding.bottom)),
-        ],
-      ),
+      child: _buildList(info, colors, media.padding.bottom),
     );
   }
 
@@ -326,7 +305,11 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
     );
   }
 
-  Widget _buildList(dynamic colors, double bottomInset) {
+  Widget _buildList(
+    SoulseekFolderInfo info,
+    dynamic colors,
+    double bottomInset,
+  ) {
     final player = ref.read(playerServiceProvider);
     return StreamBuilder<MediaItem?>(
       stream: player.mediaItem,
@@ -339,16 +322,43 @@ class _SoulseekFolderSheetState extends ConsumerState<SoulseekFolderSheet> {
           playing: currentId != null && currentId == _tracks[i].globalId,
           target: target,
         );
-        return ListView(
-          padding: EdgeInsets.fromLTRB(8, 6, 8, bottomInset + 12),
-          children: [
-            if (targets.isNotEmpty) ...[
-              _buildSectionLabel(context.l10n.matches, colors),
-              for (final i in targets) row(i, target: true),
-              if (rest.isNotEmpty)
-                _buildSectionLabel(context.l10n.restOfFolder, colors),
-            ],
-            for (final i in rest) row(i),
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 10),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.textTertiary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  _buildHeader(info, colors),
+                  _buildActions(colors),
+                  const Divider(height: 1),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(8, 6, 8, bottomInset + 12),
+              sliver: SliverList.list(
+                children: [
+                  if (targets.isNotEmpty) ...[
+                    _buildSectionLabel(context.l10n.matches, colors),
+                    for (final i in targets) row(i, target: true),
+                    if (rest.isNotEmpty)
+                      _buildSectionLabel(context.l10n.restOfFolder, colors),
+                  ],
+                  for (final i in rest) row(i),
+                ],
+              ),
+            ),
           ],
         );
       },

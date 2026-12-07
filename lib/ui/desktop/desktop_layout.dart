@@ -48,6 +48,7 @@ Future<T?> showDesktopModalSheet<T>({
   Color? backgroundColor,
   bool isScrollControlled = true,
   bool useRootNavigator = true,
+  bool useSafeArea = false,
   bool showDragHandle = false,
   bool enableDrag = true,
 }) {
@@ -56,6 +57,7 @@ Future<T?> showDesktopModalSheet<T>({
     backgroundColor: backgroundColor,
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
+    useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     enableDrag: enableDrag,
     builder: (sheetCtx) {

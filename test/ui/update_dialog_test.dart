@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:player/core/providers/global_theme_provider.dart';
 import 'package:player/core/update_service.dart';
+import 'package:player/l10n/app_localizations.dart';
 import 'package:player/ui/widgets/update_dialog.dart';
 
 UpdateCheckResult _result(AppRelease release) => UpdateCheckResult(
@@ -30,11 +31,22 @@ AppRelease _release(String version) => AppRelease(
 
 Future<void> _pumpFlow(
   WidgetTester tester,
-  Future<UpdateCheckResult> Function() check,
-) async {
+  Future<UpdateCheckResult> Function() check, {
+  Locale locale = const Locale('en'),
+  double textScale = 1.0,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: ThemeData.dark(),
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: Builder(
           builder: (context) => Center(
@@ -58,6 +70,32 @@ Future<void> _pumpFlow(
 }
 
 void main() {
+  for (final size in const [Size(320, 690), Size(690, 320)]) {
+    testWidgets(
+      'beta dialog actions at ${size.width}×${size.height}, 2.0× RU',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await _pumpFlow(
+          tester,
+          () async => _result(_release('3.0.0-beta')),
+          locale: const Locale('ru'),
+          textScale: 2,
+        );
+
+        final dialog = find.byType(AlertDialog);
+        final l10n = AppLocalizations.of(tester.element(dialog))!;
+        final later = find.text(l10n.updateLater);
+        expect(later.hitTestable(), findsOneWidget);
+        await tester.tap(later);
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+      },
+    );
+  }
+
   testWidgets('бета-релиз: бейдж, баннер и кнопка с пометкой (бета)', (
     tester,
   ) async {

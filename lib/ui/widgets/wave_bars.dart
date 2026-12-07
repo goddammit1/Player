@@ -21,11 +21,7 @@ const double _barsWidth = _barCount * _barWidth + (_barCount - 1) * _barGap;
 /// [CustomPaint] с `repaint: controller`, чтобы не пересобирать пять
 /// виджетов на каждый кадр.
 class WaveBars extends StatefulWidget {
-  const WaveBars({
-    super.key,
-    required this.color,
-    required this.playing,
-  });
+  const WaveBars({super.key, required this.color, required this.playing});
 
   final Color color;
 
@@ -42,12 +38,6 @@ class _WaveBarsState extends State<WaveBars>
     vsync: this,
     duration: MotionDurations.equalizer,
   );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.playing && !Motion.reduced(context)) _ctrl.repeat();
-  }
 
   @override
   void didChangeDependencies() {

@@ -59,21 +59,70 @@ abstract final class MorphStart {
   /// центр строки; ширина приблизительная (фолбэк живёт один кадр).
   static const Rect textInBar = Rect.fromLTWH(72, 14, 160, 36);
 
+  /// Высота строки контента бара для текущего масштаба текста:
+  /// при 1.0× остаётся [barHeight] (64), при увеличенном шрифте
+  /// расширяется под две строки (_MiniTitleLine + _MiniArtistLine).
+  static double barHeightFor(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final direction = Directionality.of(context);
+    final baseStyle =
+        Theme.of(context).textTheme.bodyMedium ??
+        DefaultTextStyle.of(context).style;
+    final titlePainter = TextPainter(
+      text: TextSpan(
+        text: 'Ay',
+        style: baseStyle.copyWith(
+          fontSize: 16,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w700,
+        ),
+      ),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final artistPainter = TextPainter(
+      text: TextSpan(
+        text: 'Ay',
+        style: baseStyle.copyWith(
+          fontSize: 12,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+        ),
+      ),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final needed = titlePainter.height + 2.0 + artistPainter.height + 8.0;
+    titlePainter.dispose();
+    artistPainter.dispose();
+    return math.max(barHeight, needed).ceilToDouble();
+  }
+
   /// Верх Positioned-слоя бара: (8 − [barStroke]) — верхний маржин контейнера.
-  static double barLayerTop(Size screen, double bottomInset) =>
-      screen.height - bottomInset - barLayerHeight();
+  static double barLayerTop(
+    Size screen,
+    double bottomInset, {
+    double barHeight = MorphStart.barHeight,
+  }) => screen.height - bottomInset - barLayerHeight(barHeight: barHeight);
 
   /// Высота Positioned-слоя бара: верхний маржин (8 − обводка) + бокс бара
   /// (контент + 2×обводки) + нижний маржин 8. Совпадает с margin _MiniBar,
   /// поэтому бокс с обводкой не сжимается в морфе и одинаков с fade-веткой.
-  static double barLayerHeight() =>
+  static double barLayerHeight({double barHeight = MorphStart.barHeight}) =>
       (8 - barStroke) + barHeight + 2 * barStroke + 8;
 
   /// Внешний бокс бара (с обводкой). ФОЛБЭК до первого замера: реальный
   /// рект меряется ключом (barKey в _MiniBar) — замер важнее, оценка здесь
   /// только на первый кадр.
-  static Rect bar(Size screen, double bottomInset) {
-    final top = barLayerTop(screen, bottomInset) + (8 - barStroke);
+  static Rect bar(
+    Size screen,
+    double bottomInset, {
+    double barHeight = MorphStart.barHeight,
+  }) {
+    final top =
+        barLayerTop(screen, bottomInset, barHeight: barHeight) +
+        (8 - barStroke);
     return Rect.fromLTRB(
       8 - barStroke,
       top,

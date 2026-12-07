@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,6 +102,34 @@ class HomePage extends ConsumerWidget {
                   final columns = isDesktop
                       ? (c.maxWidth / 260).floor().clamp(2, 10)
                       : 2;
+                  const spacing = 16.0;
+                  final gridWidth = math.max(
+                    0.0,
+                    (isDesktop ? math.min(c.maxWidth, 1400.0) : c.maxWidth) -
+                        32.0,
+                  );
+                  final tileWidth =
+                      (gridWidth - spacing * (columns - 1)) / columns;
+                  final textScaler = MediaQuery.textScalerOf(context);
+                  final bold = MediaQuery.boldTextOf(context);
+                  final labelPainter = TextPainter(
+                    text: TextSpan(
+                      text: context.l10n.homeAddNew,
+                      style: DefaultTextStyle.of(context).style.copyWith(
+                        fontSize: 14,
+                        fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+                      ),
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: textScaler,
+                    maxLines: 1,
+                  )..layout();
+                  final labelHeight = labelPainter.height.ceilToDouble() + 1;
+                  labelPainter.dispose();
+                  final tileHeight = math.max(
+                    tileWidth / 0.82,
+                    tileWidth + 8.0 + labelHeight,
+                  );
                   return CustomScrollView(
                     physics: const BouncingScrollPhysics(),
                     cacheExtent: isDesktop ? null : 0.0,
@@ -169,7 +199,7 @@ class HomePage extends ConsumerWidget {
                                       crossAxisCount: columns,
                                       mainAxisSpacing: 16,
                                       crossAxisSpacing: 16,
-                                      childAspectRatio: 0.82,
+                                      mainAxisExtent: tileHeight,
                                     ),
                                 itemCount: playlists.length + 1,
                                 itemBuilder: (context, i) {
@@ -207,11 +237,11 @@ class HomePage extends ConsumerWidget {
                             itemExtent: playlists.length,
                             child: SliverGrid.builder(
                               gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                  SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: 2,
                                     mainAxisSpacing: 16,
                                     crossAxisSpacing: 16,
-                                    childAspectRatio: 0.82,
+                                    mainAxisExtent: tileHeight,
                                   ),
                               itemCount: playlists.length + 1,
                               itemBuilder: (context, i) {
@@ -359,12 +389,16 @@ class _SearchPill extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  Text(
-                    context.l10n.homeSearch,
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      context.l10n.homeSearch,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -509,13 +543,18 @@ class _AddNewCard extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              context.l10n.homeAddNew,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                context.l10n.homeAddNew,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -536,58 +575,60 @@ class _AddNewCard extends ConsumerWidget {
       builder: (sheetCtx) {
         return SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: Icon(Icons.add_rounded, color: colors.textPrimary),
-                title: Text(
-                  context.l10n.homeCreateEmptyPlaylist,
-                  style: TextStyle(color: colors.textPrimary),
-                ),
-                onTap: () async {
-                  Navigator.of(sheetCtx).pop();
-                  final name = await showAddPlaylistDialog(context, ref);
-                  if (name == null || name.isEmpty) return;
-                  final p = ref.read(playlistRepositoryProvider).create(name);
-                  if (!context.mounted) return;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => PlaylistPage(playlistId: p.id),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  Icons.file_download_outlined,
-                  color: colors.textPrimary,
-                ),
-                title: Text(
-                  context.l10n.homeImportFromFile,
-                  style: TextStyle(color: colors.textPrimary),
-                ),
-                onTap: () async {
-                  Navigator.of(sheetCtx).pop();
-                  await importPlaylistFromFile(context, ref);
-                },
-              ),
-              if (PlaylistShareService.instance.isEnabled)
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 ListTile(
-                  leading: Icon(
-                    Icons.add_link_rounded,
-                    color: colors.textPrimary,
-                  ),
+                  leading: Icon(Icons.add_rounded, color: colors.textPrimary),
                   title: Text(
-                    context.l10n.homeImportFromLink,
+                    context.l10n.homeCreateEmptyPlaylist,
                     style: TextStyle(color: colors.textPrimary),
                   ),
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
-                    await importPlaylistFromLink(context, ref);
+                    final name = await showAddPlaylistDialog(context, ref);
+                    if (name == null || name.isEmpty) return;
+                    final p = ref.read(playlistRepositoryProvider).create(name);
+                    if (!context.mounted) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PlaylistPage(playlistId: p.id),
+                      ),
+                    );
                   },
                 ),
-            ],
+                ListTile(
+                  leading: Icon(
+                    Icons.file_download_outlined,
+                    color: colors.textPrimary,
+                  ),
+                  title: Text(
+                    context.l10n.homeImportFromFile,
+                    style: TextStyle(color: colors.textPrimary),
+                  ),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    await importPlaylistFromFile(context, ref);
+                  },
+                ),
+                if (PlaylistShareService.instance.isEnabled)
+                  ListTile(
+                    leading: Icon(
+                      Icons.add_link_rounded,
+                      color: colors.textPrimary,
+                    ),
+                    title: Text(
+                      context.l10n.homeImportFromLink,
+                      style: TextStyle(color: colors.textPrimary),
+                    ),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      await importPlaylistFromLink(context, ref);
+                    },
+                  ),
+              ],
+            ),
           ),
         );
       },

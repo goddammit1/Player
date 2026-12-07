@@ -246,6 +246,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
     return AlertDialog(
       backgroundColor: colors.elevated,
+      scrollable: true,
       title: Row(
         children: [
           Flexible(
@@ -272,13 +273,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               style: TextStyle(color: colors.textSecondary),
             ),
             const SizedBox(height: 14),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Text(
-                  notes,
-                  style: TextStyle(color: colors.textSecondary, height: 1.4),
-                ),
-              ),
+            Text(
+              notes,
+              style: TextStyle(color: colors.textSecondary, height: 1.4),
             ),
             if (_phase == _Phase.downloading) ...[
               const SizedBox(height: 20),

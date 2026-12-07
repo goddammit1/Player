@@ -6,6 +6,8 @@
 // редизайне. При следующей правке обеих страниц дубли стоит свести к
 // одному общему виджету.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -244,28 +246,45 @@ class AppearanceNavRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppearanceRow(
-      colors: colors,
-      title: title,
-      subtitle: subtitle,
-      onTap: onTap,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (value != null) ...[
-            Text(
-              value!,
-              style: TextStyle(color: colors.textSecondary, fontSize: 14),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxTrailing = constraints.maxWidth.isFinite
+            ? constraints.maxWidth * 0.48
+            : 200.0;
+        return AppearanceRow(
+          colors: colors,
+          title: title,
+          subtitle: subtitle,
+          onTap: onTap,
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxTrailing),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (value != null) ...[
+                  Flexible(
+                    child: Text(
+                      value!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.textTertiary,
+                  size: 22,
+                ),
+              ],
             ),
-            const SizedBox(width: 4),
-          ],
-          Icon(
-            Icons.chevron_right_rounded,
-            color: colors.textTertiary,
-            size: 22,
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -313,40 +332,130 @@ class AppearanceStepLabels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (labels.isEmpty) return const SizedBox.shrink();
     final base = DefaultTextStyle.of(context).style;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final direction = Directionality.of(context);
+    final duration = Motion.duration(context, MotionDurations.quick);
+
+    final measureStyle = base.copyWith(
+      fontSize: 13,
+      fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+    );
+    final naturalWidths = <double>[];
+    var maxTextHeight = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: measureStyle),
+        textDirection: direction,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      naturalWidths.add(painter.width.ceilToDouble() + 1);
+      maxTextHeight = math.max(maxTextHeight, painter.height);
+      painter.dispose();
+    }
+
     // Высота строки подписей растёт вместе с масштабом текста, иначе при
     // 200 % подпись наезжает на заголовок плитки.
-    final height =
-        22 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-    return SizedBox(
-      height: height,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final (i, label) in labels.indexed)
-            SizedBox(
-              width: _sliderTrackHeight,
-              child: OverflowBox(
-                maxWidth: 80,
-                alignment: Alignment.bottomCenter,
-                child: AnimatedDefaultTextStyle(
-                  duration: Motion.duration(context, MotionDurations.quick),
-                  style: base.copyWith(
-                    color: i == selected
-                        ? colors.textPrimary
-                        : colors.textTertiary,
-                    fontSize: i == selected ? 13 : 11,
-                    fontWeight: i == selected
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                  ),
-                  child: Text(label, maxLines: 1, textAlign: TextAlign.center),
-                ),
-              ),
-            ),
-        ],
+    final rowHeight = math.max(
+      22 * textScaler.scale(1).clamp(1.0, 2.0),
+      maxTextHeight,
+    );
+
+    Widget buildLabel(int i) => AnimatedDefaultTextStyle(
+      duration: duration,
+      style: base.copyWith(
+        color: i == selected ? colors.textPrimary : colors.textTertiary,
+        fontSize: i == selected ? 13 : 11,
+        fontWeight: i == selected ? FontWeight.w600 : FontWeight.w500,
       ),
+      child: Text(labels[i], maxLines: 1, softWrap: false),
+    );
+
+    if (labels.length == 1) {
+      return SizedBox(
+        height: rowHeight,
+        child: Align(
+          alignment: AlignmentDirectional.bottomStart,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.bottomStart,
+            child: buildLabel(0),
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final n = labels.length;
+        const minGap = 8.0;
+        final sumNatural = naturalWidths.fold<double>(0, (a, b) => a + b);
+
+        final List<double> slotWidths;
+        final List<double> starts;
+        if (sumNatural + minGap * (n - 1) <= maxWidth) {
+          slotWidths = List<double>.of(naturalWidths);
+          starts = List<double>.filled(n, 0);
+          starts[0] = 0;
+          starts[n - 1] = maxWidth - slotWidths[n - 1];
+          for (var i = 1; i < n - 1; i++) {
+            final tickCenter =
+                _sliderTrackHeight / 2 +
+                (maxWidth - _sliderTrackHeight) * i / (n - 1);
+            starts[i] = tickCenter - slotWidths[i] / 2;
+          }
+          for (var i = 1; i < n - 1; i++) {
+            starts[i] = math.max(
+              starts[i],
+              starts[i - 1] + slotWidths[i - 1] + minGap,
+            );
+          }
+          for (var i = n - 2; i >= 1; i--) {
+            starts[i] = math.min(
+              starts[i],
+              starts[i + 1] - minGap - slotWidths[i],
+            );
+          }
+        } else {
+          final available = math.max(0.0, maxWidth - minGap * (n - 1));
+          slotWidths = [
+            for (final w in naturalWidths)
+              sumNatural > 0 ? available * (w / sumNatural) : available / n,
+          ];
+          starts = List<double>.filled(n, 0);
+          for (var i = 1; i < n; i++) {
+            starts[i] = starts[i - 1] + slotWidths[i - 1] + minGap;
+          }
+        }
+
+        return SizedBox(
+          height: rowHeight,
+          child: Stack(
+            children: [
+              for (var i = 0; i < n; i++)
+                Positioned.directional(
+                  textDirection: direction,
+                  start: starts[i],
+                  bottom: 0,
+                  width: slotWidths[i],
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: i == 0
+                        ? AlignmentDirectional.bottomStart
+                        : i == n - 1
+                        ? AlignmentDirectional.bottomEnd
+                        : AlignmentDirectional.bottomCenter,
+                    child: buildLabel(i),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -663,13 +772,30 @@ class AppearanceRangeSliderCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                minLabel,
-                style: TextStyle(color: colors.textTertiary, fontSize: 11),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    minLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(color: colors.textTertiary, fontSize: 11),
+                  ),
+                ),
               ),
-              Text(
-                maxLabel,
-                style: TextStyle(color: colors.textTertiary, fontSize: 11),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    maxLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(color: colors.textTertiary, fontSize: 11),
+                  ),
+                ),
               ),
             ],
           ),

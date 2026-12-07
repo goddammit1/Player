@@ -471,8 +471,16 @@ void main() {
         .painter;
     final artwork = find.byType(PlayerInteractiveArtwork);
     final before = tester.getRect(artwork);
+    final titleZone = find.byKey(const Key('player_layout_gesture_title'));
+    final titleBefore = tester.getRect(titleZone);
     final artist = find.byKey(const Key('player_layout_gesture_artist'));
     final artistBefore = tester.getRect(artist);
+    final elapsedZone = find.byKey(const Key('player_layout_gesture_elapsed'));
+    final elapsedZoneBefore = tester.getRect(elapsedZone);
+    final remainingZone = find.byKey(
+      const Key('player_layout_gesture_remaining'),
+    );
+    final remainingZoneBefore = tester.getRect(remainingZone);
     final elapsed = find.text('00:00');
     final duration = find.text('03:20');
     final elapsedLeft = tester.getRect(elapsed).left;
@@ -497,6 +505,22 @@ void main() {
       ), timeWeights);
     }
 
+    void expectRectStable(Finder finder, Rect expected, String label) {
+      final actual = tester.getRect(finder);
+      expect(actual.left, closeTo(expected.left, 0.1), reason: '$label left');
+      expect(actual.top, closeTo(expected.top, 0.1), reason: '$label top');
+      expect(
+        actual.width,
+        closeTo(expected.width, 0.1),
+        reason: '$label width',
+      );
+      expect(
+        actual.height,
+        closeTo(expected.height, 0.1),
+        reason: '$label height',
+      );
+    }
+
     final gesture = await tester.startGesture(tester.getCenter(previous));
     await gesture.moveBy(const Offset(0, -26));
     await gesture.moveBy(const Offset(0, -10));
@@ -511,6 +535,9 @@ void main() {
       closeTo(artistBefore.center.dx, 0.1),
     );
     expectTimeAnchors();
+    expectRectStable(titleZone, titleBefore, 'title');
+    expectRectStable(elapsedZone, elapsedZoneBefore, 'elapsed');
+    expectRectStable(remainingZone, remainingZoneBefore, 'remaining');
     final painters = tester.widgetList<CustomPaint>(
       find.descendant(of: track, matching: find.byType(CustomPaint)),
     );
@@ -523,6 +550,9 @@ void main() {
     expect(tester.getRect(artwork).top, closeTo(before.top, 0.1));
     expect(tester.getRect(artist).width, closeTo(artistBefore.width, 0.1));
     expectTimeAnchors();
+    expectRectStable(titleZone, titleBefore, 'title after');
+    expectRectStable(elapsedZone, elapsedZoneBefore, 'elapsed after');
+    expectRectStable(remainingZone, remainingZoneBefore, 'remaining after');
   });
 
   testWidgets('changing title alignment keeps the original cover frame', (
@@ -742,8 +772,18 @@ void main() {
             widget is Semantics && widget.properties.label == 'First line',
       );
       expect(firstLine, findsWidgets);
+      final titleZone = find.byKey(const Key('player_layout_gesture_title'));
+      final titleBefore = tester.getRect(titleZone);
       final artistZone = find.byKey(const Key('player_layout_gesture_artist'));
       final artistBefore = tester.getRect(artistZone);
+      final elapsedZone = find.byKey(
+        const Key('player_layout_gesture_elapsed'),
+      );
+      final elapsedBefore = tester.getRect(elapsedZone);
+      final remainingZone = find.byKey(
+        const Key('player_layout_gesture_remaining'),
+      );
+      final remainingBefore = tester.getRect(remainingZone);
       final repeat = find.byKey(const Key('player_layout_gesture_repeat'));
       await tester.ensureVisible(repeat);
       final start = tester.getCenter(repeat);
@@ -760,6 +800,25 @@ void main() {
         final artistFrame = tester.getRect(artistZone);
         expect(artistFrame.left, closeTo(artistBefore.left, 0.1));
         expect(artistFrame.width, closeTo(artistBefore.width, 0.1));
+        for (final (finder, expected, label) in [
+          (titleZone, titleBefore, 'lyrics title'),
+          (elapsedZone, elapsedBefore, 'lyrics elapsed'),
+          (remainingZone, remainingBefore, 'lyrics remaining'),
+        ]) {
+          final actual = tester.getRect(finder);
+          expect(actual.left, closeTo(expected.left, 0.1), reason: '$label l');
+          expect(actual.top, closeTo(expected.top, 0.1), reason: '$label t');
+          expect(
+            actual.width,
+            closeTo(expected.width, 0.1),
+            reason: '$label w',
+          );
+          expect(
+            actual.height,
+            closeTo(expected.height, 0.1),
+            reason: '$label h',
+          );
+        }
         expect(
           tester.widget<Text>(find.text(_item.title)).style!.fontSize,
           before.$1,

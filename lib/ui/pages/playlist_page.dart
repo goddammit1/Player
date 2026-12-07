@@ -265,7 +265,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
       builder: (sheetCtx) {
         return SafeArea(
           top: false,
-          child: Column(
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
@@ -380,6 +381,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 },
               ),
             ],
+            ),
           ),
         );
       },
@@ -587,9 +589,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
       builder: (ctx) {
         return SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -641,6 +644,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   );
                 }),
               ],
+            ),
             ),
           ),
         );
@@ -892,9 +896,11 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     // ── Track count · Duration ──
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
                           children: [
                             Text(
                               context.l10n.songCount(p.tracks.length),
@@ -904,7 +910,6 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(width: 4),
                             Text(
                               '·',
                               style: TextStyle(
@@ -913,7 +918,6 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 4),
                             Text(
                               _fmtDuration(totalDur),
                               style: TextStyle(
@@ -959,29 +963,40 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                           left: Radius.circular(30),
                                           right: Radius.circular(5),
                                         ),
-                                  builder: (isPressed) => Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        showPause
-                                            ? Icons.pause_rounded
-                                            : Icons.play_arrow_rounded,
-                                        color: colors.textPrimary,
-                                        size: 26,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        showPause
-                                            ? context.l10n.pause
-                                            : context.l10n.play,
-                                        style: TextStyle(
+                                  builder: (isPressed) => Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          showPause
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
                                           color: colors.textPrimary,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 16,
-                                          letterSpacing: 0.2,
+                                          size: 26,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            showPause
+                                                ? context.l10n.pause
+                                                : context.l10n.play,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            softWrap: false,
+                                            style: TextStyle(
+                                              color: colors.textPrimary,
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 16,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1018,24 +1033,35 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       (isPressed || _isShuffling)
                                       ? BorderRadius.circular(30)
                                       : BorderRadius.circular(5),
-                                  builder: (isPressed) => Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.shuffle_rounded,
-                                        color: colors.textPrimary,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        context.l10n.shuffle,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 16,
+                                  builder: (isPressed) => Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.shuffle_rounded,
                                           color: colors.textPrimary,
+                                          size: 22,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            context.l10n.shuffle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            softWrap: false,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 16,
+                                              color: colors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1103,8 +1129,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                             ? Row(
                                 children: [
                                   Expanded(
-                                    child: SizedBox(
-                                      height: 48,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
                                       child: Align(
                                         alignment: Alignment.centerLeft,
                                         child: Padding(
@@ -1113,6 +1141,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                           ),
                                           child: Text(
                                             context.l10n.reorderTracks,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: colors.textPrimary,
                                               fontSize: 16,
@@ -1157,14 +1187,17 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                   // "By artist" (RenderFlex overflow 43px).
                                   // Теперь кнопка тянется по контенту, а текст
                                   // при нехватке места обрезается эллипсисом.
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 95,
-                                      maxWidth: 200,
-                                    ),
-                                    child: SizedBox(
-                                      height: 48,
-                                      child: Material(
+                                  Flexible(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 95,
+                                        maxWidth: 200,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        child: Material(
                                         color: colors.elevatedHi,
                                         borderRadius: const BorderRadius.only(
                                           topLeft: Radius.circular(24),
@@ -1213,6 +1246,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                           ),
                                         ),
                                       ),
+                                    ),
                                     ),
                                   ),
                                   const SizedBox(width: 4),
@@ -1632,8 +1666,10 @@ class _TrackTile extends ConsumerWidget {
                       : colors.elevated,
                   borderRadius: borderRadius,
                 ),
-                child: SizedBox(
-                  height: _Dimens.trackRowHeight,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: _Dimens.trackRowHeight,
+                  ),
                   child: Row(
                     children: [
                       Padding(
@@ -1648,10 +1684,12 @@ class _TrackTile extends ConsumerWidget {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
                             Text(
                               track.title,
                               maxLines: 1,
@@ -1689,6 +1727,7 @@ class _TrackTile extends ConsumerWidget {
                               ),
                             ),
                           ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),

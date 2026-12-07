@@ -498,10 +498,15 @@ class _HistoryBody extends StatelessWidget {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(
                     context.l10n.historyTitle,
                     style: TextStyle(
                       color: colors.textPrimary,
@@ -509,32 +514,32 @@ class _HistoryBody extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                if (allHistory.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: onClear,
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: colors.textSecondary,
-                      size: 20,
-                    ),
-                    label: Text(
-                      context.l10n.clear,
-                      style: TextStyle(
+                  if (allHistory.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: onClear,
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
                         color: colors.textSecondary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        size: 20,
+                      ),
+                      label: Text(
+                        context.l10n.clear,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                     ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -735,8 +740,10 @@ class _HistoryTile extends ConsumerWidget {
                       : colors.elevated,
                   borderRadius: borderRadius,
                 ),
-                child: SizedBox(
-                  height: _Dimens.trackRowHeight,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: _Dimens.trackRowHeight,
+                  ),
                   child: Row(
                     children: [
                       Padding(
@@ -751,10 +758,12 @@ class _HistoryTile extends ConsumerWidget {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
                             Text(
                               track.title,
                               maxLines: 1,
@@ -786,6 +795,7 @@ class _HistoryTile extends ConsumerWidget {
                               ),
                             ),
                           ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
