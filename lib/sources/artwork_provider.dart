@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/database/app_database.dart';
 import '../core/network/proxy_http_client.dart';
 import '../core/network/proxy_settings.dart';
+import '../core/network/share_gateway_fallback.dart';
 import 'artwork_title_utils.dart';
 
 class ArtworkProvider {
@@ -889,7 +890,8 @@ class ArtworkProvider {
           final so = geniusSearchOverride;
           if (so != null) return so(q);
           final viaWorker = shareBaseUrl.isNotEmpty;
-          final resp = await _dio.get<dynamic>(
+          final resp = await getWithShareGatewayFallback<dynamic>(
+            _dio,
             viaWorker
                 ? '$shareBaseUrl/api/genius/search'
                 : 'https://api.genius.com/search',

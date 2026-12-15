@@ -73,6 +73,32 @@ void main() {
   });
 
   group('LyricsDraft.fromText', () {
+    test('timed sections alone leave no editor rows', () {
+      const text = '[00:01.00][Intro][Spoken]\n[00:02.00][Verse [Singer]]';
+      final original = LyricsDraft.fromText('[00:05.00]First');
+
+      expect(LyricsDraft.fromText(text).lines, isEmpty);
+      expect(LyricsDraft.mergeText(original, text).lines, isEmpty);
+    });
+
+    test('editor import and merge ignore section-only lines', () {
+      const text = '[Intro][Spoken]\nFirst\n[Verse [Singer]]\nLast [echo]';
+      final draft = LyricsDraft.fromText(text);
+      final original = LyricsDraft.fromText(
+        '[00:05.00]First\n[00:09.00]Last [echo]',
+      );
+      final merged = LyricsDraft.mergeText(original, text);
+
+      for (final result in [draft, merged]) {
+        expect(result.lines.map((line) => line.text), ['First', 'Last [echo]']);
+      }
+      expect(
+        merged.lines.map((line) => line.id),
+        original.lines.map((line) => line.id),
+      );
+      expect(merged.lines.map((line) => line.time?.inSeconds), [5, 9]);
+    });
+
     test('LRC сохраняет тайминги', () {
       final draft = LyricsDraft.fromText('[00:01.00]First\n[00:02.50]Second\n');
 

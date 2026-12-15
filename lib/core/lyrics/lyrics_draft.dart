@@ -111,7 +111,8 @@ class LyricsDraft {
       return LyricsDraft.fromLyrics(parsed, idGenerator: nextId);
     }
 
-    final rows = stripLyricsSectionTags(normalized.split('\n'));
+    final rows = stripLyricsSectionTags(normalized.split('\n'))
+      ..removeWhere(Lyrics.isTimedSectionRow);
     while (rows.isNotEmpty && rows.last.trim().isEmpty) {
       rows.removeLast();
     }
@@ -148,7 +149,8 @@ class LyricsDraft {
       return LyricsDraft.fromText(normalized, idGenerator: nextId);
     }
 
-    final rows = stripLyricsSectionTags(normalized.split('\n'));
+    final rows = stripLyricsSectionTags(normalized.split('\n'))
+      ..removeWhere(Lyrics.isTimedSectionRow);
     while (rows.isNotEmpty && rows.last.trim().isEmpty) {
       rows.removeLast();
     }

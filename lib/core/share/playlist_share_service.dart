@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/playlist.dart';
+import '../network/share_gateway_fallback.dart';
 import 'playlist_share_codec.dart';
 import 'playlist_share_limits.dart';
 
@@ -139,7 +140,8 @@ class PlaylistShareService {
   Future<Playlist> fetch(String id) async {
     _ensureEnabled();
     try {
-      final res = await _dio.get<List<int>>(
+      final res = await getWithShareGatewayFallback<List<int>>(
+        _dio,
         '$baseUrl/api/p/$id',
         options: Options(responseType: ResponseType.bytes),
       );

@@ -88,6 +88,31 @@ void main() {
   });
 
   group('GeniusLyricsSource', () {
+    test('HTML drops grouped and nested tags but not lyrics', () async {
+      adapter.onGet(_searchUrl, (server) => server.reply(200, _searchBody()));
+      adapter.onGet(
+        _songUrl,
+        (server) => server.reply(
+          200,
+          '<div data-lyrics-container="true">'
+          '[Intro] [Spoken]<br/>First line<br/>'
+          '[Verse [Singer]]<br/>[A] sing [B]<br/>[Unclosed'
+          '</div>',
+          headers: const <String, List<String>>{
+            'content-type': ['text/html'],
+          },
+        ),
+      );
+
+      final lyrics = await source.fetch(_query());
+
+      expect(lyrics!.lines.map((line) => line.text), [
+        'First line',
+        '[A] sing [B]',
+        '[Unclosed',
+      ]);
+    });
+
     test('без токена нет запросов и результата', () async {
       final disabled = GeniusLyricsSource(dio: dio, token: '');
 
@@ -455,10 +480,7 @@ void main() {
       );
       adapter.onGet(
         RegExp(r'^https://api\.genius\.com/search$'),
-        (server) => server.reply(
-          200,
-          _searchBody(title: 'Song ($longHint)'),
-        ),
+        (server) => server.reply(200, _searchBody(title: 'Song ($longHint)')),
         queryParameters: const <String, dynamic>{
           'q': 'artist Song',
           'per_page': 10,

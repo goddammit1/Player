@@ -23,6 +23,7 @@ import 'package:html/dom.dart' show Element, Node, Text;
 import 'package:html/parser.dart' show parse;
 
 import '../../sources/artwork_title_utils.dart';
+import '../network/share_gateway_fallback.dart';
 import 'lyrics.dart';
 import 'lyrics_query.dart';
 import 'lyrics_sections.dart';
@@ -150,7 +151,8 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
     final viaWorker = _shareBaseUrl.isNotEmpty;
     final url = viaWorker ? '$_shareBaseUrl/api/genius/search' : _searchUrl;
     try {
-      final response = await _dio.get<dynamic>(
+      final response = await getWithShareGatewayFallback<dynamic>(
+        _dio,
         url,
         queryParameters: {'q': q, 'per_page': _perPage},
         options: Options(

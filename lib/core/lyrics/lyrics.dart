@@ -107,7 +107,19 @@ class Lyrics {
     r'^\[offset:\s*([+-]?\d+)\s*\]',
     caseSensitive: false,
   );
-  static final RegExp _metadata = RegExp(r'^\[[a-zA-Z#]+:.*\]$');
+  static final RegExp _metadata = RegExp(r'^\[[a-zA-Z#]+:[^\[\]]*\]$');
+
+  static String _payload(String row, int start) =>
+      row.substring(start).replaceAll(_wordStamp, '').trim();
+
+  /// Used when a draft falls back to plain text after all timed tags were removed.
+  static bool isTimedSectionRow(String line) {
+    final row = line.trimLeft();
+    final marks = _stamp.allMatches(row);
+    return marks.isNotEmpty &&
+        marks.first.start == 0 &&
+        isLyricsSectionTag(_payload(row, marks.last.end));
+  }
 
   /// Разбирает LRC/plain-текст. `null`, если текста нет или он пустой.
   static Lyrics? parse(
@@ -136,10 +148,7 @@ class Lyrics {
       if (marks.isEmpty || marks.first.start != 0) continue;
       timedRows++;
 
-      final payload = row
-          .substring(marks.last.end)
-          .replaceAll(_wordStamp, '')
-          .trim();
+      final payload = _payload(row, marks.last.end);
       if (isLyricsSectionTag(payload)) continue;
       for (final mark in marks) {
         final moment = _readTime(mark) - shift;

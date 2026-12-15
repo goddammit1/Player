@@ -5,6 +5,45 @@ import 'package:player/core/lyrics/lyrics.dart';
 
 void main() {
   group('Lyrics.parse', () {
+    test('plain lyrics keep inline and unbalanced brackets', () {
+      final lyrics = Lyrics.parse(
+        '[Intro] [Spoken]\n'
+        '[Verse [Singer]]\n'
+        '[A] sing [B]\n'
+        '[Verse: Singer [alias]\n'
+        '[Extra]]',
+      )!;
+
+      expect(lyrics.synced, isFalse);
+      expect(lyrics.lines.map((line) => line.text), [
+        '[A] sing [B]',
+        '[Verse: Singer [alias]',
+        '[Extra]]',
+      ]);
+    });
+
+    test('LRC drops sections but keeps repeated stamps and offset', () {
+      final lyrics = Lyrics.parse(
+        '[offset:+500]\n'
+        '[00:01.00][00:03.00]First\n'
+        '[00:02.00][Intro][Spoken]\n'
+        '[00:04.00][Verse: Singer [alias]]\n'
+        '[00:05.00]Last [echo]',
+      )!;
+
+      expect(lyrics.synced, isTrue);
+      expect(lyrics.lines.map((line) => line.text), [
+        'First',
+        'First',
+        'Last [echo]',
+      ]);
+      expect(lyrics.lines.map((line) => line.time.inMilliseconds), [
+        500,
+        2500,
+        4500,
+      ]);
+    });
+
     test('null/пустой текст — null', () {
       expect(Lyrics.parse(null), isNull);
       expect(Lyrics.parse(''), isNull);

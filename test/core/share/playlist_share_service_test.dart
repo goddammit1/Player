@@ -56,6 +56,76 @@ void main() {
     service = PlaylistShareService(dio: dio, baseUrl: '$_base/');
   });
 
+  group('official gateway fallback', () {
+    const gateway =
+        'https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net';
+    const worker =
+        'https://player-share-server.player-share-server.workers.dev';
+
+    test(
+      'retries a failing playlist read once and decodes the bytes',
+      () async {
+        final requests = <RequestOptions>[];
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) {
+              requests.add(request);
+              handler.next(request);
+            },
+          ),
+        );
+        adapter.onGet(
+          '$gateway/api/p/$_id',
+          (s) => s.reply(502, 'Bad gateway'),
+        );
+        adapter.onGet('$worker/api/p/$_id', (s) => s.reply(200, _snapshot()));
+        final official = PlaylistShareService(dio: dio, baseUrl: gateway);
+
+        final imported = await official.fetchFromLink('$gateway/p/$_id');
+
+        expect(imported.name, _playlist().name);
+        expect(imported.tracks.map((track) => track.title), [
+          'Song 0',
+          'Song 1',
+        ]);
+        expect(requests.map((request) => request.uri.toString()), [
+          '$gateway/api/p/$_id',
+          '$worker/api/p/$_id',
+        ]);
+        expect(requests.map((request) => request.responseType), [
+          ResponseType.bytes,
+          ResponseType.bytes,
+        ]);
+        expect(official.baseHost, Uri.parse(gateway).host);
+      },
+    );
+
+    test('never retries a playlist upload on the direct worker', () async {
+      final urls = <String>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            urls.add(request.uri.toString());
+            handler.next(request);
+          },
+        ),
+      );
+      adapter.onPost(
+        '$gateway/api/p',
+        (s) => s.reply(503, {'error': 'Unavailable'}),
+        data: Matchers.any,
+      );
+      final official = PlaylistShareService(dio: dio, baseUrl: gateway);
+
+      await expectLater(
+        official.upload(_playlist()),
+        _shareError('unavailable'),
+      );
+
+      expect(urls, ['$gateway/api/p']);
+    });
+  });
+
   group('parseId', () {
     test('accepts links, app links, bare ids and text with a link', () {
       expect(PlaylistShareService.parseId(_id), _id);
