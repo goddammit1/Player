@@ -2,7 +2,8 @@
 //
 // Круглая кнопка «Назад» (chevron_left в тёмно-сером контейнере), как в
 // шапке страницы настроек: Material-подложка цвета elevated + CircleBorder,
-// поверх InkWell с тем же круглым бордером, внутри квадрат 52x52 с иконкой.
+// поверх InkWell с тем же круглым бордером, внутри квадрат 52x52 (по
+// умолчанию; размер можно переопределить) с иконкой.
 //
 // Вызывает Navigator.maybePop() (или Navigator.pop, если maybePop недоступен).
 // Используется на страницах-разделах настроек (Appearance / Backup / About)
@@ -14,9 +15,20 @@ import '../../core/providers.dart';
 import '../effects/glass_pressable.dart';
 
 class CircleBackButton extends StatelessWidget {
-  const CircleBackButton({super.key, required this.colors});
+  const CircleBackButton({
+    super.key,
+    required this.colors,
+    this.size = 52,
+    this.iconSize = 26,
+  });
 
   final AppColors colors;
+
+  /// Сторона квадрата кнопки (по умолчанию как в шапке настроек).
+  final double size;
+
+  /// Размер иконки chevron_left.
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +40,12 @@ class CircleBackButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: () => Navigator.of(context).maybePop(),
           child: SizedBox(
-            width: 52,
-            height: 52,
+            width: size,
+            height: size,
             child: Icon(
               Icons.chevron_left_rounded,
               color: colors.textPrimary,
-              size: 26,
+              size: iconSize,
             ),
           ),
         ),

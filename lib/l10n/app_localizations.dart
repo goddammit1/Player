@@ -776,12 +776,6 @@ abstract class AppLocalizations {
   /// **'Check for updates'**
   String get aboutCheckUpdates;
 
-  /// No description provided for @aboutLatestRelease.
-  ///
-  /// In en, this message translates to:
-  /// **'Latest release on GitHub'**
-  String get aboutLatestRelease;
-
   /// No description provided for @aboutDiagnosticLogs.
   ///
   /// In en, this message translates to:
@@ -835,6 +829,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Player is an open-source client for publicly available music sources and the Soulseek peer-to-peer network. It does not host, store, or stream copyrighted content from its own servers: audio is requested directly from third-party services or peers.\n\nThe app is not affiliated with Muzmo, SoundCloud, Soulseek, Genius, or their rightsholders. You are responsible for complying with the laws and terms of service that apply to you.'**
   String get aboutDisclaimerBody;
+
+  /// No description provided for @aboutSectionLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Links'**
+  String get aboutSectionLinks;
+
+  /// No description provided for @aboutSourceCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Source code'**
+  String get aboutSourceCode;
+
+  /// No description provided for @aboutReportIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Report Issue'**
+  String get aboutReportIssue;
+
+  /// No description provided for @aboutSectionDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get aboutSectionDetails;
 
   /// No description provided for @searchPlaceholder.
   ///
@@ -2172,23 +2190,17 @@ abstract class AppLocalizations {
   /// **'Remove from history'**
   String get historyRemove;
 
-  /// No description provided for @licensesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Licenses'**
-  String get licensesTitle;
-
   /// No description provided for @licensesLoadFailed.
   ///
   /// In en, this message translates to:
   /// **'Could not load licenses: {error}'**
   String licensesLoadFailed(String error);
 
-  /// No description provided for @licensesApplicationLicense.
+  /// No description provided for @licensesGplSection.
   ///
   /// In en, this message translates to:
-  /// **'Application license'**
-  String get licensesApplicationLicense;
+  /// **'GPL-3.0'**
+  String get licensesGplSection;
 
   /// No description provided for @licensesApplicationLibraries.
   ///
@@ -2219,30 +2231,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open {url}'**
   String licensesCouldNotOpen(String url);
-
-  /// No description provided for @licensesVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'Version {version}'**
-  String licensesVersion(String version);
-
-  /// No description provided for @licensesVersionUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Version …'**
-  String get licensesVersionUnknown;
-
-  /// No description provided for @licensesSourceCode.
-  ///
-  /// In en, this message translates to:
-  /// **'Source code'**
-  String get licensesSourceCode;
-
-  /// No description provided for @licensesReportIssue.
-  ///
-  /// In en, this message translates to:
-  /// **'Report issue'**
-  String get licensesReportIssue;
 
   /// No description provided for @licensesSearchHint.
   ///
@@ -4336,155 +4324,11 @@ abstract class AppLocalizations {
   /// **'Screen opened from the mini player'**
   String get appearancePlayerLayoutSubtitle;
 
-  /// No description provided for @playerLayoutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Player layout'**
-  String get playerLayoutTitle;
-
-  /// No description provided for @playerLayoutCatalog.
-  ///
-  /// In en, this message translates to:
-  /// **'Elements'**
-  String get playerLayoutCatalog;
-
-  /// No description provided for @playerLayoutVariants.
-  ///
-  /// In en, this message translates to:
-  /// **'View'**
-  String get playerLayoutVariants;
-
-  /// No description provided for @playerLayoutSize.
-  ///
-  /// In en, this message translates to:
-  /// **'Size'**
-  String get playerLayoutSize;
-
-  /// No description provided for @playerLayoutActions.
-  ///
-  /// In en, this message translates to:
-  /// **'Actions'**
-  String get playerLayoutActions;
-
-  /// No description provided for @playerLayoutTemplate.
-  ///
-  /// In en, this message translates to:
-  /// **'Template'**
-  String get playerLayoutTemplate;
-
-  /// No description provided for @playerLayoutPreview.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview'**
-  String get playerLayoutPreview;
-
-  /// No description provided for @playerLayoutApply.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply'**
-  String get playerLayoutApply;
-
-  /// No description provided for @playerLayoutCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get playerLayoutCancel;
-
-  /// No description provided for @playerLayoutResetElement.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset element'**
-  String get playerLayoutResetElement;
-
-  /// No description provided for @playerLayoutHide.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide'**
-  String get playerLayoutHide;
-
   /// No description provided for @playerLayoutShow.
   ///
   /// In en, this message translates to:
   /// **'Show'**
   String get playerLayoutShow;
-
-  /// No description provided for @playerLayoutMoveLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'Move left'**
-  String get playerLayoutMoveLeft;
-
-  /// No description provided for @playerLayoutMoveRight.
-  ///
-  /// In en, this message translates to:
-  /// **'Move right'**
-  String get playerLayoutMoveRight;
-
-  /// No description provided for @playerLayoutMoveUp.
-  ///
-  /// In en, this message translates to:
-  /// **'Move up'**
-  String get playerLayoutMoveUp;
-
-  /// No description provided for @playerLayoutMoveDown.
-  ///
-  /// In en, this message translates to:
-  /// **'Move down'**
-  String get playerLayoutMoveDown;
-
-  /// No description provided for @playerLayoutGrowWide.
-  ///
-  /// In en, this message translates to:
-  /// **'Wider'**
-  String get playerLayoutGrowWide;
-
-  /// No description provided for @playerLayoutGrowNarrow.
-  ///
-  /// In en, this message translates to:
-  /// **'Narrower'**
-  String get playerLayoutGrowNarrow;
-
-  /// No description provided for @playerLayoutGrowTall.
-  ///
-  /// In en, this message translates to:
-  /// **'Taller'**
-  String get playerLayoutGrowTall;
-
-  /// No description provided for @playerLayoutGrowShort.
-  ///
-  /// In en, this message translates to:
-  /// **'Shorter'**
-  String get playerLayoutGrowShort;
-
-  /// No description provided for @playerLayoutAlign.
-  ///
-  /// In en, this message translates to:
-  /// **'Alignment'**
-  String get playerLayoutAlign;
-
-  /// No description provided for @playerLayoutTimeMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Time'**
-  String get playerLayoutTimeMode;
-
-  /// No description provided for @playerLayoutOverlap.
-  ///
-  /// In en, this message translates to:
-  /// **'Elements overlap'**
-  String get playerLayoutOverlap;
-
-  /// No description provided for @playerLayoutOutsideCanvas.
-  ///
-  /// In en, this message translates to:
-  /// **'Outside the layout'**
-  String get playerLayoutOutsideCanvas;
-
-  /// No description provided for @playerLayoutNoSpace.
-  ///
-  /// In en, this message translates to:
-  /// **'No free space left'**
-  String get playerLayoutNoSpace;
 
   /// No description provided for @playerLayoutScrollUp.
   ///
@@ -4498,18 +4342,6 @@ abstract class AppLocalizations {
   /// **'Scroll down'**
   String get playerLayoutScrollDown;
 
-  /// No description provided for @playerLayoutScrollRail.
-  ///
-  /// In en, this message translates to:
-  /// **'Canvas scroll'**
-  String get playerLayoutScrollRail;
-
-  /// No description provided for @playerLayoutHiddenHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden element'**
-  String get playerLayoutHiddenHint;
-
   /// No description provided for @playerLayoutSaved.
   ///
   /// In en, this message translates to:
@@ -4521,36 +4353,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the layout'**
   String get playerLayoutSaveFailed;
-
-  /// No description provided for @playerLayoutUnsupportedVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'The saved layout uses a newer format. The standard view is shown.'**
-  String get playerLayoutUnsupportedVersion;
-
-  /// No description provided for @playerLayoutConfigs.
-  ///
-  /// In en, this message translates to:
-  /// **'Layouts'**
-  String get playerLayoutConfigs;
-
-  /// No description provided for @playerLayoutInitial.
-  ///
-  /// In en, this message translates to:
-  /// **'Initial'**
-  String get playerLayoutInitial;
-
-  /// No description provided for @playerLayoutModePlayer.
-  ///
-  /// In en, this message translates to:
-  /// **'Player'**
-  String get playerLayoutModePlayer;
-
-  /// No description provided for @playerLayoutModeLyrics.
-  ///
-  /// In en, this message translates to:
-  /// **'With lyrics'**
-  String get playerLayoutModeLyrics;
 
   /// No description provided for @playerLayoutLyricsPanel.
   ///
@@ -4564,167 +4366,11 @@ abstract class AppLocalizations {
   /// **'Mini artwork'**
   String get playerLayoutMiniArtwork;
 
-  /// No description provided for @playerLayoutUntitled.
-  ///
-  /// In en, this message translates to:
-  /// **'My layout'**
-  String get playerLayoutUntitled;
-
-  /// No description provided for @playerLayoutModified.
-  ///
-  /// In en, this message translates to:
-  /// **'Modified'**
-  String get playerLayoutModified;
-
-  /// No description provided for @playerLayoutSaveAsNew.
-  ///
-  /// In en, this message translates to:
-  /// **'Save as new'**
-  String get playerLayoutSaveAsNew;
-
-  /// No description provided for @playerLayoutRenameConfig.
-  ///
-  /// In en, this message translates to:
-  /// **'Rename layout'**
-  String get playerLayoutRenameConfig;
-
-  /// No description provided for @playerLayoutDeleteConfig.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete layout'**
-  String get playerLayoutDeleteConfig;
-
-  /// No description provided for @playerLayoutResetToInitial.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset to initial'**
-  String get playerLayoutResetToInitial;
-
-  /// No description provided for @playerLayoutResetTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset layout?'**
-  String get playerLayoutResetTitle;
-
-  /// No description provided for @playerLayoutResetBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Replace the draft with the built-in Initial layout? Other saved layouts stay.'**
-  String get playerLayoutResetBody;
-
-  /// No description provided for @playerLayoutDeleteTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete layout?'**
-  String get playerLayoutDeleteTitle;
-
-  /// No description provided for @playerLayoutDeleteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'The saved layout will be removed. If it is active, the player will open Initial.'**
-  String get playerLayoutDeleteBody;
-
-  /// No description provided for @playerLayoutConfigName.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout name'**
-  String get playerLayoutConfigName;
-
-  /// No description provided for @playerLayoutDamagedNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'A saved layout is damaged. Initial is open; other layouts are still available.'**
-  String get playerLayoutDamagedNotice;
-
-  /// No description provided for @playerLayoutDamagedNamed.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout “{name}” is damaged. Initial is open; other layouts are still available.'**
-  String playerLayoutDamagedNamed(String name);
-
-  /// No description provided for @playerLayoutMissingActiveNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'The selected layout was not found. Initial is open.'**
-  String get playerLayoutMissingActiveNotice;
-
-  /// No description provided for @playerLayoutReadFailedNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'The layout store could not be read. Initial is open.'**
-  String get playerLayoutReadFailedNotice;
-
-  /// No description provided for @playerLayoutInitialReadOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Initial cannot be renamed or deleted'**
-  String get playerLayoutInitialReadOnly;
-
-  /// No description provided for @playerLayoutConfigDeleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout deleted'**
-  String get playerLayoutConfigDeleted;
-
-  /// No description provided for @playerLayoutConfigRenamed.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout renamed'**
-  String get playerLayoutConfigRenamed;
-
-  /// No description provided for @playerLayoutSampleTrack.
-  ///
-  /// In en, this message translates to:
-  /// **'Sample track'**
-  String get playerLayoutSampleTrack;
-
-  /// No description provided for @playerLayoutEditorHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap an element to edit it. Drag to move, use the corner to resize.'**
-  String get playerLayoutEditorHint;
-
-  /// No description provided for @playerLayoutPreviewState.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview state'**
-  String get playerLayoutPreviewState;
-
-  /// No description provided for @playerLayoutPreviewPaused.
-  ///
-  /// In en, this message translates to:
-  /// **'Paused'**
-  String get playerLayoutPreviewPaused;
-
-  /// No description provided for @playerLayoutPreviewPlaying.
-  ///
-  /// In en, this message translates to:
-  /// **'Playing'**
-  String get playerLayoutPreviewPlaying;
-
-  /// No description provided for @playerLayoutPreviewLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading'**
-  String get playerLayoutPreviewLoading;
-
-  /// No description provided for @playerLayoutPreviewSeeking.
-  ///
-  /// In en, this message translates to:
-  /// **'Seeking'**
-  String get playerLayoutPreviewSeeking;
-
   /// No description provided for @playerLayoutTrackSemantics.
   ///
   /// In en, this message translates to:
   /// **'Seek'**
   String get playerLayoutTrackSemantics;
-
-  /// No description provided for @playerLayoutMarkerSettings.
-  ///
-  /// In en, this message translates to:
-  /// **'Marker settings'**
-  String get playerLayoutMarkerSettings;
 
   /// No description provided for @playerLayoutMoreLabel.
   ///
@@ -4743,48 +4389,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Redo'**
   String get playerLayoutRedo;
-
-  /// No description provided for @playerLayoutGroupSelect.
-  ///
-  /// In en, this message translates to:
-  /// **'Select several elements'**
-  String get playerLayoutGroupSelect;
-
-  /// No description provided for @playerLayoutGroupAlign.
-  ///
-  /// In en, this message translates to:
-  /// **'Group alignment'**
-  String get playerLayoutGroupAlign;
-
-  /// No description provided for @playerLayoutDistributeHorizontal.
-  ///
-  /// In en, this message translates to:
-  /// **'Distribute horizontally'**
-  String get playerLayoutDistributeHorizontal;
-
-  /// No description provided for @playerLayoutDistributeVertical.
-  ///
-  /// In en, this message translates to:
-  /// **'Distribute vertically'**
-  String get playerLayoutDistributeVertical;
-
-  /// No description provided for @playerLayoutAutoHeight.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto height'**
-  String get playerLayoutAutoHeight;
-
-  /// No description provided for @playerLayoutFixedHeight.
-  ///
-  /// In en, this message translates to:
-  /// **'Fixed height'**
-  String get playerLayoutFixedHeight;
-
-  /// No description provided for @playerLayoutStep.
-  ///
-  /// In en, this message translates to:
-  /// **'Step'**
-  String get playerLayoutStep;
 
   /// No description provided for @layoutElapsedValue.
   ///
@@ -5265,6 +4869,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Audio waveform'**
   String get layoutTrackAmplitude;
+
+  /// No description provided for @playerEditorBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get playerEditorBack;
+
+  /// No description provided for @playerEditorCancelAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard all changes'**
+  String get playerEditorCancelAll;
+
+  /// No description provided for @playerEditorAllUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'All changes discarded'**
+  String get playerEditorAllUndone;
+
+  /// No description provided for @playerEditorZones.
+  ///
+  /// In en, this message translates to:
+  /// **'Zones'**
+  String get playerEditorZones;
+
+  /// No description provided for @playerEditorThemes.
+  ///
+  /// In en, this message translates to:
+  /// **'Themes'**
+  String get playerEditorThemes;
+
+  /// No description provided for @playerEditorDefaultLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get playerEditorDefaultLayout;
+
+  /// No description provided for @playerEditorMyLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'My layout'**
+  String get playerEditorMyLayout;
+
+  /// No description provided for @playerEditorApplyLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get playerEditorApplyLayout;
+
+  /// No description provided for @playerEditorNoSavedLayouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Done to save this layout'**
+  String get playerEditorNoSavedLayouts;
+
+  /// No description provided for @playerEditorZoneArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork'**
+  String get playerEditorZoneArtwork;
+
+  /// No description provided for @playerEditorZoneData.
+  ///
+  /// In en, this message translates to:
+  /// **'Track info'**
+  String get playerEditorZoneData;
+
+  /// No description provided for @playerEditorZoneControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls'**
+  String get playerEditorZoneControls;
+
+  /// No description provided for @playerEditorZoneSlider.
+  ///
+  /// In en, this message translates to:
+  /// **'Slider'**
+  String get playerEditorZoneSlider;
+
+  /// No description provided for @playerEditorZoneBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom buttons'**
+  String get playerEditorZoneBottom;
+
+  /// No description provided for @playerEditorPresetIconOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'No background'**
+  String get playerEditorPresetIconOnly;
+
+  /// No description provided for @playerEditorPrevPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous style'**
+  String get playerEditorPrevPreset;
+
+  /// No description provided for @playerEditorNextPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Next style'**
+  String get playerEditorNextPreset;
+
+  /// No description provided for @playerEditorMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get playerEditorMoveUp;
+
+  /// No description provided for @playerEditorMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get playerEditorMoveDown;
+
+  /// No description provided for @playerEditorGestureHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold a zone to move it, swipe to change its style, tap × to remove it'**
+  String get playerEditorGestureHint;
+
+  /// No description provided for @playerEditorZonesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a zone to add it to the scene'**
+  String get playerEditorZonesHint;
+
+  /// No description provided for @playerEditorAllZonesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'All zones are already on the scene'**
+  String get playerEditorAllZonesAdded;
+
+  /// No description provided for @playerEditorDeleteZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete zone'**
+  String get playerEditorDeleteZone;
+
+  /// No description provided for @playerEditorDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get playerEditorDiscardTitle;
+
+  /// No description provided for @playerEditorDiscardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The draft layout will be lost. The saved layout stays as it is.'**
+  String get playerEditorDiscardBody;
+
+  /// No description provided for @playerEditorKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get playerEditorKeepEditing;
+
+  /// No description provided for @playerEditorLayoutName.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout name'**
+  String get playerEditorLayoutName;
+
+  /// No description provided for @playerEditorSampleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Midnight in the City (Extended Mix)'**
+  String get playerEditorSampleTitle;
+
+  /// No description provided for @playerEditorSampleArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'The Paper Lights'**
+  String get playerEditorSampleArtist;
 }
 
 class _AppLocalizationsDelegate

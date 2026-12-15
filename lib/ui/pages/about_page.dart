@@ -1,10 +1,14 @@
 // lib/ui/pages/about_page.dart
 //
-// Страница-раздел «About»: версия приложения (PackageInfo) и проверка
-// обновлений на GitHub (Android — APK, Windows — zip; на прочих десктопах
-// пункт не показывается). Логика перенесена без изменений из модальной
-// шторки settings_page.dart.
-// Открывается через Navigator.push из страницы настроек.
+// Страница-раздел «О приложении»: круг-логотип с названием и версией
+// (PackageInfo), кнопка проверки обновлений и data-driven секции (Links /
+// Details) в визуальном языке страницы «Внешний вид». Один скролл, без
+// вкладок; внизу мобильной версии — мини-плеер.
+// Проверка обновлений на GitHub (Android — APK, Windows — zip; на прочих
+// десктопах кнопка не показывается) и прочие пункты перенесены из модальной
+// шторки settings_page.dart без изменения поведения.
+// Открывается через Navigator.push из страницы настроек; на десктопе — один
+// скролл до 760 px, без мини-плеера.
 
 import 'dart:io';
 
@@ -14,20 +18,35 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/build_flags.dart';
 import '../../core/providers.dart';
-import '../effects/page_entrance.dart';
-import '../../core/session_log_buffer.dart';
 import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
-import '../widgets/app_dialogs.dart';
+import '../effects/page_entrance.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/update_dialog.dart';
-import 'licenses_page.dart';
+import 'about/about_cards.dart';
+import 'about/about_sections.dart';
+import 'appearance/appearance_components.dart';
 
-class AboutPage extends ConsumerWidget {
+class AboutPage extends ConsumerStatefulWidget {
   const AboutPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends ConsumerState<AboutPage> {
+  /// Один Future на страницу: при смене темы страница перестраивается, и
+  /// новый `PackageInfo.fromPlatform()` сбрасывал бы `FutureBuilder`.
+  late final Future<PackageInfo> _packageInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    _packageInfo = PackageInfo.fromPlatform();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ref.watch(animatedPaletteProvider);
 
     return PageEntrance(
@@ -39,16 +58,11 @@ class AboutPage extends ConsumerWidget {
               backgroundColor: colors.background,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              toolbarHeight: 132, // ← было 134
+              toolbarHeight: 132,
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               title: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  64,
-                  16,
-                  8,
-                ), // ← было 16,16,16,8
+                padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -69,7 +83,7 @@ class AboutPage extends ConsumerWidget {
                         letterSpacing: 0,
                       ),
                     ),
-                    const SizedBox(height: 48), // ← добавить
+                    const SizedBox(height: 48),
                   ],
                 ),
               ),
@@ -82,132 +96,15 @@ class AboutPage extends ConsumerWidget {
                     maxWidth: isDesktop ? 760 : double.infinity,
                     maxHeight: c.maxHeight,
                   ),
-                  child: ListView(
-                    padding: EdgeInsets.only(
-                      top: 0,
-                      bottom:
-                          8 +
-                          NowPlayingOverlay.miniHeight +
-                          MediaQuery.of(context).padding.bottom,
-                    ),
-                    children: [
-                      FutureBuilder<PackageInfo>(
-                        future: PackageInfo.fromPlatform(),
-                        builder: (context, snap) {
-                          final v = snap.data?.version ?? '...';
-                          final build = snap.data?.buildNumber ?? '';
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ListTile(
-                                leading: Icon(
-                                  Icons.info_outline_rounded,
-                                  color: colors.textPrimary,
-                                ),
-                                title: Text(
-                                  context.l10n.aboutVersion,
-                                  style: TextStyle(color: colors.textPrimary),
-                                ),
-                                subtitle: Text(
-                                  build.isEmpty ? v : '$v ($build)',
-                                  style: TextStyle(color: colors.textSecondary),
-                                ),
-                              ),
-                              // Проверка обновлений: GitHub-релизы содержат
-                              // APK (Android) и zip (Windows). На других
-                              // десктопах пакета нет — пункт скрыт. В
-                              // магазинных сборках обновления приходят из
-                              // магазина, а установщик удалён из манифеста.
-                              if (!isStoreBuild &&
-                                  (Platform.isAndroid ||
-                                      Platform.isIOS ||
-                                      Platform.isWindows))
-                                ListTile(
-                                  leading: Icon(
-                                    Icons.system_update_alt_rounded,
-                                    color: colors.textPrimary,
-                                  ),
-                                  title: Text(
-                                    context.l10n.aboutCheckUpdates,
-                                    style: TextStyle(color: colors.textPrimary),
-                                  ),
-                                  subtitle: Text(
-                                    context.l10n.aboutLatestRelease,
-                                    style: TextStyle(
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                  onTap: () => showUpdateFlow(context, colors),
-                                ),
-                              ListTile(
-                                leading: Icon(
-                                  Icons.bug_report_outlined,
-                                  color: colors.textPrimary,
-                                ),
-                                title: Text(
-                                  context.l10n.aboutDiagnosticLogs,
-                                  style: TextStyle(color: colors.textPrimary),
-                                ),
-                                subtitle: Text(
-                                  context.l10n.aboutDiagnosticLogsSubtitle(
-                                    SessionLogBuffer.maxLines,
-                                  ),
-                                  style: TextStyle(color: colors.textSecondary),
-                                ),
-                                onTap: () => showAppReportDialog(
-                                  context: context,
-                                  title: context.l10n.aboutDiagnosticLogs,
-                                  subtitle: context
-                                      .l10n
-                                      .aboutDiagnosticReportSubtitle,
-                                  report: SessionLogBuffer.buildReport(),
-                                  shareSubject:
-                                      context.l10n.aboutDiagnosticShareSubject,
-                                ),
-                              ),
-                              ListTile(
-                                leading: Icon(
-                                  Icons.description_outlined,
-                                  color: colors.textPrimary,
-                                ),
-                                title: Text(
-                                  context.l10n.aboutLicenses,
-                                  style: TextStyle(color: colors.textPrimary),
-                                ),
-                                subtitle: Text(
-                                  context.l10n.aboutLicensesSubtitle,
-                                  style: TextStyle(color: colors.textSecondary),
-                                ),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const LicensesPage(),
-                                  ),
-                                ),
-                              ),
-                              ListTile(
-                                leading: Icon(
-                                  Icons.gavel_rounded,
-                                  color: colors.textPrimary,
-                                ),
-                                title: Text(
-                                  context.l10n.aboutDisclaimer,
-                                  style: TextStyle(color: colors.textPrimary),
-                                ),
-                                subtitle: Text(
-                                  context.l10n.aboutDisclaimerSubtitle,
-                                  style: TextStyle(color: colors.textSecondary),
-                                ),
-                                onTap: () => showAppInfoDialog(
-                                  context: context,
-                                  title: context.l10n.aboutDisclaimer,
-                                  subtitle: context.l10n.aboutDisclaimerBody,
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: isDesktop
+                        ? EdgeInsets.only(
+                            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                          )
+                        // Навигационной пилюли нет — только место под мини-плеер.
+                        : appearanceScrollPadding(context, withNav: false),
+                    child: _buildContent(context, colors),
                   ),
                 ),
               ),
@@ -216,6 +113,53 @@ class AboutPage extends ConsumerWidget {
           if (!isDesktop) const NowPlayingOverlay(),
         ],
       ),
+    );
+  }
+
+  /// Контент страницы: hero, кнопка обновлений и секции из [aboutSections].
+  Widget _buildContent(BuildContext context, AppColors colors) {
+    final l10n = context.l10n;
+    return FutureBuilder<PackageInfo>(
+      future: _packageInfo,
+      builder: (context, snap) {
+        final info = snap.data;
+        // Если платформа не ответила (ошибка канала), показываем заглушку,
+        // как в прежней вёрстке, — hero не должен молча оставаться пустым.
+        final version = info?.version ?? '...';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AboutProfileHeader(
+              colors: colors,
+              appName: info?.appName ?? '',
+              version: version,
+            ),
+            // Проверка обновлений: GitHub-релизы содержат APK (Android) и
+            // zip (Windows). На других десктопах пакета нет — кнопка скрыта.
+            // В магазинных сборках обновления приходят из магазина, а
+            // установщик удалён из манифеста.
+            if (!isStoreBuild &&
+                (Platform.isAndroid || Platform.isIOS || Platform.isWindows))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: AppearanceEditPlayerButton(
+                  colors: colors,
+                  label: l10n.aboutCheckUpdates,
+                  icon: Icons.sync_rounded,
+                  showChevron: false,
+                  onTap: () => showUpdateFlow(context, colors),
+                ),
+              ),
+            for (final section in aboutSections) ...[
+              AppearanceSectionLabel(
+                title: section.title(l10n),
+                colors: colors,
+              ),
+              section.builder(context, info),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -252,7 +196,3 @@ class _CircleButton extends StatelessWidget {
     );
   }
 }
-
-// =====================================================================
-//  SHARED ANIMATOR (по образцу остальных страниц)
-// =====================================================================

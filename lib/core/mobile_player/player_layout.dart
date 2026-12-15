@@ -19,6 +19,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'player_zone_layout.dart';
+
 /// Границы свободной геометрии. `referenceWidth` нужен только для пересчёта
 /// минимальных размеров в доли ширины и для миграции старых записей.
 abstract final class MobilePlayerBounds {
@@ -600,6 +602,7 @@ class MobilePlayerLayout {
     required this.elements,
     this.version = formatVersion,
     this.independentActions = false,
+    this.zones,
   });
 
   /// Версия формата. 2 — свободная геометрия. Записи версии 1 читаются и
@@ -616,6 +619,10 @@ class MobilePlayerLayout {
   /// Координаты нижних кнопок хранят их видимые рамки в холсте.
   /// Старые профили штатного ряда используют четыре номинальных слота.
   final bool independentActions;
+
+  /// Порядок зон и пресеты редактора. Необязательный блок: старые
+  /// раскладки читаются без него, порядок выводится из геометрии.
+  final PlayerZoneState? zones;
 
   PlayerElementPlacement operator [](MobilePlayerElementId id) =>
       elements[id] ??
@@ -634,12 +641,15 @@ class MobilePlayerLayout {
     MobilePlayerLayoutTemplate? template,
     Map<MobilePlayerElementId, PlayerElementPlacement>? elements,
     bool? independentActions,
+    PlayerZoneState? zones,
+    bool clearZones = false,
   }) {
     return MobilePlayerLayout(
       template: template ?? this.template,
       elements: elements ?? this.elements,
       version: version,
       independentActions: independentActions ?? this.independentActions,
+      zones: clearZones ? null : (zones ?? this.zones),
     );
   }
 
@@ -679,6 +689,7 @@ class MobilePlayerLayout {
       'version': formatVersion,
       'template': template.id,
       if (independentActions) 'independentActions': true,
+      if (zones != null) 'zones': zones!.toJson(),
       'elements': [for (final id in ids) this[id].toJson(id)],
     };
   }
@@ -738,6 +749,7 @@ class MobilePlayerLayout {
       elements: parsed,
       version: formatVersion,
       independentActions: decoded['independentActions'] == true,
+      zones: PlayerZoneState.decode(decoded['zones']),
     );
   }
 
@@ -937,6 +949,12 @@ class MobilePlayerLayout {
       elements: Map.unmodifiable(result),
       version: formatVersion,
       independentActions: independentActions,
+      zones: zones?.normalized(
+        lyrics: result[MobilePlayerElementId.lyricsPanel]?.visible ?? false,
+        // Удалённые пользователем зоны не должны возвращаться при чтении
+        // сохранённой раскладки.
+        fillMissing: false,
+      ),
     );
   }
 
@@ -969,7 +987,8 @@ class MobilePlayerLayout {
     if (other is! MobilePlayerLayout) return false;
     if (other.template != template ||
         other.version != version ||
-        other.independentActions != independentActions) {
+        other.independentActions != independentActions ||
+        other.zones != zones) {
       return false;
     }
     if (other.elements.length != elements.length) return false;
@@ -984,6 +1003,7 @@ class MobilePlayerLayout {
     template,
     version,
     independentActions,
+    zones,
     Object.hashAllUnordered(
       elements.entries.map((e) => Object.hash(e.key, e.value)),
     ),
@@ -1029,6 +1049,7 @@ class MobilePlayerLayoutVersionError implements Exception {
 /// `template` — стартовая подсказка, а не часть пользовательской правки.
 bool sameLayoutGeometry(MobilePlayerLayout a, MobilePlayerLayout b) {
   if (a.independentActions != b.independentActions) return false;
+  if (a.zones != b.zones) return false;
   if (a.elements.length != b.elements.length) return false;
   for (final entry in a.elements.entries) {
     if (b.elements[entry.key] != entry.value) return false;

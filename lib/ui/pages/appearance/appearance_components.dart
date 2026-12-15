@@ -38,23 +38,35 @@ class AppearanceSectionLabel extends StatelessWidget {
     super.key,
     required this.title,
     required this.colors,
+    this.trailing,
   });
 
   final String title;
   final AppColors colors;
 
+  /// Необязательный элемент справа от заголовка (например, счётчик).
+  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) {
+    final label = Text(
+      title,
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 28, 22, 10),
-      child: Text(
-        title,
-        style: TextStyle(
-          color: colors.textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      child: trailing == null
+          ? label
+          : Row(
+              children: [
+                Expanded(child: label),
+                trailing!,
+              ],
+            ),
     );
   }
 }
@@ -687,18 +699,25 @@ class AppearanceRangeSliderCard extends StatelessWidget {
   }
 }
 
-/// Крупная outlined-пилюля «Edit Player» из макета.
+/// Крупная outlined-пилюля-акцент из макета (Edit Player, Check for updates).
 class AppearanceEditPlayerButton extends StatelessWidget {
   const AppearanceEditPlayerButton({
     super.key,
     required this.colors,
     required this.label,
     required this.onTap,
+    this.icon = Icons.edit_outlined,
+    this.showChevron = true,
   });
 
   final AppColors colors;
   final String label;
   final VoidCallback onTap;
+  final IconData icon;
+
+  /// Chevron справа: выключен для действий без перехода на другой экран
+  /// (например, «Check for updates» на About).
+  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
@@ -712,12 +731,12 @@ class AppearanceEditPlayerButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Row(
               children: [
-                Icon(Icons.edit_outlined, size: 20, color: colors.textPrimary),
+                Icon(icon, size: 20, color: colors.textPrimary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -731,11 +750,12 @@ class AppearanceEditPlayerButton extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 22,
-                  color: colors.textPrimary,
-                ),
+                if (showChevron)
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: colors.textPrimary,
+                  ),
               ],
             ),
           ),

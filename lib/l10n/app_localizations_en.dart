@@ -364,9 +364,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutCheckUpdates => 'Check for updates';
 
   @override
-  String get aboutLatestRelease => 'Latest release on GitHub';
-
-  @override
   String get aboutDiagnosticLogs => 'Diagnostic logs';
 
   @override
@@ -396,6 +393,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aboutDisclaimerBody =>
       'Player is an open-source client for publicly available music sources and the Soulseek peer-to-peer network. It does not host, store, or stream copyrighted content from its own servers: audio is requested directly from third-party services or peers.\n\nThe app is not affiliated with Muzmo, SoundCloud, Soulseek, Genius, or their rightsholders. You are responsible for complying with the laws and terms of service that apply to you.';
+
+  @override
+  String get aboutSectionLinks => 'Links';
+
+  @override
+  String get aboutSourceCode => 'Source code';
+
+  @override
+  String get aboutReportIssue => 'Report Issue';
+
+  @override
+  String get aboutSectionDetails => 'Details';
 
   @override
   String get searchPlaceholder => 'Search...';
@@ -1166,15 +1175,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyRemove => 'Remove from history';
 
   @override
-  String get licensesTitle => 'Licenses';
-
-  @override
   String licensesLoadFailed(String error) {
     return 'Could not load licenses: $error';
   }
 
   @override
-  String get licensesApplicationLicense => 'Application license';
+  String get licensesGplSection => 'GPL-3.0';
 
   @override
   String get licensesApplicationLibraries => 'Application libraries';
@@ -1194,20 +1200,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String licensesCouldNotOpen(String url) {
     return 'Could not open $url';
   }
-
-  @override
-  String licensesVersion(String version) {
-    return 'Version $version';
-  }
-
-  @override
-  String get licensesVersionUnknown => 'Version …';
-
-  @override
-  String get licensesSourceCode => 'Source code';
-
-  @override
-  String get licensesReportIssue => 'Report issue';
 
   @override
   String get licensesSearchHint => 'Search packages or licenses';
@@ -2457,79 +2449,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Screen opened from the mini player';
 
   @override
-  String get playerLayoutTitle => 'Player layout';
-
-  @override
-  String get playerLayoutCatalog => 'Elements';
-
-  @override
-  String get playerLayoutVariants => 'View';
-
-  @override
-  String get playerLayoutSize => 'Size';
-
-  @override
-  String get playerLayoutActions => 'Actions';
-
-  @override
-  String get playerLayoutTemplate => 'Template';
-
-  @override
-  String get playerLayoutPreview => 'Preview';
-
-  @override
-  String get playerLayoutApply => 'Apply';
-
-  @override
-  String get playerLayoutCancel => 'Cancel';
-
-  @override
-  String get playerLayoutResetElement => 'Reset element';
-
-  @override
-  String get playerLayoutHide => 'Hide';
-
-  @override
   String get playerLayoutShow => 'Show';
-
-  @override
-  String get playerLayoutMoveLeft => 'Move left';
-
-  @override
-  String get playerLayoutMoveRight => 'Move right';
-
-  @override
-  String get playerLayoutMoveUp => 'Move up';
-
-  @override
-  String get playerLayoutMoveDown => 'Move down';
-
-  @override
-  String get playerLayoutGrowWide => 'Wider';
-
-  @override
-  String get playerLayoutGrowNarrow => 'Narrower';
-
-  @override
-  String get playerLayoutGrowTall => 'Taller';
-
-  @override
-  String get playerLayoutGrowShort => 'Shorter';
-
-  @override
-  String get playerLayoutAlign => 'Alignment';
-
-  @override
-  String get playerLayoutTimeMode => 'Time';
-
-  @override
-  String get playerLayoutOverlap => 'Elements overlap';
-
-  @override
-  String get playerLayoutOutsideCanvas => 'Outside the layout';
-
-  @override
-  String get playerLayoutNoSpace => 'No free space left';
 
   @override
   String get playerLayoutScrollUp => 'Scroll up';
@@ -2538,32 +2458,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerLayoutScrollDown => 'Scroll down';
 
   @override
-  String get playerLayoutScrollRail => 'Canvas scroll';
-
-  @override
-  String get playerLayoutHiddenHint => 'Hidden element';
-
-  @override
   String get playerLayoutSaved => 'Layout applied';
 
   @override
   String get playerLayoutSaveFailed => 'Could not save the layout';
-
-  @override
-  String get playerLayoutUnsupportedVersion =>
-      'The saved layout uses a newer format. The standard view is shown.';
-
-  @override
-  String get playerLayoutConfigs => 'Layouts';
-
-  @override
-  String get playerLayoutInitial => 'Initial';
-
-  @override
-  String get playerLayoutModePlayer => 'Player';
-
-  @override
-  String get playerLayoutModeLyrics => 'With lyrics';
 
   @override
   String get playerLayoutLyricsPanel => 'Lyrics panel';
@@ -2572,94 +2470,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerLayoutMiniArtwork => 'Mini artwork';
 
   @override
-  String get playerLayoutUntitled => 'My layout';
-
-  @override
-  String get playerLayoutModified => 'Modified';
-
-  @override
-  String get playerLayoutSaveAsNew => 'Save as new';
-
-  @override
-  String get playerLayoutRenameConfig => 'Rename layout';
-
-  @override
-  String get playerLayoutDeleteConfig => 'Delete layout';
-
-  @override
-  String get playerLayoutResetToInitial => 'Reset to initial';
-
-  @override
-  String get playerLayoutResetTitle => 'Reset layout?';
-
-  @override
-  String get playerLayoutResetBody =>
-      'Replace the draft with the built-in Initial layout? Other saved layouts stay.';
-
-  @override
-  String get playerLayoutDeleteTitle => 'Delete layout?';
-
-  @override
-  String get playerLayoutDeleteBody =>
-      'The saved layout will be removed. If it is active, the player will open Initial.';
-
-  @override
-  String get playerLayoutConfigName => 'Layout name';
-
-  @override
-  String get playerLayoutDamagedNotice =>
-      'A saved layout is damaged. Initial is open; other layouts are still available.';
-
-  @override
-  String playerLayoutDamagedNamed(String name) {
-    return 'Layout “$name” is damaged. Initial is open; other layouts are still available.';
-  }
-
-  @override
-  String get playerLayoutMissingActiveNotice =>
-      'The selected layout was not found. Initial is open.';
-
-  @override
-  String get playerLayoutReadFailedNotice =>
-      'The layout store could not be read. Initial is open.';
-
-  @override
-  String get playerLayoutInitialReadOnly =>
-      'Initial cannot be renamed or deleted';
-
-  @override
-  String get playerLayoutConfigDeleted => 'Layout deleted';
-
-  @override
-  String get playerLayoutConfigRenamed => 'Layout renamed';
-
-  @override
-  String get playerLayoutSampleTrack => 'Sample track';
-
-  @override
-  String get playerLayoutEditorHint =>
-      'Tap an element to edit it. Drag to move, use the corner to resize.';
-
-  @override
-  String get playerLayoutPreviewState => 'Preview state';
-
-  @override
-  String get playerLayoutPreviewPaused => 'Paused';
-
-  @override
-  String get playerLayoutPreviewPlaying => 'Playing';
-
-  @override
-  String get playerLayoutPreviewLoading => 'Loading';
-
-  @override
-  String get playerLayoutPreviewSeeking => 'Seeking';
-
-  @override
   String get playerLayoutTrackSemantics => 'Seek';
-
-  @override
-  String get playerLayoutMarkerSettings => 'Marker settings';
 
   @override
   String get playerLayoutMoreLabel => 'More';
@@ -2669,27 +2480,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerLayoutRedo => 'Redo';
-
-  @override
-  String get playerLayoutGroupSelect => 'Select several elements';
-
-  @override
-  String get playerLayoutGroupAlign => 'Group alignment';
-
-  @override
-  String get playerLayoutDistributeHorizontal => 'Distribute horizontally';
-
-  @override
-  String get playerLayoutDistributeVertical => 'Distribute vertically';
-
-  @override
-  String get playerLayoutAutoHeight => 'Auto height';
-
-  @override
-  String get playerLayoutFixedHeight => 'Fixed height';
-
-  @override
-  String get playerLayoutStep => 'Step';
 
   @override
   String layoutElapsedValue(String time) {
@@ -2936,4 +2726,93 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutTrackAmplitude => 'Audio waveform';
+
+  @override
+  String get playerEditorBack => 'Back';
+
+  @override
+  String get playerEditorCancelAll => 'Discard all changes';
+
+  @override
+  String get playerEditorAllUndone => 'All changes discarded';
+
+  @override
+  String get playerEditorZones => 'Zones';
+
+  @override
+  String get playerEditorThemes => 'Themes';
+
+  @override
+  String get playerEditorDefaultLayout => 'Default';
+
+  @override
+  String get playerEditorMyLayout => 'My layout';
+
+  @override
+  String get playerEditorApplyLayout => 'Apply';
+
+  @override
+  String get playerEditorNoSavedLayouts => 'Press Done to save this layout';
+
+  @override
+  String get playerEditorZoneArtwork => 'Artwork';
+
+  @override
+  String get playerEditorZoneData => 'Track info';
+
+  @override
+  String get playerEditorZoneControls => 'Controls';
+
+  @override
+  String get playerEditorZoneSlider => 'Slider';
+
+  @override
+  String get playerEditorZoneBottom => 'Bottom buttons';
+
+  @override
+  String get playerEditorPresetIconOnly => 'No background';
+
+  @override
+  String get playerEditorPrevPreset => 'Previous style';
+
+  @override
+  String get playerEditorNextPreset => 'Next style';
+
+  @override
+  String get playerEditorMoveUp => 'Move up';
+
+  @override
+  String get playerEditorMoveDown => 'Move down';
+
+  @override
+  String get playerEditorGestureHint =>
+      'Hold a zone to move it, swipe to change its style, tap × to remove it';
+
+  @override
+  String get playerEditorZonesHint => 'Tap a zone to add it to the scene';
+
+  @override
+  String get playerEditorAllZonesAdded => 'All zones are already on the scene';
+
+  @override
+  String get playerEditorDeleteZone => 'Delete zone';
+
+  @override
+  String get playerEditorDiscardTitle => 'Discard changes?';
+
+  @override
+  String get playerEditorDiscardBody =>
+      'The draft layout will be lost. The saved layout stays as it is.';
+
+  @override
+  String get playerEditorKeepEditing => 'Keep editing';
+
+  @override
+  String get playerEditorLayoutName => 'Layout name';
+
+  @override
+  String get playerEditorSampleTitle => 'Midnight in the City (Extended Mix)';
+
+  @override
+  String get playerEditorSampleArtist => 'The Paper Lights';
 }

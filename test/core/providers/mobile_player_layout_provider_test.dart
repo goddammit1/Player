@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/database/app_database.dart';
 import 'package:player/core/mobile_player/player_layout.dart';
 import 'package:player/core/mobile_player/player_layout_library.dart';
+import 'package:player/core/mobile_player/player_zone_layout.dart';
 import 'package:player/core/providers/mobile_player_layout_provider.dart';
 
 import '../../setup/test_harness.dart';
@@ -164,6 +165,32 @@ void main() {
     expect(restarted.state.userConfigs, hasLength(1));
   });
 
+  test('legacy v2 layout with zones gets the lyrics template on migration', () async {
+    // Раскладка с зонами уже редактировалась в новом редакторе: без шаблона
+    // текста lyrics-сцена после миграции открывалась бы штатной.
+    final layout = MobilePlayerLayoutTemplates.current().copyWith(
+      zones: PlayerZoneState.defaults(lyrics: false),
+    );
+    final raw = jsonEncode(layout.toJson());
+    await AppDatabase.instance.setSetting(MobilePlayerLayout.storageKey, raw);
+
+    final notifier = MobilePlayerLayoutNotifier();
+    await notifier.ready;
+
+    expect(notifier.state.userConfigs, hasLength(1));
+    expect(notifier.state.activeConfig.lyricsLayout, isNotNull);
+    expect(
+      notifier.state.activeConfig.lyricsLayout,
+      MobilePlayerLayoutTemplates.lyrics(),
+    );
+    expect(
+      await AppDatabase.instance.getSetting(
+        MobilePlayerLayoutLibrary.storageKey,
+      ),
+      contains('"lyricsLayout"'),
+    );
+  });
+
   test(
     're-importing the same legacy payload does not duplicate a config',
     () async {
@@ -184,6 +211,39 @@ void main() {
       );
     },
   );
+
+  test('legacy user layout with zones gets an in-memory lyrics scene', () async {
+    // Старые конфиги писали только обычную сцену; редактор при открытии
+    // подставлял шаблон текста, а в хранилище его не было. Теперь шаблон
+    // добавляется при чтении, но запись произойдёт только по done.
+    final legacy = MobilePlayerLayoutConfig(
+      id: 'legacy-zones',
+      name: 'Old',
+      layout: MobilePlayerLayoutTemplates.current().copyWith(
+        zones: PlayerZoneState.defaults(lyrics: false),
+      ),
+    );
+    final raw = _libraryPayload(
+      activeId: 'legacy-zones',
+      configs: [legacy],
+    );
+    await AppDatabase.instance.setSetting(
+      MobilePlayerLayoutLibrary.storageKey,
+      raw,
+    );
+
+    final notifier = MobilePlayerLayoutNotifier();
+    await notifier.ready;
+
+    final config = notifier.state.byId('legacy-zones')!;
+    expect(config.lyricsLayout, isNotNull);
+    expect(config.lyricsLayout, MobilePlayerLayoutTemplates.lyrics());
+    // В хранилище поле ещё не появилось: backfill живёт в памяти.
+    final stored = await AppDatabase.instance.getSetting(
+      MobilePlayerLayoutLibrary.storageKey,
+    );
+    expect(stored, isNot(contains('"lyricsLayout"')));
+  });
 
   test('damaged legacy value falls back to Initial with a notice', () async {
     await AppDatabase.instance.setSetting(
