@@ -25,6 +25,7 @@ Future<Track?> showTrackEditSheet(
     maxWidth: 520,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     useRootNavigator: true,
     builder: (_) => _TrackEditSheet(track: track),
@@ -277,30 +278,32 @@ class _TrackEditSheetState extends ConsumerState<_TrackEditSheet> {
                     color: colors.elevated,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    overflowSpacing: 4,
+                    overflowAlignment: OverflowBarAlignment.end,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              context.l10n.fromFilename,
-                              style: TextStyle(
-                                color: colors.textSecondary,
-                                fontSize: 11,
-                              ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            context.l10n.fromFilename,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 11,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${suggestion.artist} — ${suggestion.title}',
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 13,
-                              ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${suggestion.artist} — ${suggestion.title}',
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 13,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                       TextButton(
                         key: const Key('track_edit_suggestion_use'),

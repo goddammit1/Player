@@ -1317,28 +1317,38 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               color: colors.elevatedVariant,
               child: InkWell(
                 onTap: busy ? null : _generateAccount,
-                child: SizedBox(
-                  height: 56,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.auto_awesome_rounded,
-                        color: colors.textPrimary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        context.l10n.generateAccount,
-                        style: TextStyle(
-                          color: busy
-                              ? colors.textTertiary
-                              : colors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          color: colors.textPrimary,
+                          size: 20,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            context.l10n.generateAccount,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: busy
+                                  ? colors.textTertiary
+                                  : colors.textPrimary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1389,11 +1399,11 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
           value: _preferLossless,
           onChanged: _togglePreferLossless,
         ),
-        // Форматы — одинаковая высота 56px, центрирование и горизонтальный скролл чипов
-        SizedBox(
-          height: 56,
+        // Форматы — минимальная высота 56px, центрирование и горизонтальный скролл чипов
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
                 Text(
@@ -1489,13 +1499,29 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _fileSizeLabel(context.l10n, _fileSizeSteps.first),
-                    style: TextStyle(color: colors.textTertiary, fontSize: 11),
+                  Flexible(
+                    child: Text(
+                      _fileSizeLabel(context.l10n, _fileSizeSteps.first),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
                   ),
-                  Text(
-                    _fileSizeLabel(context.l10n, _fileSizeSteps.last),
-                    style: TextStyle(color: colors.textTertiary, fontSize: 11),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _fileSizeLabel(context.l10n, _fileSizeSteps.last),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: colors.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1769,10 +1795,10 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final body = InkWell(
       onTap: onTap,
-      child: SizedBox(
-        height: 56,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
               Expanded(
@@ -1916,22 +1942,33 @@ class _NavTrailing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (value != null) ...[
-          Text(
-            value!,
-            style: TextStyle(
-              color: colors.textSecondary,
-              fontSize: 14,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 140),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (value != null) ...[
+            Flexible(
+              child: Text(
+                value!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 14,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
+            const SizedBox(width: 4),
+          ],
+          Icon(
+            Icons.chevron_right_rounded,
+            color: colors.textTertiary,
+            size: 22,
           ),
-          const SizedBox(width: 4),
         ],
-        Icon(Icons.chevron_right_rounded, color: colors.textTertiary, size: 22),
-      ],
+      ),
     );
   }
 }

@@ -141,8 +141,8 @@ class _AppInputDialogState extends ConsumerState<_AppInputDialog> {
       title: widget.title,
       subtitle: widget.subtitle,
       colors: colors,
-      body: SizedBox(
-        height: 48,
+      body: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
         child: TextField(
           controller: _controller,
           autofocus: true,
@@ -167,7 +167,10 @@ class _AppInputDialogState extends ConsumerState<_AppInputDialog> {
               borderRadius: BorderRadius.circular(24),
               borderSide: BorderSide(color: colors.elevatedHi, width: 1),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ),
           ),
           onSubmitted: (_) => _submit(),
         ),
@@ -501,7 +504,7 @@ class _DialogFrame extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
           ),
           insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -606,10 +609,13 @@ class _DialogButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           onTap: onTap,
           child: Container(
-            height: 48,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             alignment: Alignment.center,
             child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: foregroundColor,
                 fontSize: 16,

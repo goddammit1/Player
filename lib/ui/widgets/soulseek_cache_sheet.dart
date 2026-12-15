@@ -520,21 +520,21 @@ class _CacheTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 2,
                       children: [
-                        Flexible(
-                          child: Text(
-                            artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.textSecondary,
-                              fontSize: 12,
-                            ),
+                        Text(
+                          artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 12,
                           ),
                         ),
-                        if (durationText != null) ...[
-                          const SizedBox(width: 6),
+                        if (durationText != null)
                           Text(
                             '· $durationText',
                             style: TextStyle(
@@ -545,8 +545,6 @@ class _CacheTile extends StatelessWidget {
                               ],
                             ),
                           ),
-                        ],
-                        const SizedBox(width: 8),
                         Text(
                           context.humanBytes(entry.sizeBytes),
                           style: TextStyle(
@@ -555,8 +553,7 @@ class _CacheTile extends StatelessWidget {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        if (!entry.complete) ...[
-                          const SizedBox(width: 8),
+                        if (!entry.complete)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
@@ -577,7 +574,6 @@ class _CacheTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ],
