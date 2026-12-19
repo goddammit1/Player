@@ -229,7 +229,7 @@ Future<void> _openMenu(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   setUp(() async => await TestHarness.setUpDb());
   tearDown(() async => await TestHarness.tearDownDb());

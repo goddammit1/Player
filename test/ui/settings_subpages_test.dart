@@ -279,7 +279,7 @@ class _DelayedActionRepository extends _FakeNetworkProxyRepository {
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   setUpAll(() async {
     // Каталог лицензий грузится настоящим async (rootBundle + compute):

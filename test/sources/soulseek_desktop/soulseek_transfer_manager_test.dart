@@ -2,6 +2,7 @@
 // на фейковом мосте: очередь, retry, pause/resume/cancel, публикация `.part`
 // в кэш с учётом открытых читателей, восстановление после перезапуска.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'fake_bridge.dart';
 void main() {
   late Directory tmp;
   late FakeBridge bridge;
+  late StreamIterator<void> downloadStarts;
   late MemorySoulseekDesktopStore store;
   late SoulseekDesktopCache cache;
   late SoulseekTransferManager manager;
@@ -37,7 +39,12 @@ void main() {
 
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('slsk_tm_');
-    bridge = FakeBridge();
+    final starts = StreamController<void>();
+    downloadStarts = StreamIterator(starts.stream);
+    bridge = FakeBridge(handler: (method, _) async {
+      if (method == 'startDownload') starts.add(null);
+      return null;
+    });
     store = MemorySoulseekDesktopStore();
     cache = SoulseekDesktopCache(
       store: store,
@@ -49,6 +56,7 @@ void main() {
   });
 
   tearDown(() async {
+    await downloadStarts.cancel();
     await tmp.delete(recursive: true);
   });
 
@@ -87,12 +95,21 @@ void main() {
         .timeout(const Duration(seconds: 5));
   }
 
+  // The manager checks the .part file asynchronously after emitting
+  // downloading. Wait for the actual bridge call before using its payload.
+  Future<void> waitForStart() async {
+    expect(
+      await downloadStarts.moveNext().timeout(const Duration(seconds: 5)),
+      isTrue,
+    );
+  }
+
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
   test('новая загрузка уходит в мост с путём .part в каталоге incomplete',
       () async {
     final result = await start('k1');
-    await settle();
+    await waitForStart();
 
     expect(result.cacheHit, isFalse);
     expect(result.result, 'dl_k1');
@@ -108,7 +125,7 @@ void main() {
   test('downloadComplete: .part публикуется в кэш, событие COMPLETED с '
       'итоговым путём', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
 
@@ -128,7 +145,7 @@ void main() {
   test('повторный startDownload готового файла — cache hit без моста',
       () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
     await completed;
@@ -143,7 +160,7 @@ void main() {
   test('открытый читателем .part публикуется копией и удаляется после '
       'закрытия читателя', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final partPath = cache.partPath('k1');
     // Прокси стримит .part: лиза держится дольше publishWait.
     FileReadLeases.acquire(partPath);
@@ -163,7 +180,7 @@ void main() {
   test('пока читатели открыты недолго, публикация ждёт и переименовывает',
       () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final partPath = cache.partPath('k1');
     FileReadLeases.acquire(partPath);
     final completed = nextState('k1', SoulseekTransferState.completed);
@@ -190,6 +207,7 @@ void main() {
       fileExtension: 'mp3',
     );
     expect(second.result, 'dl_k1');
+    await waitForStart();
     await settle();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(1));
   });
@@ -208,7 +226,7 @@ void main() {
       'запроса и публикуется с title', () async {
     await startUntitled('k1');
     await start('k1');
-    await settle();
+    await waitForStart();
     expect(manager.getTransfer('dl_k1')!.title, 'Song');
 
     final completed = nextState('k1', SoulseekTransferState.completed);
@@ -224,7 +242,7 @@ void main() {
   test('кэш-запись без title: remoteFilename для названия, cache hit '
       'дописывает метаданные', () async {
     await startUntitled('k1');
-    await settle();
+    await waitForStart();
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
     final info = await completed;
@@ -244,7 +262,7 @@ void main() {
 
   test('retryable-неудача повторяется, затем успех', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     bridge.emit({
       'eventType': 'downloadFailed',
       'downloadId': bridge.lastBridgeId('k1'),
@@ -252,7 +270,7 @@ void main() {
       'errorCode': 'UserOfflineException',
       'retryable': true,
     });
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
     expect(manager.getTransfer('dl_k1')!.state,
         SoulseekTransferState.downloading);
@@ -264,7 +282,7 @@ void main() {
 
   test('неретрайная ошибка — FAILED с кодом моста', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final failed = nextState('k1', SoulseekTransferState.failed);
     bridge.emit({
       'eventType': 'downloadFailed',
@@ -284,7 +302,7 @@ void main() {
     await start('k1');
     final failed = nextState('k1', SoulseekTransferState.failed);
     for (var i = 0; i < SoulseekTransferManager.maxRetryAttempts; i++) {
-      await settle();
+      await waitForStart();
       bridge.emit({
         'eventType': 'downloadFailed',
         'downloadId': bridge.lastBridgeId('k1'),
@@ -313,7 +331,7 @@ void main() {
   test('pause отменяет передачу в мосте и сохраняет .part; resume '
       'перезапускает загрузку', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final part = File(cache.partPath('k1'))
       ..createSync(recursive: true)
       ..writeAsBytesSync([1, 2, 3]);
@@ -334,7 +352,7 @@ void main() {
     expect(part.existsSync(), isTrue);
 
     await manager.resumeDownload('dl_k1');
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
     expect(manager.getTransfer('dl_k1')!.state,
         SoulseekTransferState.downloading);
@@ -342,7 +360,7 @@ void main() {
 
   test('cancel — CANCELLED и удаление .part', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final part = File(cache.partPath('k1'))
       ..createSync(recursive: true)
       ..writeAsBytesSync([1]);
@@ -357,6 +375,7 @@ void main() {
     manager = createManager(maxConcurrent: 1);
     await start('k1');
     await start('k2');
+    await waitForStart();
     await settle();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(1));
     expect(manager.getTransfer('dl_k2')!.state, SoulseekTransferState.queued);
@@ -364,7 +383,7 @@ void main() {
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
     await completed;
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
     expect(bridge.lastPayload('startDownload')['cacheKey'], 'k2');
   });
@@ -373,7 +392,7 @@ void main() {
       'вышедшая из очереди идёт сверх лимита', () async {
     manager = createManager(maxConcurrent: 1);
     await start('k1');
-    await settle();
+    await waitForStart();
     bridge.emit({
       'eventType': 'transferStateChanged',
       'downloadId': bridge.lastBridgeId('k1'),
@@ -385,7 +404,7 @@ void main() {
         SoulseekTransferState.queuedRemotely);
 
     await start('k2');
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
 
     // Пир k1 начал отдавать: слот занят k2, но k1 не прерывается.
@@ -407,7 +426,7 @@ void main() {
     await completeInBridge('k2');
     await done2;
     await start('k3');
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(3));
     await start('k4');
     await settle();
@@ -418,7 +437,7 @@ void main() {
   test('место в очереди пира доходит до события и сбрасывается, когда пир '
       'начал отдавать', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     void emit(Map<String, dynamic> e) =>
         bridge.emit({'downloadId': bridge.lastBridgeId('k1'), ...e});
 
@@ -485,7 +504,7 @@ void main() {
 
   test('shutdown переводит активные загрузки в PAUSED', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     await manager.shutdown();
     expect(store.transfers['dl_k1']!.state, 'PAUSED');
   });
@@ -506,12 +525,12 @@ void main() {
     test('retry упавшей загрузки перезапускает её и доводит до конца',
         () async {
       await start('k1');
-      await settle();
+      await waitForStart();
       await failInBridge('k1');
       expect(store.transfers['dl_k1']!.state, 'FAILED');
 
       expect(await manager.retryDownload('dl_k1'), isTrue);
-      await settle();
+      await waitForStart();
       expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
       final payload = bridge.lastPayload('startDownload');
       expect(payload['peerUsername'], 'peer');
@@ -531,7 +550,7 @@ void main() {
     test('retry после cancel начинает с нуля, событие отменённой попытки '
         'его не трогает', () async {
       await start('k1');
-      await settle();
+      await waitForStart();
       File(cache.partPath('k1'))
         ..createSync(recursive: true)
         ..writeAsBytesSync([1, 2, 3]);
@@ -548,7 +567,7 @@ void main() {
         'state': 'Cancelled',
         'errorCode': 'CANCELLED',
       });
-      await settle();
+      await waitForStart();
       expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
       expect(bridge.lastBridgeId('k1'), isNot(oldAttempt));
       expect(manager.getTransfer('dl_k1')!.state,
@@ -558,12 +577,12 @@ void main() {
     test('retry не трогает завершённую, активную и неизвестную загрузку',
         () async {
       await start('k1');
-      await settle();
+      await waitForStart();
       final completed = nextState('k1', SoulseekTransferState.completed);
       await completeInBridge('k1');
       await completed;
       await start('k2');
-      await settle();
+      await waitForStart();
       bridge.calls.clear();
 
       expect(await manager.retryDownload('dl_k1'), isFalse);
@@ -578,18 +597,18 @@ void main() {
     test('clear убирает только завершённые; файлы кэша остаются', () async {
       // k1 — COMPLETED, k2 — FAILED, k3 — CANCELLED, k4 — идёт.
       await start('k1');
-      await settle();
+      await waitForStart();
       final completed = nextState('k1', SoulseekTransferState.completed);
       await completeInBridge('k1');
       await completed;
       await start('k2');
-      await settle();
+      await waitForStart();
       await failInBridge('k2');
       await start('k3');
-      await settle();
+      await waitForStart();
       await manager.cancelDownload('dl_k3');
       await start('k4');
-      await settle();
+      await waitForStart();
 
       expect(await manager.clearFinishedTransfers(), 3);
       expect(manager.getAllTransfers().map((t) => t.downloadId), ['dl_k4']);
@@ -633,12 +652,12 @@ void main() {
     test('новая загрузка того же файла после clear стартует заново',
         () async {
       await start('k1');
-      await settle();
+      await waitForStart();
       await failInBridge('k1');
       await manager.clearFinishedTransfers();
 
       await start('k1');
-      await settle();
+      await waitForStart();
       expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
       expect(manager.getTransfer('dl_k1')!.state,
           SoulseekTransferState.downloading);
@@ -709,7 +728,7 @@ void main() {
   test('устаревшее событие прошлой попытки не отменяет возобновлённую '
       'загрузку', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final oldId = bridge.lastBridgeId('k1');
     await manager.pauseDownload('dl_k1');
     await manager.resumeDownload('dl_k1');
@@ -721,7 +740,7 @@ void main() {
       'state': 'Cancelled',
       'errorCode': 'CANCELLED',
     });
-    await settle();
+    await waitForStart();
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
     expect(bridge.lastBridgeId('k1'), isNot(oldId));
     expect(manager.getTransfer('dl_k1')!.state,
@@ -737,7 +756,7 @@ void main() {
     manager = createManager(maxConcurrent: 1);
     await start('k1');
     await start('k2');
-    await settle();
+    await waitForStart();
     await manager.pauseDownload('dl_k2');
     await manager.resumeDownload('dl_k2');
     // Повторный resume идущей загрузки — no-op.
@@ -746,6 +765,7 @@ void main() {
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
     await completed;
+    await waitForStart();
     await settle();
     final k2Starts = bridge.calls
         .where((c) => c.$1 == 'startDownload' && c.$2.contains('"k2"'));
@@ -754,7 +774,7 @@ void main() {
 
   test('запрос PAUSED-загрузки возобновляет её', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final oldId = bridge.lastBridgeId('k1');
     await manager.pauseDownload('dl_k1');
     bridge.emit({
@@ -766,7 +786,7 @@ void main() {
     await settle();
 
     final again = await start('k1');
-    await settle();
+    await waitForStart();
     expect(again.result, 'dl_k1');
     expect(bridge.methods.where((m) => m == 'startDownload'), hasLength(2));
     expect(manager.getTransfer('dl_k1')!.state,
@@ -775,7 +795,7 @@ void main() {
 
   test('pause / cancel после завершения не трогают COMPLETED', () async {
     await start('k1');
-    await settle();
+    await waitForStart();
     final completed = nextState('k1', SoulseekTransferState.completed);
     await completeInBridge('k1');
     await completed;

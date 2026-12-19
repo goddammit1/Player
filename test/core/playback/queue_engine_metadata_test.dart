@@ -8,7 +8,7 @@ import 'fakes.dart';
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   late FakeBackend backend;
   late FakeEnvironment env;
