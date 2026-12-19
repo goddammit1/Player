@@ -491,36 +491,6 @@ void main() {
     await TestHarness.tearDownDb();
   });
 
-  Future<void> openPageAndTapConnect(WidgetTester tester) async {
-    await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    await tester.pumpAndSettle();
-
-    // Страница читает креды из secure storage асинхронно. Под параллельной
-    // нагрузкой к моменту тапа поля могут быть ещё пустыми — заполняем их
-    // явно, иначе _connect() выходит без нативного вызова.
-    final fields = tester
-        .widgetList<TextField>(find.byType(TextField))
-        .toList();
-    if (fields.length >= 2 && (fields[0].controller?.text.isEmpty ?? true)) {
-      await tester.enterText(find.byType(TextField).at(0), 'user');
-      await tester.enterText(find.byType(TextField).at(1), 'pass');
-      await tester.pump();
-    }
-
-    final callsBefore = connectCalls;
-    await tester.tap(find.text('Connect'));
-    // До нативного connect — secure storage и startService: под нагрузкой
-    // (полный прогон) фиксированных 100 мс бывает мало.
-    for (var i = 0; i < 120 && connectCalls == callsBefore; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      await tester.pump();
-    }
-    await tester.pump();
-    expect(connectCalls, callsBefore + 1);
-    expect(find.text('Connect'), findsNothing);
-  }
-
   Future<void> until(WidgetTester tester, bool Function() condition) async {
     final deadline = DateTime.now().add(const Duration(seconds: 8));
     while (!condition()) {
@@ -531,6 +501,31 @@ void main() {
       await tester.pump();
     }
     await tester.pump();
+  }
+
+  Future<void> tapConnectWithStoredAccount(WidgetTester tester) async {
+    await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
+    // Connect is visible before SQLite and secure storage finish loading.
+    // Wait for this test's saved pair instead of typing another account.
+    await until(tester, () {
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .take(2)
+          .toList();
+      return fields.length == 2 &&
+          fields.every((field) => field.controller!.text.isNotEmpty);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+  }
+
+  Future<void> openPageAndTapConnect(WidgetTester tester) async {
+    final callsBefore = connectCalls;
+    await tapConnectWithStoredAccount(tester);
+    await until(tester, () => connectCalls > callsBefore);
+    expect(connectCalls, callsBefore + 1);
+    expect(find.text('Connect'), findsNothing);
   }
 
   Future<void> clearAccount(WidgetTester tester) async {
@@ -1907,6 +1902,7 @@ void main() {
       try {
         await tester.runAsync(() async {
           await openPageAndTapConnect(tester);
+          expect(connectUsernames.single, 'olduser');
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();
 
@@ -2111,14 +2107,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         await tester.runAsync(() async {
-          await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Connect'));
-          for (var i = 0; i < 20 && startServiceCalls < 1; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-            await tester.pump();
-          }
+          await tapConnectWithStoredAccount(tester);
+          await until(tester, () => startServiceCalls >= 1);
           expect(startServiceCalls, 1);
 
           // Закрываем страницу до завершения startService. Новую страницу
@@ -2489,11 +2479,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         await tester.runAsync(() async {
-          await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Connect'));
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await openPageAndTapConnect(tester);
           connectReply.complete({'username': 'user', 'state': 'CONNECTED'});
           // Сохранение кредов идёт перед сменой карточки на Connected:
           // под параллельной нагрузкой фиксированной задержки мало.
@@ -2729,11 +2715,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         await tester.runAsync(() async {
-          await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          await tester.pumpAndSettle();
-
-          await tester.tap(find.text('Connect'));
+          await tapConnectWithStoredAccount(tester);
           await until(tester, () => startServiceCalls >= 1);
           expect(startServiceCalls, 1);
           expect(connectCalls, 0);
@@ -3070,15 +3052,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     try {
       await tester.runAsync(() async {
-        await tester.pumpWidget(wrap(const SoulseekSettingsPage()));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Connect'));
-        await tester.pump();
-        for (var i = 0; i < 40 && startServiceCalls < 1; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
-        }
+        await tapConnectWithStoredAccount(tester);
+        await until(tester, () => startServiceCalls >= 1);
         expect(startServiceCalls, 1);
         expect(connectCalls, 0);
         expect(find.text('Cancel'), findsOneWidget);
