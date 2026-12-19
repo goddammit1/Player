@@ -6,7 +6,7 @@ on:
       ref:
         description: Git ref to build
         required: true
-        default: v4.2.0
+        default: v4.3.0
 
 permissions:
   contents: read
@@ -60,8 +60,8 @@ jobs:
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
           echo "bundle=$BUNDLE_ID version=$VERSION build=$BUILD"
           test "$BUNDLE_ID" = "io.github.goddammit1.player"
-          test "$VERSION" = "4.2.0"
-          test "$BUILD" = "2039"
+          EXPECTED=$(awk '/^version:/ {print $2; exit}' pubspec.yaml)
+          test "$VERSION+$BUILD" = "$EXPECTED"
           ditto -c -k --sequesterRsrc --keepParent "$APP" build/ios/Runner.app.zip
           ls -lh build/ios/Runner.app.zip
       - uses: actions/upload-artifact@v4
