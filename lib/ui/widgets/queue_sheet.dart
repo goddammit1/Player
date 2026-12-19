@@ -345,86 +345,92 @@ class _Header extends StatelessWidget {
           stream: player.mediaItem,
           builder: (context, snap) {
             final item = snap.data;
+            final track = Row(
+              children: [
+                if (item != null)
+                  Artwork(
+                    url: item.artUri?.toString(),
+                    trackId: item.extras?['trackId'] as String?,
+                    artist: item.artist,
+                    title: item.title,
+                    size: 56,
+                    aspectRatio: artAspectRatio(item),
+                    borderRadius: 12,
+                    memCacheSize: 128,
+                  )
+                else
+                  const SizedBox(width: 56, height: 56),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        item?.title ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                      Text(
+                        displayMediaArtist(context, item),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    if (item == null) return;
+                    showTrackSettingsSheet(
+                      context,
+                      track: mediaItemToTrack(item),
+                      currentMediaItem: item,
+                    );
+                  },
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            );
+            final actions = Row(
+              children: [
+                Expanded(
+                  child: _ShuffleButton(player: player, colors: colors),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: _RepeatButton(player: player, colors: colors),
+                ),
+              ],
+            );
+            final size = MediaQuery.sizeOf(context);
+            final compact = size.height < 480 && size.width >= 460;
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      if (item != null)
-                        Artwork(
-                          url: item.artUri?.toString(),
-                          trackId: item.extras?['trackId'] as String?,
-                          artist: item.artist,
-                          title: item.title,
-                          size: 56,
-                          aspectRatio: artAspectRatio(item),
-                          borderRadius: 12,
-                          memCacheSize: 128,
-                        )
-                      else
-                        const SizedBox(width: 56, height: 56),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              item?.title ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                            Text(
-                              displayMediaArtist(context, item),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          if (item == null) return;
-                          showTrackSettingsSheet(
-                            context,
-                            track: mediaItemToTrack(item),
-                            currentMediaItem: item,
-                          );
-                        },
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _ShuffleButton(player: player, colors: colors),
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: _RepeatButton(player: player, colors: colors),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              child: compact
+                  ? Row(
+                      children: [
+                        Expanded(child: track),
+                        const SizedBox(width: 8),
+                        Expanded(child: actions),
+                      ],
+                    )
+                  : Column(
+                      children: [track, const SizedBox(height: 12), actions],
+                    ),
             );
           },
         ),
@@ -441,21 +447,31 @@ class _Header extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    context.l10n.queue,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        context.l10n.queue,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
-                  Text(
-                    context.l10n.songCount(count),
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        context.l10n.songCount(count),
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -493,18 +509,23 @@ class _ShuffleButton extends StatelessWidget {
         ),
         child: Container(
           height: 50,
-          padding: const EdgeInsets.symmetric(vertical: 15),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.shuffle_rounded, color: colors.textPrimary, size: 24),
               const SizedBox(width: 12),
-              Text(
-                context.l10n.shuffle,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    context.l10n.shuffle,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -546,7 +567,7 @@ class _RepeatButton extends StatelessWidget {
             borderRadius: borderRadius,
             child: Container(
               height: 50,
-              padding: const EdgeInsets.symmetric(vertical: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -558,12 +579,17 @@ class _RepeatButton extends StatelessWidget {
                     size: 24,
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    context.l10n.repeat,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        context.l10n.repeat,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ],

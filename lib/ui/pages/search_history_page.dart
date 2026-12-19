@@ -147,7 +147,6 @@ class _SearchHistoryPageState extends ConsumerState<SearchHistoryPage>
             maxWidth: isDesktop ? 900 : double.infinity,
           ),
           child: SafeArea(
-            bottom: false,
             child: CustomScrollView(
               slivers: [
                 // === PINNED SEARCH BAR ===

@@ -589,12 +589,21 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
       lyrics: lyrics,
     );
     final heights = _textHeights(item: item, layout: probe.layout);
-    return PlayerZoneComposer.compose(
+    PlayerZoneComposition compose(double height) => PlayerZoneComposer.compose(
       sceneZones,
-      _sceneMetrics(contentWidth, availableHeight, heights, lyrics: lyrics),
+      _sceneMetrics(contentWidth, height, heights, lyrics: lyrics),
       lyrics: lyrics,
       visibility: _hiddenElements(lyrics: lyrics),
     );
+
+    final scene = compose(availableHeight);
+    // The minimum heights of all five zones can exceed a short viewport.
+    // Keep one coordinate system for the preview, drag targets and handles.
+    final requiredHeight = scene.frames.values.fold(
+      availableHeight,
+      (height, frame) => math.max(height, frame.rect.bottom),
+    );
+    return requiredHeight > availableHeight ? compose(requiredHeight) : scene;
   }
 
   /// Скрытые элементы исходной раскладки. Редактор не умеет скрывать зоны,
@@ -817,6 +826,11 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
               _lastComposition = composition;
               final sceneLeft = (size.width - contentWidth) / 2;
               final sceneTop = PlayerZoneComposer.sceneTopInset;
+              final sceneHeight =
+                  composition.availableHeight +
+                  sceneTop +
+                  PlayerZoneComposer.sceneBottomInset;
+              final scale = size.height / sceneHeight;
               final selected = _selected;
               final deleteFrame =
                   selected == null ||
@@ -832,12 +846,13 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                   ? null
                   : Offset(
                       math.min(
-                        sceneLeft + deleteFrame.right,
+                        size.width / 2 +
+                            (deleteFrame.right - contentWidth / 2) * scale,
                         size.width -
                             PlayerEditorZoneDeleteBadge.badgeSize / 2,
                       ),
                       math.max(
-                        sceneTop + deleteFrame.top,
+                        (sceneTop + deleteFrame.top) * scale,
                         PlayerEditorZoneDeleteBadge.badgeSize / 2,
                       ),
                     );
@@ -851,10 +866,13 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                 duration: duration,
                 loopMode: LoopMode.off,
               );
+              final pillSize = PlayerEditorPillMetrics.sizeFor(size);
               final pillPosition = clampPlayerEditorPill(
                 _pillPosition ?? defaultPlayerEditorPillPosition(size),
                 size,
               );
+              final pill = pillPosition & pillSize;
+              final hintOnRight = pill.center.dx <= size.width / 2;
               final lyricsChild = _lyricsScene
                   ? IgnorePointer(
                       child: PlayerLyricsField(
@@ -892,42 +910,48 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                     ),
                   ),
                   Positioned.fill(
-                    child: PlayerEditorScene(
-                      composition: composition,
-                      sceneLeft: sceneLeft,
-                      sceneTop: sceneTop,
-                      colors: colors,
-                      item: item,
-                      player: player,
-                      playback: playback,
-                      queueCtrl: _queueCtrl,
-                      lyricsScene: _lyricsScene,
-                      lyricsChild: lyricsChild,
-                      selected: _selected,
-                      dragZone: _dragZone,
-                      dragOffset: _dragOffset,
-                      dragStartRect: _dragStartRect,
-                      dragLayout: _dragStartLayout,
-                      onSelect: _selectZone,
-                      onClearSelection: _clearSelection,
-                      onLyricsTap: _toggleScene,
-                      onZoneLongPressStart: _startZoneDrag,
-                      onZoneLongPressMove: _updateZoneDrag,
-                      onZoneLongPressEnd: _endZoneDrag,
-                      onSwipePreset: _onSwipePreset,
-                      onMoveZone: _moveZone,
-                      zoneLabel: (zone) => playerEditorZoneLabel(context, zone),
-                      presetLabel: _presetLabel,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: size.width,
+                        height: sceneHeight,
+                        child: PlayerEditorScene(
+                          composition: composition,
+                          sceneLeft: sceneLeft,
+                          sceneTop: sceneTop,
+                          colors: colors,
+                          item: item,
+                          player: player,
+                          playback: playback,
+                          queueCtrl: _queueCtrl,
+                          lyricsScene: _lyricsScene,
+                          lyricsChild: lyricsChild,
+                          selected: _selected,
+                          dragZone: _dragZone,
+                          dragOffset: _dragOffset,
+                          dragStartRect: _dragStartRect,
+                          dragLayout: _dragStartLayout,
+                          onSelect: _selectZone,
+                          onClearSelection: _clearSelection,
+                          onLyricsTap: _toggleScene,
+                          onZoneLongPressStart: _startZoneDrag,
+                          onZoneLongPressMove: (d) =>
+                              _updateZoneDrag(d / scale),
+                          onZoneLongPressEnd: (d) => _endZoneDrag(d / scale),
+                          onSwipePreset: _onSwipePreset,
+                          onMoveZone: _moveZone,
+                          zoneLabel: (zone) =>
+                              playerEditorZoneLabel(context, zone),
+                          presetLabel: _presetLabel,
+                        ),
+                      ),
                     ),
                   ),
                   if (!_dirty && _selected == null)
                     Positioned(
-                      left: 12,
+                      left: hintOnRight ? pill.right + 12 : 12,
+                      right: hintOnRight ? 12 : size.width - pill.left + 12,
                       top: PlayerZoneComposer.sceneTopInset + 4,
-                      right:
-                          PlayerEditorPillMetrics.width +
-                          PlayerEditorPillMetrics.edge +
-                          12,
                       child: IgnorePointer(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -970,6 +994,7 @@ class MobilePlayerEditorPageState extends ConsumerState<MobilePlayerEditorPage>
                         ),
                         child: PlayerEditorPill(
                           colors: colors,
+                          size: pillSize,
                           canUndo: _undo.isNotEmpty,
                           canRedo: _redo.isNotEmpty,
                           dirty: _dirty,

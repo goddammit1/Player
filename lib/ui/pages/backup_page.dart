@@ -20,6 +20,7 @@ import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../effects/page_entrance.dart';
 import '../l10n/known_error_l10n.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
 
@@ -35,44 +36,10 @@ class BackupPage extends ConsumerWidget {
         children: [
           Scaffold(
             backgroundColor: colors.background,
-            appBar: AppBar(
-              backgroundColor: colors.background,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              toolbarHeight: 132, // ← было 134
-              automaticallyImplyLeading: false,
-              titleSpacing: 0,
-              title: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  64,
-                  16,
-                  8,
-                ), // ← было 16,16,16,8
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (Navigator.of(context).canPop())
-                      _CircleButton(
-                        icon: Icons.chevron_left_rounded,
-                        onTap: () => Navigator.of(context).maybePop(),
-                        colors: colors,
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      context.l10n.backupTitle,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                    const SizedBox(height: 48), // ← добавить
-                  ],
-                ),
-              ),
+            appBar: settingsAppBar(
+              context,
+              colors: colors,
+              title: context.l10n.backupTitle,
             ),
             body: LayoutBuilder(
               builder: (context, c) => Align(
@@ -85,10 +52,7 @@ class BackupPage extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 8,
-                      bottom:
-                          8 +
-                          NowPlayingOverlay.miniHeight +
-                          MediaQuery.of(context).padding.bottom,
+                      bottom: 8 + NowPlayingOverlay.bottomSpace(context),
                     ),
                     children: [
                       ListTile(
@@ -262,43 +226,6 @@ class BackupPage extends ConsumerWidget {
           ),
           if (!isDesktop) const NowPlayingOverlay(),
         ],
-      ),
-    );
-  }
-}
-
-// =====================================================================
-//  SHARED ANIMATOR (по образцу остальных страниц)
-// =====================================================================
-
-// =====================================================================
-//  КРУГЛАЯ КНОПКА 60×60
-// =====================================================================
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.icon,
-    required this.onTap,
-    required this.colors,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
-        ),
       ),
     );
   }

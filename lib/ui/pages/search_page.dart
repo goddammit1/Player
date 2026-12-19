@@ -333,8 +333,13 @@ class _SearchPageState extends ConsumerState<SearchPage>
                             colors,
                           ),
                       ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 132)),
                     ],
+                    if (widget.showNowPlayingOverlay && !isDesktop)
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: NowPlayingOverlay.bottomSpace(context) + 24,
+                        ),
+                      ),
                   ],
                 ),
               ),

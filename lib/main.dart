@@ -38,6 +38,7 @@ import 'core/notifications/playlist_cache_notifier.dart';
 import 'ui/desktop/desktop_frame.dart' show DesktopFrame;
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/pages/home_page.dart';
+import 'ui/widgets/mobile_viewport.dart';
 import 'ui/widgets/share_link_listener.dart';
 import 'ui/widgets/song_recognition_listener.dart';
 import 'ui/desktop/desktop_layout.dart' show isDesktop;
@@ -510,7 +511,7 @@ class PlayerApp extends ConsumerWidget {
           reduceMotion: reduceMotion,
           child: isDesktop
               ? DesktopFrame(child: content)
-              : ScrollVelocityScope(child: content),
+              : MobileViewport(child: ScrollVelocityScope(child: content)),
         );
       },
       home: isDesktop

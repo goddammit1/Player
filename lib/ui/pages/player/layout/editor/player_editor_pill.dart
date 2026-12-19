@@ -78,7 +78,8 @@ abstract final class PlayerEditorPillMetrics {
   static const double button = 48;
   static const double padding = 8;
   static const double gap = 8;
-  static const double pillHeight = 232;
+  // Include the one-pixel border on both sides.
+  static const double pillHeight = 4 * button + 3 * gap + 2 * (padding + 1);
   static const double actionSize = 64;
   static const double edge = 8;
 
@@ -88,19 +89,26 @@ abstract final class PlayerEditorPillMetrics {
 
   /// Пилюля + зазор + кнопка done/back.
   static const double groupHeight = pillHeight + gap + actionSize;
+
+  // Keep the 48 dp actions reachable in short windows. Move the Back/Done
+  // button to the side before resorting to a single horizontal row.
+  static Size sizeFor(Size scene) {
+    if (scene.height >= groupHeight + 2 * edge) {
+      return const Size(width, groupHeight);
+    }
+    if (scene.height >= pillHeight + 2 * edge) {
+      return const Size(width + gap + actionSize, pillHeight);
+    }
+    return const Size(groupHeight, width);
+  }
 }
 
 /// Клампит верхний левый угол группы целиком в границы сцены.
 Offset clampPlayerEditorPill(Offset position, Size scene) {
   const edge = PlayerEditorPillMetrics.edge;
-  final maxDx = math.max(
-    edge,
-    scene.width - edge - PlayerEditorPillMetrics.width,
-  );
-  final maxDy = math.max(
-    edge,
-    scene.height - edge - PlayerEditorPillMetrics.groupHeight,
-  );
+  final size = PlayerEditorPillMetrics.sizeFor(scene);
+  final maxDx = math.max(edge, scene.width - edge - size.width);
+  final maxDy = math.max(edge, scene.height - edge - size.height);
   return Offset(
     position.dx.clamp(edge, maxDx).toDouble(),
     position.dy.clamp(edge, maxDy).toDouble(),
@@ -120,6 +128,7 @@ class PlayerEditorPill extends ConsumerWidget {
   const PlayerEditorPill({
     super.key,
     required this.colors,
+    required this.size,
     required this.canUndo,
     required this.canRedo,
     required this.dirty,
@@ -134,6 +143,7 @@ class PlayerEditorPill extends ConsumerWidget {
   });
 
   final AppColors colors;
+  final Size size;
   final bool canUndo;
   final bool canRedo;
   final bool dirty;
@@ -149,13 +159,16 @@ class PlayerEditorPill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    return SizedBox(
-      width: PlayerEditorPillMetrics.width,
-      child: Column(
+    return SizedBox.fromSize(
+      size: size,
+      child: Flex(
+        direction: size.width > PlayerEditorPillMetrics.width
+            ? Axis.horizontal
+            : Axis.vertical,
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildPill(context, ref, l10n),
-          const SizedBox(height: PlayerEditorPillMetrics.gap),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
           _buildAction(context, ref, l10n),
         ],
       ),
@@ -167,15 +180,18 @@ class PlayerEditorPill extends ConsumerWidget {
     WidgetRef ref,
     AppLocalizations l10n,
   ) {
+    final horizontal = size.height == PlayerEditorPillMetrics.width;
     return Container(
-      width: PlayerEditorPillMetrics.width,
+      width: horizontal ? null : PlayerEditorPillMetrics.width,
+      height: horizontal ? PlayerEditorPillMetrics.width : null,
       padding: const EdgeInsets.all(PlayerEditorPillMetrics.padding),
       decoration: BoxDecoration(
         color: colors.elevated,
         borderRadius: BorderRadius.circular(32),
         border: Border.all(color: colors.elevatedHi),
       ),
-      child: Column(
+      child: Flex(
+        direction: horizontal ? Axis.horizontal : Axis.vertical,
         mainAxisSize: MainAxisSize.min,
         children: [
           _PillButton(
@@ -201,7 +217,7 @@ class PlayerEditorPill extends ConsumerWidget {
                   }
                 : null,
           ),
-          const SizedBox(height: PlayerEditorPillMetrics.gap),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
           _PillButton(
             key: const Key('player_editor_pill_redo'),
             icon: Icons.redo_rounded,
@@ -213,7 +229,7 @@ class PlayerEditorPill extends ConsumerWidget {
               onRedo();
             },
           ),
-          const SizedBox(height: PlayerEditorPillMetrics.gap),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
           _PillButton(
             key: const Key('player_editor_pill_add'),
             icon: Icons.add,
@@ -225,7 +241,7 @@ class PlayerEditorPill extends ConsumerWidget {
               onAdd();
             },
           ),
-          const SizedBox(height: PlayerEditorPillMetrics.gap),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
           _PillButton(
             key: const Key('player_editor_pill_themes'),
             tooltip: l10n.playerEditorThemes,

@@ -806,49 +806,25 @@ class LicenseDetailPage extends ConsumerWidget {
         backgroundColor: colors.background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        toolbarHeight: 96,
+        toolbarHeight: 80,
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               CircleBackButton(colors: colors),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      package.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (package.versionLabel.isNotEmpty)
-                          Text(
-                            package.versionLabel,
-                            style: TextStyle(
-                              color: colors.textTertiary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        for (final kind in package.kinds)
-                          _KindChip(kind: kind, colors: colors),
-                      ],
-                    ),
-                  ],
+                child: Text(
+                  package.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -863,6 +839,23 @@ class LicenseDetailPage extends ConsumerWidget {
           24 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (package.versionLabel.isNotEmpty)
+                  Text(
+                    package.versionLabel,
+                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                  ),
+                for (final kind in package.kinds)
+                  _KindChip(kind: kind, colors: colors),
+              ],
+            ),
+          ),
           if (package.project)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),

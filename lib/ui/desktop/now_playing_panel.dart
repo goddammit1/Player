@@ -236,10 +236,13 @@ class _NowPlayingContent extends StatelessWidget {
                   key: const Key('now_playing_add_to_playlist'),
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => showAddToPlaylistSheet(context, track),
-                  child: SizedBox(
-                    height: 50,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 50),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       child: Row(
                         children: [
                           Icon(
@@ -248,12 +251,14 @@ class _NowPlayingContent extends StatelessWidget {
                             size: 22,
                           ),
                           const SizedBox(width: 14),
-                          Text(
-                            context.l10n.trackAddToPlaylist,
-                            style: TextStyle(
-                              color: colors.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              context.l10n.trackAddToPlaylist,
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],

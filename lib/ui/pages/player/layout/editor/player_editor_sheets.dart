@@ -15,8 +15,7 @@ import '../../../../../core/providers/mobile_player_layout_provider.dart';
 import '../../../../../l10n/l10n.dart';
 import '../../../../desktop/desktop_layout.dart';
 import '../../../../effects/motion.dart';
-
-const _sheetRadius = 24.0;
+import '../../../../widgets/draggable_grid_sheet.dart';
 
 const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
   crossAxisCount: 3,
@@ -54,6 +53,7 @@ Future<void> showPlayerEditorZonesSheet(
     maxWidth: 560,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     useRootNavigator: true,
     builder: (_) => _PlayerEditorZonesSheet(zones: zones, onAdd: onAdd),
@@ -73,6 +73,7 @@ Future<void> showPlayerEditorThemesSheet(
     maxWidth: 560,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     useRootNavigator: true,
     builder: (_) => _PlayerEditorThemesSheet(
@@ -80,89 +81,6 @@ Future<void> showPlayerEditorThemesSheet(
       onApply: onApply,
     ),
   );
-}
-
-// ─────────────────────────────────────────────────────────────────────
-//  Каркас шита
-// ─────────────────────────────────────────────────────────────────────
-
-class _EditorSheetFrame extends StatelessWidget {
-  const _EditorSheetFrame({
-    required this.title,
-    required this.colors,
-    required this.contentBuilder,
-    this.hint,
-    this.footer,
-  });
-
-  final String title;
-  final AppColors colors;
-  final Widget Function(ScrollController controller) contentBuilder;
-  final String? hint;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    return DraggableScrollableSheet(
-      initialChildSize: 0.51,
-      minChildSize: 0.25,
-      maxChildSize: 0.95,
-      expand: false,
-      snap: true,
-      snapSizes: const [0.51, 0.95],
-      builder: (context, controller) {
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.background,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(_sheetRadius),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 16),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.textPrimary,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ),
-              if (hint != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: Text(
-                    hint!,
-                    style: TextStyle(color: colors.textTertiary, fontSize: 13),
-                  ),
-                ),
-              Flexible(child: contentBuilder(controller)),
-              ?footer,
-              Container(height: bottomInset, color: Colors.transparent),
-            ],
-          ),
-        );
-      },
-    );
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -180,14 +98,15 @@ class _PlayerEditorZonesSheet extends ConsumerWidget {
     final colors = ref.watch(animatedPaletteProvider);
     final l = context.l10n;
 
-    return _EditorSheetFrame(
+    return DraggableGridSheet(
       title: l.playerEditorZones,
       colors: colors,
-      hint: zones.isEmpty ? l.playerEditorAllZonesAdded : l.playerEditorZonesHint,
-      contentBuilder: (controller) {
-        return GridView.builder(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      hint: zones.isEmpty
+          ? l.playerEditorAllZonesAdded
+          : l.playerEditorZonesHint,
+      sliver: SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverGrid.builder(
           gridDelegate: _gridDelegate,
           itemCount: zones.length,
           itemBuilder: (context, index) {
@@ -205,8 +124,8 @@ class _PlayerEditorZonesSheet extends ConsumerWidget {
               },
             );
           },
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -260,7 +179,7 @@ class _PlayerEditorThemesSheetState
     final canApply =
         pending != null && pending.id != widget.currentConfigId && !_applying;
 
-    return _EditorSheetFrame(
+    return DraggableGridSheet(
       title: l.playerEditorThemes,
       colors: colors,
       hint: state.userConfigs.isEmpty ? l.playerEditorNoSavedLayouts : null,
@@ -271,10 +190,9 @@ class _PlayerEditorThemesSheetState
               onPressed: () => _apply(pending),
             )
           : null,
-      contentBuilder: (controller) {
-        return GridView.builder(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverGrid.builder(
           gridDelegate: _gridDelegate,
           itemCount: state.configs.length,
           itemBuilder: (context, index) {
@@ -314,8 +232,8 @@ class _PlayerEditorThemesSheetState
               ],
             );
           },
-        );
-      },
+        ),
+      ),
     );
   }
 

@@ -18,11 +18,13 @@ class CircleBackButton extends StatelessWidget {
   const CircleBackButton({
     super.key,
     required this.colors,
+    this.onTap,
     this.size = 52,
     this.iconSize = 26,
   });
 
   final AppColors colors;
+  final VoidCallback? onTap;
 
   /// Сторона квадрата кнопки (по умолчанию как в шапке настроек).
   final double size;
@@ -38,7 +40,7 @@ class CircleBackButton extends StatelessWidget {
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: () => Navigator.of(context).maybePop(),
+          onTap: onTap ?? () => Navigator.of(context).maybePop(),
           child: SizedBox(
             width: size,
             height: size,

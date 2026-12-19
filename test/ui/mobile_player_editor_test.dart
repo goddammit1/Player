@@ -259,10 +259,12 @@ Future<void> _openEditor(
   WidgetTester tester,
   _Harness harness, {
   Size size = const Size(360, 780),
+  FakeViewPadding padding = FakeViewPadding.zero,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
-  tester.view.padding = FakeViewPadding.zero;
+  tester.view.padding = padding;
+  tester.view.viewPadding = padding;
   addTearDown(tester.view.reset);
   // Сбрасываем прошлое дерево: иначе Navigator сохранит открытый редактор
   // между итерациями одного теста.
@@ -1445,6 +1447,96 @@ void main() {
       isFalse,
     );
   });
+
+  for (final (size, padding) in const [
+    (Size(320, 568), FakeViewPadding(top: 32, bottom: 48)),
+    (Size(690, 320), FakeViewPadding(top: 24, left: 36, right: 48)),
+    (Size(640, 320), FakeViewPadding(top: 24, bottom: 24)),
+  ]) {
+    testWidgets(
+      'editor zones and hint at $size with 200% text',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _openEditor(tester, _Harness(), size: size, padding: padding);
+        final context = tester.element(find.byType(PlayerEditorPill));
+        final hint = tester.getRect(
+          find.text(AppLocalizations.of(context)!.playerEditorGestureHint),
+        );
+        final pill = tester.getRect(find.byType(PlayerEditorPill));
+        final bottomZone = _zone(PlayerZone.bottom);
+        await tester.ensureVisible(bottomZone);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(bottomZone).bottom,
+          lessThanOrEqualTo(size.height - padding.bottom),
+        );
+        expect(hint.overlaps(pill), isFalse);
+        expect(hint.bottom, lessThanOrEqualTo(size.height - padding.bottom));
+        await tester.tap(bottomZone);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('player_editor_zone_delete')).hitTestable(),
+          findsOneWidget,
+        );
+        final start = tester.getCenter(bottomZone);
+        final destination = tester.getCenter(_zone(PlayerZone.data));
+        final drag = await tester.startGesture(start);
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await drag.moveTo(destination - const Offset(0, 8));
+        await tester.pump();
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(
+          _zoneTop(tester, PlayerZone.bottom),
+          lessThan(_zoneTop(tester, PlayerZone.data)),
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+    testWidgets(
+      'editor system bars at $size with 200% text',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _openEditor(tester, _Harness(), size: size, padding: padding);
+        final safe = Rect.fromLTRB(
+          padding.left,
+          padding.top,
+          size.width - padding.right,
+          size.height - padding.bottom,
+        );
+        final pill = tester.getRect(
+          find.byKey(const Key('player_editor_back')),
+        );
+
+        await tester.tap(find.byKey(const Key('player_editor_pill_add')));
+        await tester.pumpAndSettle();
+        final hint = find.text('All zones are already on the scene');
+        await tester.ensureVisible(hint);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(hint).bottom, lessThanOrEqualTo(safe.bottom));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('player_editor_pill_themes')));
+        await tester.pumpAndSettle();
+        final theme = find.text('Default');
+        await tester.ensureVisible(theme);
+        await tester.pumpAndSettle();
+        await tester.tap(theme);
+        await tester.pumpAndSettle();
+        final apply = find.text('Apply');
+        await tester.ensureVisible(apply);
+        await tester.pumpAndSettle();
+        expect(apply.hitTestable(), findsOneWidget);
+        expect(tester.getRect(apply).bottom, lessThanOrEqualTo(safe.bottom));
+        expect(pill.bottom, lessThanOrEqualTo(safe.bottom));
+        expect(pill.left, greaterThanOrEqualTo(safe.left));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
 
   testWidgets('320/430 dp and 200 % text keep zones inside the scene', (
     tester,

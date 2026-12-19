@@ -2,14 +2,21 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:player/core/artwork_helper.dart';
 import 'package:player/core/cached_tracks_service.dart';
+import 'package:player/core/license_catalog.dart';
+import 'package:player/core/license_kind.dart';
+import 'package:player/core/network/network_proxy_repository.dart';
+import 'package:player/core/network/proxy_settings.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/core/repositories/history_repository.dart';
@@ -17,27 +24,45 @@ import 'package:player/l10n/app_localizations.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/models/playlist.dart';
 import 'package:player/models/track.dart';
+import 'package:player/ui/desktop/desktop_frame.dart';
+import 'package:player/ui/desktop/desktop_home_page.dart';
+import 'package:player/ui/desktop/desktop_shell.dart';
 import 'package:player/ui/effects/motion.dart';
+import 'package:player/ui/pages/about_page.dart';
+import 'package:player/ui/pages/appearance/appearance_bottom_nav.dart';
 import 'package:player/ui/pages/appearance/appearance_choice_sheet.dart';
+import 'package:player/ui/pages/appearance_page.dart';
+import 'package:player/ui/pages/backup_page.dart';
+import 'package:player/ui/pages/cache_page.dart';
 import 'package:player/ui/pages/downloads_page.dart';
 import 'package:player/ui/pages/history_page.dart';
 import 'package:player/ui/pages/home_page.dart';
+import 'package:player/ui/pages/licenses_page.dart';
+import 'package:player/ui/pages/network_page.dart';
 import 'package:player/ui/pages/player/player_morph.dart';
+import 'package:player/ui/pages/player_page.dart';
 import 'package:player/ui/pages/playlist_page.dart';
 import 'package:player/ui/pages/search_history_page.dart';
+import 'package:player/ui/pages/search_page.dart';
+import 'package:player/ui/pages/settings_page.dart';
 import 'package:player/ui/pages/soulseek_settings_page.dart';
+import 'package:player/ui/pages/sources_page.dart';
+import 'package:player/ui/widgets/add_to_playlist_sheet.dart';
 import 'package:player/ui/widgets/app_dialogs.dart';
+import 'package:player/ui/widgets/mobile_viewport.dart';
 import 'package:player/ui/widgets/now_playing_overlay.dart';
+import 'package:player/ui/widgets/queue_sheet.dart';
 import 'package:player/ui/widgets/sleep_timer_sheet.dart';
 import 'package:player/ui/widgets/soulseek_folder_sheet.dart';
 import 'package:player/ui/widgets/track_details_sheet.dart';
 import 'package:player/ui/widgets/track_edit_sheet.dart';
+import 'package:player/ui/widgets/track_settings_sheet.dart';
 import 'package:player/ui/widgets/wave_bars.dart';
 
 import '../setup/test_harness.dart';
 
 class _FakePlayer implements PlayerServiceInterface {
-  _FakePlayer({MediaItem? initialItem})
+  _FakePlayer({MediaItem? initialItem, this.trackQueue = const []})
     : _mediaItem = BehaviorSubject<MediaItem?>.seeded(initialItem);
 
   final BehaviorSubject<MediaItem?> _mediaItem;
@@ -186,7 +211,7 @@ class _FakePlayer implements PlayerServiceInterface {
   Future<void> saveSession() async {}
 
   @override
-  List<Track> get trackQueue => const [];
+  final List<Track> trackQueue;
 
   @override
   Stream<List<Track>> get trackQueueStream =>
@@ -202,6 +227,14 @@ class _FakeCachedTracksService extends CachedTracksService {
 
   @override
   Future<List<CachedTrack>> loadAll() async => items;
+}
+
+class _DirectNetwork extends NetworkProxyRepository {
+  @override
+  Future<ProxyLoadResult> loadAndApply() async => const ProxyLoadResult(
+    stored: ProxySettings.direct(),
+    applied: ProxySettings.direct(),
+  );
 }
 
 const _sampleTrack = Track(
@@ -241,9 +274,10 @@ Future<void> _pumpApp(
   WidgetTester tester, {
   required Widget home,
   required Locale locale,
+  bool pushed = false,
   double textScale = 2.0,
   Size size = const Size(320, 700),
-  EdgeInsets viewInsets = EdgeInsets.zero,
+  EdgeInsets? viewInsets,
   MediaItem? playingItem,
   List<Playlist> playlists = const [],
   List<HistoryEntry> history = const [],
@@ -257,11 +291,19 @@ Future<void> _pumpApp(
     tester.view.resetDevicePixelRatio();
   });
 
-  final fakePlayer = _FakePlayer(initialItem: playingItem);
+  final fakePlayer = _FakePlayer(
+    initialItem: playingItem,
+    trackQueue: home is DesktopShell ? const [_sampleTrack] : const [],
+  );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         playerServiceProvider.overrideWithValue(fakePlayer),
+        if (home is NetworkPage)
+          networkProxyRepositoryProvider.overrideWithValue(_DirectNetwork()),
+        vibrationEnabledProvider.overrideWith(
+          (_) => VibrationNotifier.seeded(false),
+        ),
         playlistsProvider.overrideWith((ref) => Stream.value(playlists)),
         listenHistoryProvider.overrideWith((ref) => Stream.value(history)),
         playlistSortModeProvider.overrideWith(
@@ -284,10 +326,14 @@ Future<void> _pumpApp(
               textScaler: TextScaler.linear(textScale),
               viewInsets: viewInsets,
             ),
-            child: child!,
+            child: home is DesktopShell
+                ? DesktopFrame(child: child)
+                : MobileViewport(child: child!),
           );
         },
-        home: home,
+        initialRoute: pushed ? '/screen' : '/',
+        routes: {'/screen': (_) => home},
+        home: pushed ? const SizedBox.shrink() : home,
       ),
     ),
   );
@@ -297,18 +343,364 @@ Future<void> _pumpApp(
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   final androidVariant = TargetPlatformVariant.only(TargetPlatform.android);
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+          const EventChannel('soulseek/events'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
     ArtworkHelper.disableDbReadsForTesting = true;
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(const EventChannel('soulseek/events'), null);
     ArtworkHelper.disableDbReadsForTesting = false;
   });
+
+  for (final (size, scale) in const [
+    (Size(1024, 640), 1.0),
+    (Size(1024, 640), 2.0),
+    (Size(1280, 720), 2.0),
+  ]) {
+    testWidgets(
+      'Windows shell at $size with ${scale}x text',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+        await TestHarness.setUpDb();
+        addTearDown(TestHarness.tearDownDb);
+        await _pumpApp(
+          tester,
+          home: const DesktopShell(),
+          locale: const Locale('ru'),
+          size: size,
+          textScale: scale,
+          playlists: [_samplePlaylist],
+          playingItem: _sampleMediaItem,
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        final home = find.byType(DesktopHomePage);
+        final labels = tester.element(home).l10n;
+        for (final label in [labels.playlistsTitle, labels.newPlaylist]) {
+          final text = find.descendant(of: home, matching: find.text(label));
+          await tester.ensureVisible(text);
+          await tester.pump();
+          expect(text.hitTestable(), findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        }
+        for (final section in ['history', 'settings', 'playlists']) {
+          final item = find.byKey(ValueKey('nav_item_$section'));
+          await tester.ensureVisible(item);
+          await tester.pump();
+          await tester.tap(item);
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+        await tester.tap(find.byKey(const Key('bar_track_info')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  }
+
+  group('Android system bars', () {
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await LicenseCatalog.load();
+    });
+
+    setUp(() async {
+      await TestHarness.setUpDb();
+      PackageInfo.setMockInitialValues(
+        appName: 'Player',
+        packageName: 'io.github.goddammit1.player',
+        version: 'test',
+        buildNumber: '0',
+        buildSignature: '',
+      );
+    });
+    tearDown(TestHarness.tearDownDb);
+
+    final screens = <Widget>[
+      const HomePage(),
+      const SettingsPage(),
+      const AboutPage(),
+      const AppearancePage(),
+      const BackupPage(),
+      const SourcesPage(),
+      const NetworkPage(),
+      const SoulseekSettingsPage(),
+      const LicensesPage(),
+      const LicenseDetailPage(
+        package: LicensePackage(
+          name: 'long_package_name_for_display',
+          version: '1.2.3',
+          direct: true,
+          licenses: [
+            LicenseText(text: 'MIT license', kind: LicenseKind.mit),
+            LicenseText(text: 'Apache license', kind: LicenseKind.apache2),
+          ],
+        ),
+      ),
+      const HistoryPage(),
+      const DownloadsPage(),
+      const SearchPage(),
+      const SearchHistoryPage(),
+      PlaylistPage(playlistId: _samplePlaylist.id),
+      const PlayerPage(),
+      const CachePage(),
+    ];
+    for (final (size, padding, scale) in const [
+      (Size(320, 568), FakeViewPadding(top: 32, bottom: 48), 2.0),
+      (Size(360, 780), FakeViewPadding(top: 24, bottom: 24), 1.0),
+      (Size(430, 932), FakeViewPadding(top: 44, bottom: 34), 2.0),
+      (Size(690, 320), FakeViewPadding(top: 24, left: 36, right: 48), 2.0),
+    ]) {
+      for (final screen in screens) {
+        testWidgets(
+          '${screen.runtimeType} at ${size.width}×${size.height}, ${scale}x',
+          variant: androidVariant,
+          (tester) async {
+            tester.view.padding = padding;
+            tester.view.viewPadding = padding;
+            addTearDown(tester.view.reset);
+            await _pumpApp(
+              tester,
+              home: screen,
+              pushed: screen is! HomePage,
+              locale: const Locale('ru'),
+              size: size,
+              textScale: scale,
+              playlists: [_samplePlaylist],
+              playingItem: _sampleMediaItem,
+              history: [
+                HistoryEntry(
+                  track: _sampleTrack,
+                  playedAt: DateTime(2026, 12, 7),
+                ),
+              ],
+              searchHistory: List.generate(15, (i) => 'Daft Punk $i'),
+              cachedTracksService: _FakeCachedTracksService([
+                CachedTrack(
+                  key: 'muzmo:t1',
+                  store: CacheStore.streaming,
+                  track: _sampleTrack,
+                  sizeBytes: 3800000,
+                  cachedAt: DateTime(2026, 12, 7),
+                  pinned: false,
+                ),
+              ]),
+            );
+            await tester.pump(const Duration(milliseconds: 600));
+            await tester.pump();
+            if (screen is AppearancePage) {
+              final nav = tester.getRect(find.byType(AppearanceBottomNav));
+              expect(
+                nav.bottom,
+                lessThanOrEqualTo(size.height - padding.bottom),
+              );
+              expect(nav.right, lessThanOrEqualTo(size.width - padding.right));
+              expect(nav.left, greaterThanOrEqualTo(padding.left));
+            }
+            final overlay = find.byType(NowPlayingOverlay);
+            final mini = find
+                .descendant(
+                  of: overlay,
+                  matching: find.byIcon(Icons.play_arrow_rounded),
+                )
+                .hitTestable();
+            if (overlay.evaluate().isNotEmpty) {
+              final play = tester.getRect(mini);
+              final limit = screen is AppearancePage
+                  ? tester.getTopLeft(find.byType(AppearanceBottomNav)).dy
+                  : size.height - padding.bottom;
+              expect(play.bottom, lessThanOrEqualTo(limit));
+              expect(play.right, lessThanOrEqualTo(size.width - padding.right));
+            }
+            if (screen is AppearancePage) {
+              for (final icon in [
+                Icons.animation_rounded,
+                Icons.settings_outlined,
+                Icons.album_rounded,
+              ]) {
+                final tab = find.descendant(
+                  of: find.byType(AppearanceBottomNav),
+                  matching: find.byIcon(icon),
+                );
+                await tester.tap(tab);
+                await tester.pump();
+                await tester.pump(const Duration(milliseconds: 350));
+              }
+            }
+            final appBar = find.byType(AppBar);
+            if (screen is CachePage) {
+              final refresh = find.byIcon(Icons.refresh_rounded).hitTestable();
+              expect(refresh, findsOneWidget);
+              await tester.tap(refresh);
+              await tester.pump();
+            }
+            final scrolls = tester
+                .stateList<ScrollableState>(find.byType(Scrollable))
+                .where((state) => state.position.axis == Axis.vertical);
+            if (scrolls.isNotEmpty) {
+              final position = scrolls.first.position;
+              for (var i = 0; i < 80 && position.extentAfter > 0.1; i++) {
+                position.jumpTo(
+                  position.pixels + position.extentAfter.clamp(0, 180),
+                );
+                await tester.pump();
+              }
+              await tester.pump(const Duration(milliseconds: 500));
+              await tester.pump();
+            }
+            if (screen is PlayerPage) {
+              final menu = find.byIcon(Icons.more_horiz_rounded).hitTestable();
+              expect(menu, findsOneWidget);
+              expect(
+                tester.getRect(menu).bottom,
+                lessThanOrEqualTo(size.height - padding.bottom),
+              );
+            }
+            if (screen is SearchHistoryPage) {
+              expect(
+                tester.getRect(find.text('Daft Punk 14')).bottom,
+                lessThanOrEqualTo(size.height - padding.bottom),
+              );
+            }
+            final l10n = tester.element(find.byType(screen.runtimeType)).l10n;
+            if (screen is AppearancePage) {
+              final nav = tester.getRect(find.byType(AppearanceBottomNav));
+              expect(
+                nav.bottom <= size.height - padding.bottom ||
+                    nav.top >= size.height,
+                isTrue,
+                reason: 'Tab bar must be fully shown or fully hidden: $nav',
+              );
+              expect(find.text(l10n.ambientGlow).hitTestable(), findsOneWidget);
+            }
+            final last = switch (screen) {
+              HomePage() => find.text(l10n.homeAddNew),
+              AboutPage() => find.text(l10n.aboutDisclaimerSubtitle),
+              BackupPage() => find.text(l10n.backupImportSubtitle),
+              PlaylistPage() => find.byType(Dismissible).last,
+              _ => null,
+            };
+            if (last != null) {
+              final lastBottom = tester.getBottomLeft(last).dy;
+              final miniTop =
+                  size.height -
+                  NowPlayingOverlay.bottomSpace(tester.element(overlay));
+              expect(lastBottom, lessThanOrEqualTo(miniTop + 0.5));
+            }
+            final back = find.byIcon(Icons.chevron_left_rounded);
+            if (back.evaluate().isNotEmpty && appBar.evaluate().isNotEmpty) {
+              final rect = tester.getRect(back.first);
+              expect(rect.top, greaterThanOrEqualTo(padding.top));
+              expect(rect.left, greaterThanOrEqualTo(padding.left));
+            }
+            if (appBar.evaluate().isNotEmpty) {
+              final box = tester.getRect(appBar);
+              for (final e
+                  in find
+                      .descendant(of: appBar, matching: find.byType(Text))
+                      .evaluate()) {
+                final label = tester.getRect(find.byWidget(e.widget).first);
+                expect(label.top, greaterThanOrEqualTo(padding.top));
+                expect(
+                  label.bottom,
+                  lessThanOrEqualTo(box.bottom + 0.5),
+                  reason: (e.widget as Text).data,
+                );
+              }
+            }
+          },
+        );
+      }
+    }
+  });
+
+  for (final (size, padding) in const [
+    (Size(320, 568), FakeViewPadding(top: 32, bottom: 48)),
+    (Size(690, 320), FakeViewPadding(top: 24, left: 36, right: 48)),
+  ]) {
+    testWidgets('playlist selection sheet $size', variant: androidVariant, (
+      tester,
+    ) async {
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      addTearDown(tester.view.reset);
+      late BuildContext context;
+      await _pumpApp(
+        tester,
+        size: size,
+        locale: const Locale('ru'),
+        playlists: [_samplePlaylist],
+        home: Builder(
+          builder: (ctx) {
+            context = ctx;
+            return const Scaffold();
+          },
+        ),
+      );
+      unawaited(showAddToPlaylistSheet(context, _soulseekTrack));
+      await tester.pumpAndSettle();
+      final keyboard = size.height > 320 ? 240.0 : 132.0;
+      await tester.enterText(find.byType(TextField), 'длинное');
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      tester.view.padding = FakeViewPadding(
+        top: padding.top,
+        left: padding.left,
+        right: padding.right,
+      );
+      await tester.pumpAndSettle();
+      final tile = find.text(_samplePlaylist.name);
+      await tester.scrollUntilVisible(
+        tile,
+        80,
+        scrollable: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      final done = find.text(context.l10n.done);
+      await tester.ensureVisible(done);
+      await tester.pumpAndSettle();
+      expect(done.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(done).bottom,
+        lessThanOrEqualTo(size.height - keyboard),
+      );
+    });
+    testWidgets('queue system bars $size', variant: androidVariant, (
+      tester,
+    ) async {
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      addTearDown(tester.view.reset);
+      final controller = QueueSheetController(vsync: tester)..setValue(1);
+      addTearDown(controller.dispose);
+      await _pumpApp(
+        tester, size: size, locale: const Locale('ru'),
+        home: Scaffold(body: Stack(children: [
+          QueueSheet(
+            controller: controller,
+            player: _FakePlayer(initialItem: _sampleMediaItem, trackQueue: const [_sampleTrack]),
+          ),
+        ])),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      controller.setValue(QueueSheetController.partPosition);
+      await tester.pump();
+    });
+  }
 
   final sheets =
       <
@@ -318,6 +710,12 @@ void main() {
           String Function(AppLocalizations) action,
         })
       >[
+        (
+          name: 'Track settings',
+          open: (context) =>
+              showTrackSettingsSheet(context, track: _sampleTrack),
+          action: (l10n) => l10n.trackPlayNext,
+        ),
         (
           name: 'Sleep timer',
           open: showSleepTimerSheet,
@@ -368,6 +766,12 @@ void main() {
         variant: androidVariant,
         (tester) async {
           late BuildContext context;
+          final padding = size.height > 320
+              ? const FakeViewPadding(top: 32, bottom: 48)
+              : const FakeViewPadding(top: 24, left: 36, right: 48);
+          tester.view.padding = padding;
+          tester.view.viewPadding = padding;
+          addTearDown(tester.view.reset);
           await _pumpApp(
             tester,
             size: size,
@@ -382,8 +786,20 @@ void main() {
               },
             ),
           );
+          Future<void> settleSheet() async {
+            if (sheet.name == 'Track settings') {
+              // The cache check uses real I/O and its spinner may stay active
+              // under FakeAsync. Pump through the route animation.
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 600));
+              await tester.pump();
+            } else {
+              await tester.pumpAndSettle();
+            }
+          }
+
           unawaited(sheet.open(context));
-          await tester.pumpAndSettle();
+          await settleSheet();
           expect(tester.takeException(), isNull);
 
           final action = find.text(sheet.action(context.l10n));
@@ -392,7 +808,7 @@ void main() {
           }
           expect(action, findsOneWidget);
           await tester.ensureVisible(action);
-          await tester.pumpAndSettle();
+          await settleSheet();
           expect(action.hitTestable(), findsOneWidget);
         },
       );

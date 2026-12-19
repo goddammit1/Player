@@ -25,12 +25,16 @@ EdgeInsets appearanceScrollPadding(
   BuildContext context, {
   bool withNav = true,
 }) {
+  final playerSpace = NowPlayingOverlay.bottomSpace(context);
+  // On short screens the tabs slide out as the list scrolls. Reserving
+  // another row for them pushes the last switch past the top of the list.
+  final short =
+      MediaQuery.sizeOf(context).height -
+          MediaQuery.paddingOf(context).vertical <
+      480;
+  if (withNav && short) return EdgeInsets.only(bottom: playerSpace);
   return EdgeInsets.only(
-    bottom:
-        (withNav ? kAppearanceNavSpace : 0) +
-        NowPlayingOverlay.miniHeight +
-        24 +
-        MediaQuery.paddingOf(context).bottom,
+    bottom: playerSpace + (withNav ? kAppearanceNavSpace : 0) + 24,
   );
 }
 

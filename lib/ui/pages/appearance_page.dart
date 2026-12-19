@@ -18,6 +18,7 @@ import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../effects/motion.dart';
 import '../effects/page_entrance.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/now_playing_overlay.dart';
 import 'appearance/appearance_animations_tab.dart';
 import 'appearance/appearance_bottom_nav.dart';
@@ -34,7 +35,7 @@ class AppearancePage extends ConsumerStatefulWidget {
 
 class _AppearancePageState extends ConsumerState<AppearancePage>
     with SingleTickerProviderStateMixin {
-  /// Насколько пилюля скрыта при скролле вниз (0 — видна, 1 — скрыта).
+  /// Видимость пилюли при прокрутке (0 — скрыта, 1 — видна).
   late final AnimationController _navCtrl;
 
   bool _navVisible = true;
@@ -113,39 +114,10 @@ class _AppearancePageState extends ConsumerState<AppearancePage>
         children: [
           Scaffold(
             backgroundColor: colors.background,
-            appBar: AppBar(
-              backgroundColor: colors.background,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              toolbarHeight: 132,
-              automaticallyImplyLeading: false,
-              titleSpacing: 0,
-              title: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (Navigator.of(context).canPop())
-                      _CircleButton(
-                        icon: Icons.chevron_left_rounded,
-                        onTap: () => Navigator.of(context).maybePop(),
-                        colors: colors,
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.appearanceTitle,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                    const SizedBox(height: 48),
-                  ],
-                ),
-              ),
+            appBar: settingsAppBar(
+              context,
+              colors: colors,
+              title: l10n.appearanceTitle,
             ),
             body: LayoutBuilder(
               builder: (context, c) => Align(
@@ -224,19 +196,15 @@ class _AppearancePageState extends ConsumerState<AppearancePage>
     AppLocalizations l10n,
   ) {
     final hidden = 1 - _navCtrl.value;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return IgnorePointer(
       ignoring: hidden > 0.01,
       child: Transform.translate(
-        offset: Offset(0, (kAppearanceNavSpace + 40) * hidden),
+        offset: Offset(0, (kAppearanceNavSpace + bottom + 40) * hidden),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              0,
-              8,
-              8 + MediaQuery.paddingOf(context).bottom,
-            ),
+            padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + bottom),
             child: AppearanceBottomNav(
               colors: colors,
               items: [
@@ -247,39 +215,6 @@ class _AppearancePageState extends ConsumerState<AppearancePage>
               onSelect: _selectTab,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// =====================================================================
-//  КРУГЛАЯ КНОПКА 60×60
-// =====================================================================
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.icon,
-    required this.onTap,
-    required this.colors,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );

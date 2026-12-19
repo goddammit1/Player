@@ -168,13 +168,18 @@ class HomePage extends ConsumerWidget {
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                            child: Text(
-                              context.l10n.playlistsTitle,
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 32,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                context.l10n.playlistsTitle,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: colors.textPrimary,
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0,
+                                ),
                               ),
                             ),
                           ),
@@ -229,7 +234,12 @@ class HomePage extends ConsumerWidget {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            0,
+                            16,
+                            NowPlayingOverlay.bottomSpace(context) + 24,
+                          ),
                           sliver: PlaylistReorderScope(
                             crossAxisCount: 2,
                             mainAxisSpacing: 16,
@@ -545,15 +555,17 @@ class _AddNewCard extends ConsumerWidget {
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                context.l10n.homeAddNew,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  context.l10n.homeAddNew,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

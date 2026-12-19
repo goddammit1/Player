@@ -46,7 +46,7 @@ class DesktopFrame extends ConsumerWidget {
               Dimens.gap,
             ),
             child: SizedBox(
-              height: DesktopPlayerBar.height,
+              height: DesktopPlayerBar.heightFor(context),
               child: Overlay(
                 initialEntries: [
                   OverlayEntry(builder: (_) => const DesktopPlayerBar()),
