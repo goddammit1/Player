@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:player/core/lyrics/genius_lyrics.dart';
 import 'package:player/core/lyrics/lyrics_query.dart';
+import 'package:player/core/share/share_server.dart';
 
 const _searchUrl = 'https://api.genius.com/search';
 const _songUrl = 'https://genius.com/Artist-song-lyrics';
@@ -369,6 +370,58 @@ void main() {
       );
 
       expect(await source.fetch(_query()), isNull);
+    });
+
+    test('retries a gateway timeout without sending the dev token', () async {
+      const gateway = ShareServer.gateway;
+      const worker = ShareServer.worker;
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            requests.add(o);
+            if (o.path.startsWith(gateway)) {
+              return h.reject(
+                DioException(
+                  requestOptions: o,
+                  type: DioExceptionType.receiveTimeout,
+                ),
+              );
+            }
+            h.next(o);
+          },
+        ),
+      );
+      adapter.onGet(
+        '$worker/api/genius/search',
+        (s) => s.reply(200, _searchBody()),
+        queryParameters: {'q': 'artist Song', 'per_page': 10},
+      );
+      adapter.onGet(
+        _songUrl,
+        (s) => s.reply(
+          200,
+          _html,
+          headers: const {
+            'content-type': ['text/html'],
+          },
+        ),
+      );
+      final lyrics = await GeniusLyricsSource(
+        dio: dio,
+        token: 'dev-only',
+        shareBaseUrl: '$gateway/',
+      ).fetch(_query());
+      expect(lyrics, isNotNull);
+      expect(requests.map((r) => r.path), [
+        '$gateway/api/genius/search',
+        '$worker/api/genius/search',
+        _songUrl,
+      ]);
+      expect(requests.first.queryParameters, requests[1].queryParameters);
+      for (final request in requests) {
+        expect(request.headers.containsKey('Authorization'), isFalse);
+      }
     });
 
     test('через Worker: запрос без Authorization, текст находится', () async {

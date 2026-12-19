@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/database/app_database.dart';
 import '../core/network/proxy_http_client.dart';
 import '../core/network/proxy_settings.dart';
+import '../core/share/share_server.dart';
 import 'artwork_title_utils.dart';
 
 class ArtworkProvider {
@@ -18,21 +19,13 @@ class ArtworkProvider {
     defaultValue: '',
   );
 
-  /// Адрес `share-server`; при непустом значении поиск Genius идёт через
-  /// Worker (`/api/genius/search`), а клиентский токен не нужен.
-  static const String _configuredShareBaseUrl = String.fromEnvironment(
-    'SHARE_BASE_URL',
-    defaultValue: '',
-  );
-
   /// Подмена адреса Worker в тестах.
   @visibleForTesting
   String? shareBaseUrlOverride;
 
-  String get _shareBaseUrl {
-    final value = shareBaseUrlOverride ?? _configuredShareBaseUrl;
-    return value.replaceAll(RegExp(r'/+$'), '');
-  }
+  String get _shareBaseUrl => ShareServer.normalize(
+    shareBaseUrlOverride ?? ShareServer.configuredBaseUrl,
+  );
 
   static const String _prefsPrefixBase = 'artwork_v3';
 
@@ -888,20 +881,12 @@ class ArtworkProvider {
         _withRequestSlot(key, () async {
           final so = geniusSearchOverride;
           if (so != null) return so(q);
-          final viaWorker = shareBaseUrl.isNotEmpty;
-          final resp = await _dio.get<dynamic>(
-            viaWorker
-                ? '$shareBaseUrl/api/genius/search'
-                : 'https://api.genius.com/search',
-            // 10 вместо 5: нужная страница (особенно версия трека) чаще
-            // попадает в выдачу, а цена — пара лишних строк в кандидатах.
-            queryParameters: {'q': q, 'per_page': 10},
-            options: Options(
-              headers: viaWorker
-                  ? const {'Accept': 'application/json'}
-                  : {'Authorization': 'Bearer $_geniusToken'},
-              receiveTimeout: viaWorker ? _workerReceiveTimeout : null,
-            ),
+          final resp = await ShareServer.searchGenius(
+            _dio,
+            base: shareBaseUrl,
+            query: q,
+            devToken: _geniusToken,
+            workerTimeout: _workerReceiveTimeout,
           );
           return (resp.statusCode ?? 0, _asMap(resp.data));
         });

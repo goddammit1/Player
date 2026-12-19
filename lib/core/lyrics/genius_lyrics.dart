@@ -23,6 +23,7 @@ import 'package:html/dom.dart' show Element, Node, Text;
 import 'package:html/parser.dart' show parse;
 
 import '../../sources/artwork_title_utils.dart';
+import '../share/share_server.dart';
 import 'lyrics.dart';
 import 'lyrics_query.dart';
 import 'lyrics_sections.dart';
@@ -48,23 +49,13 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
       _token =
           token ??
           const String.fromEnvironment('GENIUS_TOKEN', defaultValue: ''),
-      _shareBaseUrl = _normalizeBaseUrl(
-        shareBaseUrl ??
-            const String.fromEnvironment('SHARE_BASE_URL', defaultValue: ''),
+      _shareBaseUrl = ShareServer.normalize(
+        shareBaseUrl ?? ShareServer.configuredBaseUrl,
       );
-
-  static const String _searchUrl = 'https://api.genius.com/search';
-  // НЕ подменяем User-Agent на браузерный: Cloudflare видит несоответствие
-  // TLS-fingerprint'а Dart и возвращает 403 на страницу песни. С дефолтным
-  // UA Dart'а Genius отдаёт HTML нормально.
-  static const int _perPage = 10;
 
   final Dio _dio;
   final String _token;
   final String _shareBaseUrl;
-
-  static String _normalizeBaseUrl(String value) =>
-      value.replaceAll(RegExp(r'/+$'), '');
 
   /// Без Worker и без токена Genius полностью пропускается — как и обложки
   /// в ArtworkProvider.
@@ -147,18 +138,12 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
       return const <Map<String, dynamic>>[];
     }
 
-    final viaWorker = _shareBaseUrl.isNotEmpty;
-    final url = viaWorker ? '$_shareBaseUrl/api/genius/search' : _searchUrl;
     try {
-      final response = await _dio.get<dynamic>(
-        url,
-        queryParameters: {'q': q, 'per_page': _perPage},
-        options: Options(
-          headers: <String, String>{
-            'Accept': 'application/json',
-            if (!viaWorker) 'Authorization': 'Bearer $_token',
-          },
-        ),
+      final response = await ShareServer.searchGenius(
+        _dio,
+        base: _shareBaseUrl,
+        query: q,
+        devToken: _token,
       );
       final code = response.statusCode ?? 0;
       // 401/403/429, 404 (нет эндпоинта/страницы) и 5xx — дальше перебирать
@@ -416,6 +401,8 @@ class GeniusLyricsSource implements GeniusLyricsRepository {
 
   // ── Страница песни ─────────────────────────────────────────────────────────
 
+  // Keep the default Dart User-Agent for the song page. A browser UA with
+  // Dart's TLS fingerprint can trigger a Cloudflare 403.
   Future<Lyrics?> _fetchLyrics(String url) async {
     try {
       final response = await _dio.get<dynamic>(

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/playlist.dart';
 import 'playlist_share_codec.dart';
 import 'playlist_share_limits.dart';
+import 'share_server.dart';
 
 /// Ошибка шаринга с текстом, который можно показать пользователю.
 class PlaylistShareException implements Exception {
@@ -32,12 +33,8 @@ class SharedPlaylistLink {
 /// Пустой адрес — функция выключена, пункты меню скрыты ([isEnabled]).
 class PlaylistShareService {
   PlaylistShareService({Dio? dio, String? baseUrl})
-    : baseUrl = _trimSlash(baseUrl ?? _configuredBaseUrl),
+    : baseUrl = ShareServer.normalize(baseUrl ?? ShareServer.configuredBaseUrl),
       _dio = dio ?? _defaultDio();
-
-  static const String _configuredBaseUrl = String.fromEnvironment(
-    'SHARE_BASE_URL',
-  );
 
   static PlaylistShareService _instance = PlaylistShareService();
   static PlaylistShareService get instance => _instance;
@@ -110,16 +107,29 @@ class PlaylistShareService {
     }
 
     try {
-      final res = await _dio.post<Map<String, dynamic>>(
-        '$baseUrl/api/p',
-        data: body,
-        options: Options(
-          contentType: 'application/gzip',
-          headers: {Headers.contentLengthHeader: body.length},
+      final res = await ShareServer.request(
+        baseUrl,
+        (origin) => _dio.post<Map<String, dynamic>>(
+          '$origin/api/p',
+          data: body,
+          options: Options(
+            contentType: 'application/gzip',
+            headers: {Headers.contentLengthHeader: body.length},
+          ),
         ),
       );
       final url = res.data?['url'];
-      final parsed = url is String ? Uri.tryParse(url) : null;
+      var parsed = url is String ? Uri.tryParse(url) : null;
+      if (parsed != null && baseUrl == ShareServer.gateway) {
+        // Even a direct Worker response must open in the app via App Links.
+        final id =
+            parseExternalId(parsed, expectedHost: baseHost) ??
+            parseExternalId(
+              parsed,
+              expectedHost: Uri.parse(ShareServer.worker).host,
+            );
+        parsed = id == null ? null : Uri.parse('$baseUrl/p/$id');
+      }
       if (parsed == null) {
         throw const PlaylistShareException(
           'Share server returned an invalid response',
@@ -139,9 +149,12 @@ class PlaylistShareService {
   Future<Playlist> fetch(String id) async {
     _ensureEnabled();
     try {
-      final res = await _dio.get<List<int>>(
-        '$baseUrl/api/p/$id',
-        options: Options(responseType: ResponseType.bytes),
+      final res = await ShareServer.request(
+        baseUrl,
+        (origin) => _dio.get<List<int>>(
+          '$origin/api/p/$id',
+          options: Options(responseType: ResponseType.bytes),
+        ),
       );
       final data = res.data;
       if (data == null) {
@@ -252,7 +265,4 @@ class PlaylistShareService {
 
   static Future<Playlist> _decodeOffThread(List<int> bytes) =>
       Isolate.run(() => PlaylistShareCodec.decode(bytes));
-
-  static String _trimSlash(String url) =>
-      url.trim().replaceAll(RegExp(r'/+$'), '');
 }
