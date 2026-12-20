@@ -19,7 +19,7 @@ import '../../l10n/l10n.dart';
 import '../desktop/desktop_layout.dart';
 import '../l10n/known_error_l10n.dart';
 import '../l10n/proxy_settings_l10n.dart';
-import '../widgets/back_button.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
 
@@ -419,46 +419,10 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
       children: [
         Scaffold(
           backgroundColor: colors.background,
-          appBar: AppBar(
-            backgroundColor: colors.background,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            toolbarHeight: 132,
-            automaticallyImplyLeading: false,
-            titleSpacing: 0,
-            title: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: isDesktop ? 760 : double.infinity,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (Navigator.of(context).canPop())
-                          CircleBackButton(colors: colors),
-                        const SizedBox(height: 16),
-                        Text(
-                          context.l10n.networkTitle,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 32,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0,
-                          ),
-                        ),
-                        const SizedBox(height: 48),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          appBar: settingsAppBar(
+            context,
+            colors: colors,
+            title: context.l10n.networkTitle,
           ),
           body: LayoutBuilder(
             builder: (context, c) => Align(
@@ -489,10 +453,7 @@ class _NetworkPageState extends ConsumerState<NetworkPage> {
     return ListView(
       padding: EdgeInsets.only(
         top: 12,
-        bottom:
-            24 +
-            NowPlayingOverlay.miniHeight +
-            MediaQuery.of(context).padding.bottom,
+        bottom: 24 + NowPlayingOverlay.bottomSpace(context),
       ),
       children: [
         Padding(

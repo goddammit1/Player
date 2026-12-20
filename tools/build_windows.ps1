@@ -15,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $root 'env.json'
+. (Join-Path $PSScriptRoot 'release_id_guard.ps1')
 
 if (-not (Test-Path $envFile)) {
     Write-Error "env.json not found: $envFile. Copy env.json.example -> env.json and set SHARE_BASE_URL."
@@ -38,17 +39,19 @@ foreach ($extra in $args) {
     }
 }
 
-# Reliz rabotaet tolko cherez HTTPS: localhost/LAN-adres v APK/exe ne goditsya.
-$shareUri = $null
-if (-not [System.Uri]::TryCreate($shareBase, [System.UriKind]::Absolute, [ref]$shareUri) -or $shareUri.Scheme -ne 'https') {
-    Write-Error 'SHARE_BASE_URL must be an absolute HTTPS URL for release builds.'
+# Match the canonical public gateway used by the APK and shared links.
+$shareBase = Get-NormalizedHttpsBaseUrl -Value $shareBase
+if ([string]::IsNullOrWhiteSpace($shareBase)) {
+    Write-Error 'SHARE_BASE_URL must be a root HTTPS origin without path, query, fragment, userinfo or a non-default port.'
     exit 1
 }
-
-# workers.dev obryvaet bolshie snimki v nekotoryh setyah; dlya reliza nuzhen
-# publichnyy vhod cherez Yandex API Gateway (ili drugoy rabochiy domain).
-if ($shareBase -match '(^|\.)workers\.dev($|/)') {
+if (([System.Uri]$shareBase).Host.TrimEnd('.') -match '(^|\.)workers\.dev$') {
     Write-Error 'SHARE_BASE_URL points to workers.dev. Use the public gateway URL for release builds.'
+    exit 1
+}
+$wranglerText = Get-Content (Join-Path $root 'share-server\wrangler.jsonc') -Raw
+if ((Get-PublicShareBaseUrl -WranglerText $wranglerText) -cne $shareBase) {
+    Write-Error 'SHARE_BASE_URL must match share-server PUBLIC_BASE_URL.'
     exit 1
 }
 
@@ -59,6 +62,7 @@ foreach ($property in $config.PSObject.Properties) {
     if ($property.Name -eq 'GENIUS_TOKEN') { continue }
     $releaseConfig[$property.Name] = $property.Value
 }
+$releaseConfig['SHARE_BASE_URL'] = $shareBase
 $buildEnv = Join-Path $root 'build\env.release.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $buildEnv) | Out-Null
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -119,7 +123,7 @@ try {
     }
     $bridgeSize = (Get-ChildItem $bridgeDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
 
-    # Additional Terms §7 require the full GPLv3 text + Additional Terms in a
+    # Additional Terms section 7 require the full GPLv3 text + Additional Terms in a
     # file named LICENSE next to the object code, and the modified-version
     # NOTICE. Keep both in soulseek\ so they ship in the zip.
     Copy-Item (Join-Path $root 'soulseek-wrapper\LICENSE') (Join-Path $bridgeDir 'LICENSE') -Force

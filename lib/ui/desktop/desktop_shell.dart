@@ -214,29 +214,32 @@ class _CompactNavRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        if (showBack)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: IconButton(
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                color: colors.textPrimary,
-                size: 24,
+    return SingleChildScrollView(
+      primary: false,
+      child: Column(
+        children: [
+          if (showBack)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: IconButton(
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  color: colors.textPrimary,
+                  size: 24,
+                ),
+                onPressed: onBack,
               ),
-              onPressed: onBack,
             ),
-          ),
-        for (final s in DesktopSection.values)
-          _CompactNavItem(
-            key: ValueKey('nav_item_${s.name}'),
-            section: s,
-            selected: s == selected,
-            colors: colors,
-            onTap: () => onSelect(s),
-          ),
-      ],
+          for (final s in DesktopSection.values)
+            _CompactNavItem(
+              key: ValueKey('nav_item_${s.name}'),
+              section: s,
+              selected: s == selected,
+              colors: colors,
+              onTap: () => onSelect(s),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -413,14 +416,19 @@ class _CompactNavItemState extends State<_CompactNavItem>
               ),
               const SizedBox(height: 6),
               // Подпись под иконкой
-              Text(
-                widget.section.label(context.l10n),
-                style: TextStyle(
-                  color: foregroundColor,
-                  fontSize: 12,
-                  fontWeight: widget.selected
-                      ? FontWeight.w600
-                      : FontWeight.w500,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.section.label(context.l10n),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: foregroundColor,
+                    fontSize: 12,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                  ),
                 ),
               ),
             ],

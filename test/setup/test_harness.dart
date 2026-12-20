@@ -26,10 +26,13 @@ class TestHarness {
   /// переоткрывать БД сколько угодно — путь не меняется.
   static String? _currentTempDir;
 
-  static void ensureInitialized() {
+  static void ensureInitialized({bool noIsolate = false}) {
     if (_initialized) return;
     sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    // Widget tests using FakeAsync may remove their database directory
+    // before an isolate has finished opening it.
+    databaseFactory =
+        noIsolate ? databaseFactoryFfiNoIsolate : databaseFactoryFfi;
     _initialized = true;
   }
 

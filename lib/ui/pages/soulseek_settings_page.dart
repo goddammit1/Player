@@ -22,6 +22,7 @@ import '../../sources/source_registry.dart';
 import '../effects/motion.dart';
 import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/byte_format.dart';
 import '../widgets/grouped_tiles.dart';
@@ -962,42 +963,14 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
         children: [
           Scaffold(
             backgroundColor: colors.background,
-            appBar: AppBar(
-              backgroundColor: colors.background,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              toolbarHeight: 132,
-              automaticallyImplyLeading: false,
-              titleSpacing: 0,
-              title: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 56, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (Navigator.of(context).canPop())
-                      _CircleButton(
-                        icon: Icons.chevron_left_rounded,
-                        onTap: () {
-                          HapticHelper.light(ref: ref);
-                          Navigator.of(context).maybePop();
-                        },
-                        colors: colors,
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Soulseek',
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                    const SizedBox(height: 48),
-                  ],
-                ),
-              ),
+            appBar: settingsAppBar(
+              context,
+              colors: colors,
+              title: 'Soulseek',
+              onBack: () {
+                HapticHelper.light(ref: ref);
+                Navigator.of(context).maybePop();
+              },
             ),
             body: LayoutBuilder(
               builder: (context, c) => Align(
@@ -1063,10 +1036,7 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
       controller: _scrollController,
       padding: EdgeInsets.only(
         top: 12,
-        bottom:
-            24 +
-            NowPlayingOverlay.miniHeight +
-            MediaQuery.of(context).padding.bottom,
+        bottom: 24 + NowPlayingOverlay.bottomSpace(context),
       ),
       children: [
         KeyedSubtree(
@@ -1471,24 +1441,19 @@ class _SoulseekSettingsPageState extends ConsumerState<SoulseekSettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                overflowSpacing: 4,
                 children: [
-                  // The localized title is long ("Максимальный размер
-                  // файла"); at 360 dp the row was 49 px wider than the
-                  // 296 px content width. Let the title ellipsize instead.
-                  Expanded(
-                    child: Text(
-                      context.l10n.maxFileSize,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                      ),
+                  Text(
+                    context.l10n.maxFileSize,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(width: 8),
                   _Badge(
                     label: _fileSizeLabel(context.l10n, _maxFileSizeMB),
                     colors: colors,
@@ -2452,35 +2417,6 @@ class _WheelPickerState extends ConsumerState<_WheelPicker> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.icon,
-    required this.onTap,
-    required this.colors,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );

@@ -238,7 +238,7 @@ class MobilePlayerLayoutNotifier
     }
     if (!mounted) return;
     state = MobilePlayerLayoutState(
-      configs: library.configs,
+      configs: _withLyricsBackfill(library.configs),
       activeId: damagedActive || missingActive
           ? MobilePlayerLayoutConfig.initialId
           : library.activeId,
@@ -247,6 +247,23 @@ class MobilePlayerLayoutNotifier
       notice: notice,
       noticeName: noticeName,
     );
+  }
+
+  /// Старые пользовательские конфиги хранили только обычную сцену, поэтому
+  /// lyrics открывался штатной раскладкой и «терял» правки. Дописываем
+  /// шаблон текста в памяти; в хранилище он попадёт при следующем done.
+  static List<MobilePlayerLayoutConfig> _withLyricsBackfill(
+    List<MobilePlayerLayoutConfig> configs,
+  ) {
+    return [
+      for (final config in configs)
+        if (!config.builtin &&
+            config.layout.zones != null &&
+            config.lyricsLayout == null)
+          config.copyWith(lyricsLayout: MobilePlayerLayoutTemplates.lyrics())
+        else
+          config,
+    ];
   }
 
   Future<void> _migrateLegacy(String raw) async {
@@ -274,6 +291,11 @@ class MobilePlayerLayoutNotifier
       id: MobilePlayerLayoutLibrary.legacyConfigId(raw),
       name: '',
       layout: decoded,
+      // Раскладка с зонами уже редактировалась в новом редакторе; без
+      // шаблона текста lyrics-сцена открывалась бы штатной.
+      lyricsLayout: decoded.zones == null
+          ? null
+          : MobilePlayerLayoutTemplates.lyrics(),
     );
     final library = MobilePlayerLayoutLibrary(
       configs: [builtin, migrated],

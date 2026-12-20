@@ -4,6 +4,7 @@ library;
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
+import 'package:player/core/share/share_server.dart';
 import 'package:player/sources/artwork_provider.dart';
 
 /// Офлайн-тесты для _extractVersionHints — извлечения версионных хинтов
@@ -682,6 +683,48 @@ void main() {
 
       expect(url, 'https://itunes.example/art-timeout.jpg');
       expect(calls, hasLength(1));
+    });
+
+    test('retries a returned gateway 503 once for artwork', () async {
+      const gateway = ShareServer.gateway;
+      const worker = ShareServer.worker;
+      final dio = Dio(BaseOptions(validateStatus: (_) => true));
+      final adapter = DioAdapter(dio: dio);
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.next(options);
+          },
+        ),
+      );
+      provider
+        ..dioForTesting = dio
+        ..shareBaseUrlOverride = gateway;
+      adapter.onGet(
+        RegExp('^$gateway/api/genius/search\$'),
+        (s) => s.reply(503, {}),
+      );
+      adapter.onGet(
+        RegExp('^$worker/api/genius/search\$'),
+        (s) => s.reply(
+          200,
+          geniusResponse([geniusHit(title: 'Song', artistName: 'Artist')]),
+        ),
+      );
+
+      final url = await provider.findArtwork('Artist', 'Song');
+      expect(url, contains('images.genius.com'));
+      expect(requests.map((r) => r.path), [
+        '$gateway/api/genius/search',
+        '$worker/api/genius/search',
+      ]);
+      expect(requests.first.queryParameters, requests.last.queryParameters);
+      for (final request in requests) {
+        expect(request.headers.containsKey('Authorization'), isFalse);
+        expect(request.receiveTimeout, const Duration(seconds: 8));
+      }
     });
 
     test('SHARE_BASE_URL → поиск через Worker без Authorization', () async {

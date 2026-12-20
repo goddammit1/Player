@@ -9,5 +9,6 @@
 #   flutter test --exclude-tags live
 
 tags:
+  unit: {}
   live:
     skip: "Требует доступа в интернет; запусти с --tags live"

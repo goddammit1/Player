@@ -1,6 +1,8 @@
 // lib/ui/desktop/desktop_player_bar.dart
 
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,8 +27,17 @@ import '../effects/motion.dart';
 class DesktopPlayerBar extends ConsumerWidget {
   const DesktopPlayerBar({super.key});
 
-  /// Высота панели плеера
+  /// Минимальная высота панели плеера
   static const double height = 96.0;
+
+  // Allow for title, artist and source/quality plus the gaps and padding.
+  static double heightFor(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final lineHeight = Theme.of(context).textTheme.bodyMedium?.height ?? 1.5;
+    final title = (scaler.scale(20) * lineHeight).ceilToDouble();
+    final detail = (scaler.scale(12) * lineHeight).ceilToDouble();
+    return math.max(height, 24 + title + 2 + detail + 4 + detail);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +45,7 @@ class DesktopPlayerBar extends ConsumerWidget {
     final colors = ref.watch(animatedPaletteProvider);
 
     return Container(
-      height: height,
+      height: heightFor(context),
       decoration: BoxDecoration(
         color: colors.elevated,
         borderRadius: BorderRadius.circular(Dimens.radius),
@@ -185,7 +196,7 @@ class _TrackInfo extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Обложка ровно 72x72 (высота 96px минус отступы по 12px сверху и снизу)
+        // Обложка 72x72 даже при увеличенном масштабе текста.
         Artwork(
           url: item.artUri?.toString(),
           size: 72,
@@ -637,8 +648,8 @@ class _TimelineSliderState extends State<_TimelineSlider> {
 
             return Row(
               children: [
-                SizedBox(
-                  width: 40,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 40),
                   child: Text(
                     _fmt(known ? pos : null),
                     textAlign: TextAlign.right,
@@ -681,8 +692,8 @@ class _TimelineSliderState extends State<_TimelineSlider> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                SizedBox(
-                  width: 40,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 40),
                   child: Text(
                     _fmt(known ? dur : null),
                     textAlign: TextAlign.left,

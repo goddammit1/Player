@@ -33,7 +33,16 @@ class NowPlayingOverlay extends ConsumerStatefulWidget {
   /// кромки экрана, а не обрывается над пилюлей.
   final Widget? bottomLayer;
 
-  static const double miniHeight = 64;
+  static const double miniHeight = MorphStart.barHeight;
+
+  /// Scroll past the entire mini-player, including its margins and the
+  /// system navigation bar. Large text can make it taller than 64 dp.
+  static double bottomSpace(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    if (isDesktop) return inset;
+    return inset +
+        MorphStart.barLayerHeight(barHeight: MorphStart.barHeightFor(context));
+  }
 
   @override
   ConsumerState<NowPlayingOverlay> createState() => _NowPlayingOverlayState();

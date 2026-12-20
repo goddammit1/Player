@@ -435,7 +435,7 @@ Widget _host(
 // ═══════════════════════════════════════════════════════════════════════════
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   late _TestChannel channel;
   late SoulseekSource source;

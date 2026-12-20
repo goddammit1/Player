@@ -12,6 +12,8 @@ import '../../core/artwork_helper.dart';
 import '../../core/artwork_image_provider.dart';
 import '../../core/lyrics/lyrics_providers.dart';
 import '../../core/mobile_player/player_layout.dart';
+import '../../core/mobile_player/player_layout_metrics.dart';
+import '../../core/mobile_player/player_layout_solver.dart';
 import '../../core/player_service_interface.dart';
 import '../../core/providers.dart';
 import '../../core/providers/mobile_player_layout_provider.dart';
@@ -184,6 +186,11 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   Rect? _artSlotRect;
   final GlobalKey _artKey = GlobalKey();
 
+  /// Радиусы обложки обеих кастомных сцен на момент замера. `null` —
+  /// сцена штатная: радиус берётся из констант штатной ветки.
+  double? _artSlotRadius;
+  double? _smallArtSlotRadius;
+
   /// Блок title+artist в вертикальной раскладке (см. [_buildVerticalLayout]).
   Rect? _titleSlotRect;
   final GlobalKey _titleBlockKey = GlobalKey();
@@ -224,6 +231,14 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
 
   /// Своя геометрия хотя бы у одной сцены: обе сцены участвуют в кроссфейде.
   bool _separateLyricsScenes = false;
+
+  /// Какая из сцен кроссфейда рисуется пользовательским холстом.
+  bool _customNormalActive = false;
+  bool _customLyricsActive = false;
+
+  /// На время полёта обложки (плеер → lyrics) статичные обложки обеих
+  /// сцен спрятаны — их везёт летящая копия.
+  bool _artFlightHidden = false;
 
   // --- Lyrics-режим (текст песни) ---
   // Только вертикальная раскладка; без сервисов поиска — фолбек «Not found».
@@ -682,7 +697,20 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     final customNormal = allowCustom && usesCustomGridLayout(config.layout);
     final customLyrics = allowCustom && config.lyricsLayout != null;
     _separateLyricsScenes = customNormal || customLyrics;
+    _customNormalActive = customNormal;
+    _customLyricsActive = customLyrics;
     _customLayoutActive = useLyricsLayout ? customLyrics : customNormal;
+    // Полёт обложки идёт между большой обложкой обычной сцены и малой
+    // обложкой lyrics-сцены. Статичные обложки обеих сцен на это время
+    // прячутся, иначе на посадке видна вторая копия.
+    final artFlight =
+        morphAnim &&
+        f > 0 &&
+        f < 1 &&
+        _artworkFor(item) != null &&
+        _artSlotRect != null &&
+        _smallArtSlotRect != null;
+    _artFlightHidden = artFlight;
     if (!_separateLyricsScenes) {
       return _buildStockLayout(item, player, colors, morphAnim, f);
     }
@@ -782,8 +810,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     AppColors colors,
     MobilePlayerLayout layout, {
     required bool showLyrics,
-  }) {
-    final dismiss = widget.active ? widget.onClose : null;
+  }) {    final dismiss = widget.active ? widget.onClose : null;
     final slots = showLyrics ? _customLyricsSlots : _customPlayerSlots;
     final playback = PlayerLayoutPlayback(
       playback: PlaybackState(),
@@ -834,7 +861,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                 titleKey: slots.title,
                 artistKey: slots.artist,
                 syncMode: ref.watch(lyricsSyncModeProvider),
-                artworkHidden: widget.artworkHidden,
+                artworkHidden: widget.artworkHidden || _artFlightHidden,
                 titleHidden:
                     widget.titleInFlight &&
                     widget.flightT < MorphTextFlight.fadeEnd,
@@ -882,6 +909,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     final playerAlpha = _playerAlpha(f);
     final lyricsAlpha = _lyricsAlpha(f);
     final reference = PlayerLayoutReference.maybeOf(context);
+    // Полёт обложки (морф оверлея или внутренний плеер → lyrics) прячет
+    // статичные копии: иначе на посадке видна вторая обложка.
+    final artworkHidden = widget.artworkHidden || _artFlightHidden;
     // Уходящие слои: вниз по ходу кроссфейда.
     final shiftOut = Offset(0, _lyricsShift * f);
     // Входящие слои: опускаются сверху на место (в md3 — зеркально,
@@ -897,13 +927,13 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     // artworkHidden (полёт оверлея).
     final bigArtOpacity =
         (flyArtwork && f > 0 && f < 1 ? 0.0 : playerAlpha) *
-        (widget.artworkHidden ? 0 : 1);
+        (artworkHidden ? 0 : 1);
     // Малая обложка: в morph-ветке видна только на устоявшемся
     // режиме (полёт рисует её копию); в fade-ветке прячется лишь на
-    // полёт оверлея.
+    // полёт обложки.
     final rowArtOpacity = flyArtwork
-        ? (f >= 1 ? 1.0 : 0.0) * (widget.artworkHidden ? 0.0 : 1.0)
-        : (widget.artworkHidden ? 0.0 : 1.0);
+        ? (f >= 1 ? 1.0 : 0.0) * (artworkHidden ? 0.0 : 1.0)
+        : (artworkHidden ? 0.0 : 1.0);
     // Текст ряда на время полёта оверлея не просто прячется: летящая
     // копия растворяется к t = 0.6, и жёсткое появление статики на
     // посадке давало разрыв. Проявляем его в ТОМ ЖЕ окне, что и
@@ -1099,7 +1129,7 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   /// `null` — полёта нет: не morphing-настройка, краевая фаза, слоты ещё
   /// не измерены или у трека нет обложки (тогда остаётся кроссфейд).
   Widget? _lyricsArtFlight(MediaItem item, bool morphAnim) {
-    if (!morphAnim || _separateLyricsScenes) return null;
+    if (!morphAnim) return null;
     final f = _lyricsF;
     if (f <= 0 || f >= 1) return null;
     final artwork = _artworkFor(item);
@@ -1118,11 +1148,16 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
             height: from.height * _artworkPausedScale,
           );
     final rect = Rect.lerp(startRect, to, f)!;
-    final radius = lerpDouble(
-      playing ? _artworkRadiusPlaying : _artworkRadiusPaused,
-      kLyricsSmallArtRadius,
-      f,
-    )!;
+    // Радиусы берутся из вариантов кастомных сцен (`_artSlotRadius`), а
+    // для штатных сцен — из прежних констант. Малая обложка lyrics не
+    // масштабируется на паузе, поэтому её радиус не удваивается.
+    final startRadius = _artSlotRadius == null
+        ? (playing ? _artworkRadiusPlaying : _artworkRadiusPaused)
+        : (playing
+              ? _artSlotRadius!
+              : MobilePlayerLayoutSolver.pausedArtworkRadius(_artSlotRadius!));
+    final endRadius = _smallArtSlotRadius ?? kLyricsSmallArtRadius;
+    final radius = lerpDouble(startRadius, endRadius, f)!;
     return Transform.translate(
       // Слой позиционируется от нуля корня [PlayerContent]. Слой —
       // Positioned.fill (tight-констрейнты на весь экран), поэтому
@@ -1133,6 +1168,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
       child: Align(
         alignment: Alignment.topLeft,
         child: SizedBox(
+          // Ключ на самой коробке полёта (не на Transform: тот растянут
+          // на Positioned.fill): тесты сравнивают её с обоими слотами.
+          key: const Key('player_lyrics_art_flight'),
           width: rect.width,
           height: rect.height,
           child: Container(
@@ -1175,19 +1213,51 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
   /// Системные Transform'ы морфинга живут НАД корнем, поэтому на них
   /// замер не влияет.
   void _measureArtSlot() {
-    if (_customLayoutActive) {
-      final rect = measureRect(
-        _activeCustomSlots.artwork,
-        context,
-        requireUnclipped: true,
-      );
-      if (rect == null) {
+    if (_separateLyricsScenes) {
+      // Обе сцены на время кроссфейда в дереве: меряем обложки обеих,
+      // чтобы внутренний полёт шёл между реальными слотами даже при
+      // кастомных раскладках. Для штатной сцены остаются её ключи.
+      final config = ref.read(mobilePlayerLayoutProvider).activeConfig;
+      final normalFrame = _customNormalActive
+          ? measureRect(
+              _customPlayerSlots.artwork,
+              context,
+              requireUnclipped: true,
+            )
+          : measureRect(_artKey, context, requireUnclipped: true);
+      final lyricsFrame = _customLyricsActive
+          ? measureRect(
+              _customLyricsSlots.artwork,
+              context,
+              requireUnclipped: true,
+            )
+          : measureRect(_smallArtKey, context, requireUnclipped: true);
+      if (normalFrame != null) {
+        _artSlotRect = _customNormalActive
+            ? _artworkSquare(normalFrame)
+            : normalFrame;
+        _artSlotRadius = _customNormalActive
+            ? _artworkSlotRadius(config.layout, _artSlotRect!.width)
+            : null;
+      }
+      if (lyricsFrame != null) {
+        _smallArtSlotRect = _customLyricsActive
+            ? _artworkSquare(lyricsFrame)
+            : lyricsFrame;
+        _smallArtSlotRadius = _customLyricsActive
+            ? _artworkSlotRadius(config.lyricsLayout, _smallArtSlotRect!.width)
+            : null;
+      }
+      final activeSlot = _lyricsF >= 0.5 ? _smallArtSlotRect : _artSlotRect;
+      if (activeSlot == null) {
         widget.onArtSlotMissing?.call();
       } else {
-        widget.onArtSlotMeasured?.call(rect);
+        widget.onArtSlotMeasured?.call(activeSlot);
       }
       return;
     }
+    _artSlotRadius = null;
+    _smallArtSlotRadius = null;
     final f = _stockLyricsF;
     final big = measureRect(_artKey, context, requireUnclipped: true);
     final small = measureRect(_smallArtKey, context, requireUnclipped: true);
@@ -1196,14 +1266,33 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     _smallArtSlotRect = small?.shift(
       Offset(0, _lyricsShift * (1 - _lyricsAlpha(f))),
     );
-    final activeSlot = (_separateLyricsScenes ? f >= 0.5 : _lyricsMode)
-        ? _smallArtSlotRect
-        : _artSlotRect;
+    final activeSlot = _lyricsMode ? _smallArtSlotRect : _artSlotRect;
     if (activeSlot == null) {
       widget.onArtSlotMissing?.call();
     } else {
       widget.onArtSlotMeasured?.call(activeSlot);
     }
+  }
+
+  /// Видимая часть обложки внутри слота: `PlayerLayoutArtwork` рисует
+  /// квадрат `min(width, height)` по центру, поэтому полёт должен
+  /// садиться на этот квадрат, а не на широкую полосу data-зоны.
+  static Rect _artworkSquare(Rect frame) {
+    final side = math.min(frame.width, frame.height);
+    return Rect.fromCenter(center: frame.center, width: side, height: side);
+  }
+
+  /// Радиус обложки сцены по её варианту (как в солвере). `null` layout —
+  /// сцена штатная, радиус берётся из констант штатной ветки.
+  double _artworkSlotRadius(MobilePlayerLayout? layout, double width) {
+    if (layout == null) return _artworkRadiusPlaying;
+    if (MobilePlayerLayoutSolver.usesLyricsArtworkCard(layout)) {
+      return playerLyricsArtworkRadius;
+    }
+    return MobilePlayerLayoutSolver.artworkRadius(
+      layout[MobilePlayerElementId.artwork].variant,
+      width,
+    );
   }
 
   /// Замеряет посадочный слот текста (см. _buildVerticalLayout) в локальных
@@ -1318,6 +1407,11 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     PlayerServiceInterface player,
     AppColors colors,
   ) {
+    // Wide-раскладка не использует кроссфейд кастомных сцен: сбрасываем
+    // флаги, чтобы замеры после поворота экрана не искали несуществующие
+    // ключи и не прятали обложку.
+    _separateLyricsScenes = false;
+    _artFlightHidden = false;
     final artworkSize = math
         .min(c.maxHeight * _artHeightFactor, _artPreferredMax)
         .clamp(_artMinSize, _artMaxSize)

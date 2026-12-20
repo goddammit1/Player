@@ -47,12 +47,17 @@ class DesktopHomePage extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(36, 28, 36, 16),
-          child: Text(
-            context.l10n.playlistsTitle,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 64,
-              fontWeight: FontWeight.w600,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              context.l10n.playlistsTitle,
+              maxLines: 1,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 64,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
@@ -574,16 +579,19 @@ class _NewPlaylistCardState extends State<_NewPlaylistCard> {
               ),
             ),
             const SizedBox(height: 10),
-            Text(
-              context.l10n.newPlaylist,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _isHovered
-                    ? widget.colors.textPrimary
-                    : widget.colors.textSecondary,
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                context.l10n.newPlaylist,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _isHovered
+                      ? widget.colors.textPrimary
+                      : widget.colors.textSecondary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ],

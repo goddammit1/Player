@@ -18,9 +18,9 @@ import '../../../core/providers/global_theme_provider.dart';
 import '../../../core/player_service_interface.dart';
 import '../../../l10n/l10n.dart';
 import '../../effects/glass_pressable.dart';
-import '../../effects/motion.dart';
 import 'layout/player_layout_reference.dart';
 import 'play_pause_icon.dart';
+import 'transport_press.dart';
 
 class PlayerControls extends ConsumerStatefulWidget {
   const PlayerControls({super.key, required this.player, required this.colors});
@@ -34,12 +34,6 @@ class PlayerControls extends ConsumerStatefulWidget {
 class _PlayerControlsState extends ConsumerState<PlayerControls>
     with TickerProviderStateMixin {
   // --- Размеры (вместо магических чисел) ---
-  static const double _sideButtonBaseWidth = PlayerTransportMetrics.sideWidth;
-  static const double _sideButtonExpanded = 24;
-  static const double _sideButtonCompressed = 20;
-  static const double _playButtonBaseWidth = 170;
-  static const double _playButtonExpanded = 40;
-  static const double _playWidthSideReduction = 30;
   static const double _buttonHeight = PlayerTransportMetrics.height;
   static const double _gapSmall = 5;
   static const double _gapMedium = 10;
@@ -49,47 +43,13 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   static const double _morphIconSize = PlayerTransportMetrics.playIconSize;
   static const double _progressIndicatorSize = 24;
 
-  // --- Длительности анимаций ---
-  static const Duration _animDurationLong = MotionDurations.sheet;
-  static const Duration _animDurationShort = MotionDurations.standard;
-  static const Duration _pressDuration = MotionDurations.press;
-  static const Duration _releaseDuration = MotionDurations.release;
-
-  /// Довод фазы нажатия до конца при быстром тапе (контроллер не успел
-  /// дойти до expanded за [_pressDuration]).
-  static const Duration _pressCompleteDuration = MotionDurations.micro;
-
   /// Радиусы кнопки: круг (пауза) → «пилюля» (играет), как в MD3-плеере.
   static const double _playRadiusPaused = PlayerTransportMetrics.height / 2;
   static const double _playRadiusPlaying = PlayerTransportMetrics.playingRadius;
 
-  late final AnimationController _playAnim = AnimationController(
-    vsync: this,
-    duration: _animDurationLong,
-    value: 0,
-  );
-  late final AnimationController _prevAnim = AnimationController(
-    vsync: this,
-    duration: _animDurationShort,
-    value: 0,
-  );
-  late final AnimationController _nextAnim = AnimationController(
-    vsync: this,
-    duration: _animDurationShort,
-    value: 0,
-  );
-
-  /// Слушатель создаётся один раз. Иначе AnimatedBuilder на каждом кадре
-  /// нажатия отписывается от старого merge и подписывается на новый.
-  late final Listenable _pressAnimations = Listenable.merge([
-    _playAnim,
-    _prevAnim,
-    _nextAnim,
-  ]);
-
-  bool _isPlayPressed = false;
-  bool _isPrevPressed = false;
-  bool _isNextPressed = false;
+  /// Анимация «дыхания» транспортной строки общая с пользовательским
+  /// холстом (см. [PlayerTransportPress]).
+  late final PlayerTransportPress _press = PlayerTransportPress(vsync: this);
 
   StreamSubscription<Duration>? _positionSub;
   Duration _position = Duration.zero;
@@ -107,120 +67,38 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _playAnim.duration = Motion.duration(context, _animDurationLong);
-    _prevAnim.duration = Motion.duration(context, _animDurationShort);
-    _nextAnim.duration = Motion.duration(context, _animDurationShort);
+    _press.configure(context);
   }
 
   @override
   void dispose() {
     _positionSub?.cancel();
-    _playAnim.dispose();
-    _prevAnim.dispose();
-    _nextAnim.dispose();
+    _press.dispose();
     super.dispose();
   }
 
   // --- Унифицированные обработчики нажатий ---
 
-  void _onPointerDown(
-    bool isPressed,
-    VoidCallback setPressed,
-    AnimationController anim,
-  ) {
-    if (!isPressed) {
-      setPressed();
-      anim.animateTo(
-        1,
-        duration: Motion.duration(context, _pressDuration),
-        curve: Curves.easeInOutQuart,
-      );
-    }
-  }
-
-  void _onRelease(
-    bool isPressed,
-    VoidCallback setUnpressed,
-    bool Function() stillPressed,
-    AnimationController anim,
-  ) {
-    if (isPressed) {
-      setUnpressed();
-      if (anim.value >= 0.999) {
-        anim.animateTo(
-          0,
-          duration: Motion.duration(context, _releaseDuration),
-          curve: Curves.easeOutBack,
-        );
-      } else {
-        // Принудительная анимация при быстром тапе: фаза нажатия телефона
-        // короче [_pressDuration], контроллер не доходит до expanded и
-        // откат начинается почти с нуля — движения не видно. Доводим
-        // нажатие до 1 коротким рывком, затем откат. Если кнопку нажали
-        // снова во время довода — откат не запускаем.
-        anim
-            .animateTo(
-              1.0,
-              duration: Motion.duration(context, _pressCompleteDuration),
-              curve: Curves.easeOutCubic,
-            )
-            .then((_) {
-              if (!stillPressed()) {
-                anim.animateTo(
-                  0,
-                  duration: Motion.duration(context, _releaseDuration),
-                  curve: Curves.easeOutBack,
-                );
-              }
-            });
-      }
-    }
-  }
-
   void _onPlayPointerDown(PointerDownEvent event) =>
-      _onPointerDown(_isPlayPressed, () => _isPlayPressed = true, _playAnim);
-  void _onPlayPointerUp(PointerUpEvent event) => _onRelease(
-    _isPlayPressed,
-    () => _isPlayPressed = false,
-    () => _isPlayPressed,
-    _playAnim,
-  );
-  void _onPlayPointerCancel(PointerCancelEvent event) => _onRelease(
-    _isPlayPressed,
-    () => _isPlayPressed = false,
-    () => _isPlayPressed,
-    _playAnim,
-  );
+      _press.press(TransportPressTarget.playPause);
+  void _onPlayPointerUp(PointerUpEvent event) =>
+      _press.release(TransportPressTarget.playPause);
+  void _onPlayPointerCancel(PointerCancelEvent event) =>
+      _press.release(TransportPressTarget.playPause);
 
   void _onPrevPointerDown(PointerDownEvent event) =>
-      _onPointerDown(_isPrevPressed, () => _isPrevPressed = true, _prevAnim);
-  void _onPrevPointerUp(PointerUpEvent event) => _onRelease(
-    _isPrevPressed,
-    () => _isPrevPressed = false,
-    () => _isPrevPressed,
-    _prevAnim,
-  );
-  void _onPrevPointerCancel(PointerCancelEvent event) => _onRelease(
-    _isPrevPressed,
-    () => _isPrevPressed = false,
-    () => _isPrevPressed,
-    _prevAnim,
-  );
+      _press.press(TransportPressTarget.previous);
+  void _onPrevPointerUp(PointerUpEvent event) =>
+      _press.release(TransportPressTarget.previous);
+  void _onPrevPointerCancel(PointerCancelEvent event) =>
+      _press.release(TransportPressTarget.previous);
 
   void _onNextPointerDown(PointerDownEvent event) =>
-      _onPointerDown(_isNextPressed, () => _isNextPressed = true, _nextAnim);
-  void _onNextPointerUp(PointerUpEvent event) => _onRelease(
-    _isNextPressed,
-    () => _isNextPressed = false,
-    () => _isNextPressed,
-    _nextAnim,
-  );
-  void _onNextPointerCancel(PointerCancelEvent event) => _onRelease(
-    _isNextPressed,
-    () => _isNextPressed = false,
-    () => _isNextPressed,
-    _nextAnim,
-  );
+      _press.press(TransportPressTarget.next);
+  void _onNextPointerUp(PointerUpEvent event) =>
+      _press.release(TransportPressTarget.next);
+  void _onNextPointerCancel(PointerCancelEvent event) =>
+      _press.release(TransportPressTarget.next);
 
   /// Универсальный построитель боковых кнопок (prev / next).
   Widget _buildSideButton({
@@ -289,24 +167,11 @@ class _PlayerControlsState extends ConsumerState<PlayerControls>
         final playing = st?.playing ?? false;
 
         return AnimatedBuilder(
-          animation: _pressAnimations,
+          animation: _press.animation,
           builder: (context, _) {
-            final playExpanded = _playAnim.value;
-            final prevExpanded = _prevAnim.value;
-            final nextExpanded = _nextAnim.value;
-
-            final prevWidth =
-                _sideButtonBaseWidth -
-                _sideButtonCompressed * playExpanded +
-                _sideButtonExpanded * prevExpanded;
-            final nextWidth =
-                _sideButtonBaseWidth -
-                _sideButtonCompressed * playExpanded +
-                _sideButtonExpanded * nextExpanded;
-            final playWidth =
-                _playButtonBaseWidth +
-                _playButtonExpanded * playExpanded -
-                _playWidthSideReduction * (prevExpanded + nextExpanded);
+            final prevWidth = _press.previousWidth;
+            final nextWidth = _press.nextWidth;
+            final playWidth = _press.playWidth;
 
             return IgnorePointer(
               ignoring: preview != null,

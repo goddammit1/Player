@@ -1,12 +1,14 @@
 // lib/ui/pages/licenses_page.dart
 //
-// Собственный экран лицензий (Settings → About → Licenses).
+// Собственный экран лицензий (Settings → About → Licenses) в визуальном
+// языке страницы About: секции-подписи Appearance, строки пакетов 56/16/8
+// в группах GroupedTiles.
 //
-// - Шапка: иконка приложения, название, версия, копирайт и три действия:
-//   исходный код, полный текст GPL-3.0, сообщить о проблеме.
+// - Шапка как в Downloads: кнопка Back 60×60 + поиск-пилюля в AppBar.
 // - Поиск по названию пакета и типу лицензии.
-// - Группы: Player + прямые зависимости, транзитивные (свёрнуто),
-//   платформа/движок Flutter (свёрнуто).
+// - Секции: GPL-3.0 (полный текст лицензии приложения), библиотеки
+//   приложения; транзитивные зависимости и платформа/движок Flutter —
+//   строки-переключатели Show more/Show less со списком под ними.
 // - Детали пакета открываются fade/slide-переходом; текст лицензии —
 //   моноширинный, с сохранёнными переносами строк.
 
@@ -21,13 +23,16 @@ import '../../l10n/l10n.dart';
 import '../../core/license_kind.dart';
 import '../../core/providers.dart';
 import '../desktop/desktop_layout.dart';
+import '../effects/glass_pressable.dart';
 import '../effects/motion.dart';
 import '../l10n/license_l10n.dart';
 import '../widgets/back_button.dart';
+import '../widgets/grouped_tiles.dart';
 import '../widgets/now_playing_overlay.dart';
+import 'appearance/appearance_components.dart';
 
-/// Высота шапки экрана лицензий без статус-бара.
-const double _licensesToolbarHeight = 132;
+/// Высота шапки экрана лицензий без статус-бара (как в Downloads).
+const double _licensesToolbarHeight = 88;
 
 class LicensesPage extends ConsumerStatefulWidget {
   const LicensesPage({super.key});
@@ -38,16 +43,15 @@ class LicensesPage extends ConsumerStatefulWidget {
 
 class _LicensesPageState extends ConsumerState<LicensesPage> {
   // Версия не меняется за время жизни процесса: кэшируем, чтобы при
-  // повторном открытии не перестраивать шапку после ответа платформы.
+  // повторном открытии ссылка на исходники сразу была верной.
   static String? _cachedVersion;
-  static String? _cachedAppVersion;
 
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   LicenseCatalog? _catalog;
   Object? _error;
   String _query = '';
   String _version = '';
-  String _appVersion = '';
   bool _transitiveOpen = false;
   bool _platformOpen = false;
 
@@ -60,24 +64,13 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     _load();
 
     final cachedVersion = _cachedVersion;
-    final cachedAppVersion = _cachedAppVersion;
-    if (cachedVersion != null && cachedAppVersion != null) {
+    if (cachedVersion != null) {
       _version = cachedVersion;
-      _appVersion = cachedAppVersion;
     } else {
       PackageInfo.fromPlatform()
           .then((info) {
-            if (!mounted) return;
-            final version = info.version;
-            final appVersion = info.buildNumber.isEmpty
-                ? version
-                : '${info.version} (${info.buildNumber})';
-            _cachedVersion = version;
-            _cachedAppVersion = appVersion;
-            setState(() {
-              _version = version;
-              _appVersion = appVersion;
-            });
+            _cachedVersion = info.version;
+            _version = info.version;
           })
           .catchError((_) {});
     }
@@ -89,6 +82,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -125,9 +119,14 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   void _openPackage(LicensePackage package, {String? sourceUrl}) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: Motion.duration(context, MotionDurations.routeEnter),
-        reverseTransitionDuration:
-            Motion.duration(context, MotionDurations.routeExit),
+        transitionDuration: Motion.duration(
+          context,
+          MotionDurations.routeEnter,
+        ),
+        reverseTransitionDuration: Motion.duration(
+          context,
+          MotionDurations.routeExit,
+        ),
         pageBuilder: (context, animation, secondaryAnimation) =>
             LicenseDetailPage(package: package, sourceUrl: sourceUrl),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -167,24 +166,25 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
             automaticallyImplyLeading: false,
             titleSpacing: 0,
             title: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Row(
                 children: [
-                  if (Navigator.of(context).canPop())
-                    CircleBackButton(colors: colors),
-                  const SizedBox(height: 16),
-                  Text(
-                    context.l10n.licensesTitle,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
+                  if (Navigator.of(context).canPop()) ...[
+                    CircleBackButton(colors: colors, size: 60, iconSize: 28),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: _SearchPill(
+                      controller: _searchController,
+                      focusNode: _searchFocus,
+                      colors: colors,
+                      onChanged: (value) => setState(() => _query = value),
+                      onClear: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
                     ),
                   ),
-                  const SizedBox(height: 48),
                 ],
               ),
             ),
@@ -203,9 +203,7 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
           ),
         ),
         // Мягкий градиент под шапкой: список не обрывается резкой линией.
-        // top = статус-бар + toolbarHeight: раньше здесь было 132 без
-        // верхнего инсета, из-за чего градиент ложился поверх заголовка
-        // «Лицензии» и срезал его верхнюю часть.
+        // top = статус-бар + toolbarHeight (88, как в Downloads).
         Positioned(
           top: MediaQuery.of(context).padding.top + _licensesToolbarHeight,
           left: 0,
@@ -261,10 +259,9 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     final platform = _filtered(catalog.platform);
     final q = _query.trim();
 
-    final bottomInset =
-        24 +
-        NowPlayingOverlay.miniHeight +
-        MediaQuery.of(context).padding.bottom;
+    final bottomInset = isDesktop
+        ? 24 + MediaQuery.of(context).padding.bottom
+        : appearanceScrollPadding(context, withNav: false).bottom;
 
     // CustomScrollView + SliverList вместо ListView(children: ...): при
     // открытии экрана строятся только видимые строки. Иначе 47+ тайлов
@@ -272,33 +269,10 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
     // первом кадре и открытие подвисает даже с готовым каталогом.
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: _HeaderCard(
-            colors: colors,
-            version: _appVersion,
-            onSource: () => _openUrl(_sourceUrl),
-            onGpl: () => _openPackage(project, sourceUrl: _sourceUrl),
-            onIssues: () => _openUrl(AppLicenses.issuesUrl),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: _SearchField(
-              controller: _searchController,
-              colors: colors,
-              onChanged: (value) => setState(() => _query = value),
-              onClear: () {
-                _searchController.clear();
-                setState(() => _query = '');
-              },
-            ),
-          ),
-        ),
         if (projectMatches)
           ..._buildSectionSlivers(
             colors: colors,
-            title: context.l10n.licensesApplicationLicense,
+            title: context.l10n.licensesGplSection,
             count: 1,
             packages: [project],
             subtitleOverride: AppLicenses.copyright,
@@ -317,22 +291,18 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
           ..._buildCollapsibleSlivers(
             colors: colors,
             title: context.l10n.licensesTransitive,
-            count: catalog.transitive.length,
             open: _searching || _transitiveOpen,
             onToggle: () => setState(() => _transitiveOpen = !_transitiveOpen),
             packages: transitive,
-            searching: _searching,
             onTapPackage: _openPackage,
           ),
         if (catalog.platform.isNotEmpty && (!_searching || platform.isNotEmpty))
           ..._buildCollapsibleSlivers(
             colors: colors,
             title: context.l10n.licensesPlatform,
-            count: catalog.platform.length,
             open: _searching || _platformOpen,
             onToggle: () => setState(() => _platformOpen = !_platformOpen),
             packages: platform,
-            searching: _searching,
             onTapPackage: _openPackage,
           ),
         if (_searching &&
@@ -364,12 +334,20 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   }) {
     return [
       SliverToBoxAdapter(
-        child: _SectionTitle(colors: colors, title: title, count: '$count'),
+        child: AppearanceSectionLabel(
+          title: title,
+          colors: colors,
+          trailing: Text(
+            '$count',
+            style: TextStyle(color: colors.textTertiary, fontSize: 12),
+          ),
+        ),
       ),
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverList.builder(
+        sliver: SliverList.separated(
           itemCount: packages.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 2),
           itemBuilder: (context, index) {
             final package = packages[index];
             return _PackageTile(
@@ -379,7 +357,6 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
               subtitleOverride: subtitleOverride,
               first: index == 0,
               last: index == packages.length - 1,
-              showTopDivider: index > 0,
             );
           },
         ),
@@ -391,62 +368,52 @@ class _LicensesPageState extends ConsumerState<LicensesPage> {
   List<Widget> _buildCollapsibleSlivers({
     required AppColors colors,
     required String title,
-    required int count,
     required bool open,
     required VoidCallback onToggle,
     required List<LicensePackage> packages,
-    required bool searching,
     required void Function(LicensePackage package) onTapPackage,
   }) {
-    final countLabel = searching ? '${packages.length} of $count' : '$count';
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _CollapsibleHeader(
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverToBoxAdapter(
+          child: _SectionToggle(
             colors: colors,
             title: title,
-            countLabel: countLabel,
             open: open,
             onToggle: onToggle,
           ),
         ),
       ),
       if (open)
-        if (packages.isEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(
-              child: _EmptyRows(
-                colors: colors,
-                text: context.l10n.licensesNothingMatches,
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList.builder(
-              itemCount: packages.length,
-              itemBuilder: (context, index) {
-                final package = packages[index];
-                return _PackageTile(
-                  package: package,
-                  colors: colors,
-                  onTap: () => onTapPackage(package),
-                  first: index == 0,
-                  last: index == packages.length - 1,
-                  // Шапка секции уже рисует разделитель под собой.
-                  showTopDivider: index > 0,
-                );
-              },
-            ),
-          ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+          sliver: packages.isEmpty
+              ? SliverToBoxAdapter(
+                  child: _EmptyRows(
+                    colors: colors,
+                    text: context.l10n.licensesNothingMatches,
+                    first: false,
+                  ),
+                )
+              : SliverList.separated(
+                  itemCount: packages.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 2),
+                  itemBuilder: (context, index) {
+                    final package = packages[index];
+                    return _PackageTile(
+                      package: package,
+                      colors: colors,
+                      onTap: () => onTapPackage(package),
+                      first: false,
+                      last: index == packages.length - 1,
+                    );
+                  },
+                ),
+        ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
     ];
   }
-
-  Future<void> _openUrl(String url) => _launchExternal(context, url);
 }
 
 Future<void> _launchExternal(BuildContext context, String url) async {
@@ -466,243 +433,87 @@ Future<void> _launchExternal(BuildContext context, String url) async {
 }
 
 // ---------------------------------------------------------------------
-//  HEADER
-// ---------------------------------------------------------------------
-
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({
-    required this.colors,
-    required this.version,
-    required this.onSource,
-    required this.onGpl,
-    required this.onIssues,
-  });
-
-  final AppColors colors;
-  final String version;
-  final VoidCallback onSource;
-  final VoidCallback onGpl;
-  final VoidCallback onIssues;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Material(
-        color: colors.elevated,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      'assets/images/app_icon.png',
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        width: 64,
-                        height: 64,
-                        color: colors.elevatedVariant,
-                        child: Icon(
-                          Icons.music_note_rounded,
-                          color: colors.textPrimary,
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppLicenses.appName,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          version.isEmpty
-                              ? context.l10n.licensesVersionUnknown
-                              : context.l10n.licensesVersion(version),
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          AppLicenses.copyright,
-                          style: TextStyle(
-                            color: colors.textTertiary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _HeaderAction(
-                      colors: colors,
-                      icon: Icons.code_rounded,
-                      label: context.l10n.licensesSourceCode,
-                      onTap: onSource,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _HeaderAction(
-                      colors: colors,
-                      icon: Icons.description_outlined,
-                      label: 'GPL-3.0',
-                      onTap: onGpl,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _HeaderAction(
-                      colors: colors,
-                      icon: Icons.bug_report_outlined,
-                      label: context.l10n.licensesReportIssue,
-                      onTap: onIssues,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderAction extends StatelessWidget {
-  const _HeaderAction({
-    required this.colors,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final AppColors colors;
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevatedVariant,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 68,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: colors.textPrimary, size: 22),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------
 //  SEARCH
 // ---------------------------------------------------------------------
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({
+/// Поиск-пилюля в шапке (стиль `_SearchPill` страницы Downloads).
+class _SearchPill extends StatelessWidget {
+  const _SearchPill({
     required this.controller,
+    required this.focusNode,
     required this.colors,
     required this.onChanged,
     required this.onClear,
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final AppColors colors;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) => TextField(
-        controller: controller,
-        onChanged: onChanged,
-        autocorrect: false,
-        enableSuggestions: false,
-        style: TextStyle(color: colors.textPrimary, fontSize: 15),
-        cursorColor: colors.textPrimary,
-        decoration: InputDecoration(
-          hintText: context.l10n.licensesSearchHint,
-          hintStyle: TextStyle(color: colors.textTertiary, fontSize: 14),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: colors.textTertiary,
-            size: 20,
-          ),
-          suffixIcon: value.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: context.l10n.clear,
-                  onPressed: onClear,
-                  icon: Icon(
-                    Icons.close_rounded,
-                    color: colors.textTertiary,
-                    size: 20,
-                  ),
+    final textStyle = TextStyle(
+      color: colors.textPrimary,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+    );
+    return GlassPressable(
+      child: Material(
+        color: colors.elevated,
+        borderRadius: BorderRadius.circular(32),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(32),
+          onTap: () => focusNode.requestFocus(),
+          child: SizedBox(
+            height: 60,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) => Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        onChanged: onChanged,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        style: textStyle,
+                        cursorColor: colors.accent,
+                        decoration: InputDecoration(
+                          hintText: context.l10n.licensesSearchHint,
+                          hintStyle: textStyle.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isCollapsed: true,
+                        ),
+                      ),
+                    ),
+                    if (value.text.isNotEmpty)
+                      IconButton(
+                        tooltip: context.l10n.clear,
+                        onPressed: onClear,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: colors.textTertiary,
+                          size: 20,
+                        ),
+                      ),
+                  ],
                 ),
-          filled: true,
-          fillColor: colors.elevated,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: colors.outline),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: colors.outline),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: colors.accent),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
+              ),
+            ),
           ),
         ),
       ),
@@ -714,55 +525,19 @@ class _SearchField extends StatelessWidget {
 //  SECTIONS & TILES
 // ---------------------------------------------------------------------
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
+/// Строка-переключатель скрытой секции (Transitive dependencies /
+/// Platform & engine): название, Show more/Show less и анимированный
+/// chevron; раскрытый список идёт отдельными sliver-строками ниже.
+class _SectionToggle extends StatelessWidget {
+  const _SectionToggle({
     required this.colors,
     required this.title,
-    required this.count,
-  });
-
-  final AppColors colors;
-  final String title;
-  final String count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Text(
-            count,
-            style: TextStyle(color: colors.textTertiary, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CollapsibleHeader extends StatelessWidget {
-  const _CollapsibleHeader({
-    required this.colors,
-    required this.title,
-    required this.countLabel,
     required this.open,
     required this.onToggle,
   });
 
   final AppColors colors;
   final String title;
-  final String countLabel;
   final bool open;
   final VoidCallback onToggle;
 
@@ -770,71 +545,73 @@ class _CollapsibleHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: colors.elevated,
-      borderRadius: BorderRadius.vertical(
-        top: const Radius.circular(18),
-        bottom: Radius.circular(open ? 0 : 18),
-      ),
+      // Открытая секция — верхняя плитка группы: нижние углы внутренние.
+      borderRadius: groupedTileRadius(true, !open),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          InkWell(
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+      child: InkWell(
+        onTap: onToggle,
+        splashColor: colors.textPrimary.withValues(alpha: 0.10),
+        highlightColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
                     ),
-                    ),
-                    Text(
-                      countLabel,
-                      style: TextStyle(color: colors.textTertiary, fontSize: 12),
-                    ),
-                    const SizedBox(width: 6),
-                    AnimatedRotation(
-                      turns: open ? 0.5 : 0,
-                      duration:
-                          Motion.duration(context, MotionDurations.standard),
-                      child: Icon(
-                        Icons.expand_more_rounded,
-                        color: colors.textTertiary,
-                        size: 22,
-                      ),
-                    ),
-                ],
-              ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  open ? context.l10n.showLess : context.l10n.showMore,
+                  style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: Motion.duration(context, MotionDurations.standard),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    color: colors.textTertiary,
+                    size: 22,
+                  ),
+                ),
+              ],
             ),
           ),
-          if (open)
-            Divider(
-              height: 0.6,
-              thickness: 0.6,
-              color: colors.outline.withValues(alpha: 0.5),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _EmptyRows extends StatelessWidget {
-  const _EmptyRows({required this.colors, required this.text});
+  const _EmptyRows({
+    required this.colors,
+    required this.text,
+    this.first = true,
+  });
 
   final AppColors colors;
   final String text;
+
+  /// Строка стоит первой в группе (после строки-переключателя — false).
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: colors.elevated,
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+      borderRadius: groupedTileRadius(first, true),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -854,7 +631,6 @@ class _PackageTile extends StatelessWidget {
     required this.onTap,
     required this.first,
     required this.last,
-    required this.showTopDivider,
     this.subtitleOverride,
   });
 
@@ -863,70 +639,104 @@ class _PackageTile extends StatelessWidget {
   final VoidCallback onTap;
   final bool first;
   final bool last;
-  final bool showTopDivider;
   final String? subtitleOverride;
 
   @override
   Widget build(BuildContext context) {
     final subtitle = subtitleOverride ?? package.versionLabel;
-    final radius = BorderRadius.vertical(
-      top: Radius.circular(first ? 18 : 0),
-      bottom: Radius.circular(last ? 18 : 0),
-    );
     return Material(
       color: colors.elevated,
-      borderRadius: radius,
-      clipBehavior: first || last ? Clip.antiAlias : Clip.none,
-      child: Column(
-        children: [
-          if (showTopDivider)
-            Divider(
-              height: 0.6,
-              thickness: 0.6,
-              color: colors.outline.withValues(alpha: 0.35),
-            ),
-          ListTile(
-            onTap: onTap,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 2,
-            ),
-            title: Text(
-              package.name,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 5,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: colors.textTertiary,
-                        fontSize: 12,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+      borderRadius: groupedTileRadius(first, last),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: colors.textPrimary.withValues(alpha: 0.10),
+        highlightColor: Colors.transparent,
+        // Метрики строки — как у AboutRow/AppearanceRow: высота от 56,
+        // отступы 16/8, заголовок 15/w500, подпись 12.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                _PackageBadge(colors: colors),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        package.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  for (final kind in package.kinds.take(2))
-                    _KindChip(kind: kind, colors: colors),
-                ],
-              ),
-            ),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              color: colors.textTertiary,
-              size: 22,
+                      if (subtitle.isNotEmpty || package.kinds.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 5,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (subtitle.isNotEmpty)
+                              Text(
+                                subtitle,
+                                style: TextStyle(
+                                  color: colors.textTertiary,
+                                  fontSize: 12,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            for (final kind in package.kinds.take(2))
+                              _KindChip(kind: kind, colors: colors),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.textTertiary,
+                  size: 22,
+                ),
+              ],
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Компактный круглый бейдж строки пакета (как в AboutRow).
+class _PackageBadge extends StatelessWidget {
+  const _PackageBadge({required this.colors});
+
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: colors.elevatedHi,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        Icons.description_outlined,
+        size: 18,
+        color: colors.textPrimary,
       ),
     );
   }
@@ -996,49 +806,25 @@ class LicenseDetailPage extends ConsumerWidget {
         backgroundColor: colors.background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        toolbarHeight: 96,
+        toolbarHeight: 80,
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               CircleBackButton(colors: colors),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      package.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (package.versionLabel.isNotEmpty)
-                          Text(
-                            package.versionLabel,
-                            style: TextStyle(
-                              color: colors.textTertiary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        for (final kind in package.kinds)
-                          _KindChip(kind: kind, colors: colors),
-                      ],
-                    ),
-                  ],
+                child: Text(
+                  package.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -1053,6 +839,23 @@ class LicenseDetailPage extends ConsumerWidget {
           24 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (package.versionLabel.isNotEmpty)
+                  Text(
+                    package.versionLabel,
+                    style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                  ),
+                for (final kind in package.kinds)
+                  _KindChip(kind: kind, colors: colors),
+              ],
+            ),
+          ),
           if (package.project)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),

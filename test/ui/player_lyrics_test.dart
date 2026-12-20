@@ -6,6 +6,8 @@
 //     null-колбэк (широкая раскладка) — no-op.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -18,10 +20,19 @@ import 'package:player/core/lyrics/lyrics_providers.dart';
 import 'package:player/core/lyrics/lyrics_query.dart';
 import 'package:player/core/lyrics/lyrics_timing.dart';
 import 'package:player/core/lyrics/lyrics_service.dart';
+import 'package:player/core/mobile_player/player_layout.dart';
+import 'package:player/core/mobile_player/player_layout_library.dart';
+import 'package:player/core/mobile_player/player_zone_layout.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
+import 'package:player/core/providers/mobile_player_layout_provider.dart';
+import 'package:player/core/repositories/history_repository.dart';
+import 'package:player/l10n/app_localizations.dart';
+import 'package:player/models/track.dart';
+import 'package:player/ui/pages/player/layout/player_layout_canvas.dart';
 import 'package:player/ui/pages/player/player_bottom_actions.dart';
 import 'package:player/ui/pages/player/player_lyrics_panel.dart';
+import 'package:player/ui/pages/player_page.dart';
 import 'package:player/ui/widgets/queue_sheet.dart';
 
 import '../support/fake_lyrics_overrides.dart';
@@ -166,6 +177,164 @@ Lyrics _syncedLyrics({
 Future<void> _pumpAsync(WidgetTester tester) async {
   await tester.pump();
   await tester.pump();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  Харнесс PlayerContent: пользовательская раскладка и морф обложки
+// ─────────────────────────────────────────────────────────────────────
+
+const _contentItem = MediaItem(
+  id: 'content-track',
+  title: 'Song',
+  artist: 'Artist',
+  duration: Duration(seconds: 200),
+);
+
+/// 1×1 PNG: обложке достаточно существующего файла — в fake-async зоне
+/// картинка не декодируется, но `_artworkFor` уже возвращает провайдер.
+final _coverBytes = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAA'
+  'AARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY/j///9/'
+  'AAn7A/0FQ0XKAAAAAElFTkSuQmCC',
+);
+
+const _flightKey = Key('player_lyrics_art_flight');
+
+/// Минимальный плеер для [PlayerContent]: item + playback/duration.
+class _ContentPlayer implements PlayerServiceInterface {
+  _ContentPlayer(this._item);
+
+  final MediaItem _item;
+  final _position = StreamController<Duration>.broadcast();
+  final _duration = StreamController<Duration?>.broadcast();
+  final _state = StreamController<PlaybackState>.broadcast();
+  final _loop = StreamController<LoopMode>.broadcast();
+  final _queue = StreamController<List<Track>>.broadcast();
+  final _index = StreamController<int>.broadcast();
+
+  // На mediaItem подписаны и PlayerContent, и шапка очереди: каждому
+  // чтению — свой одноразовый поток с текущим треком.
+  @override
+  Stream<MediaItem?> get mediaItem => Stream<MediaItem?>.value(_item);
+
+  @override
+  Stream<PlaybackState> get playbackState => _state.stream;
+
+  @override
+  Stream<bool> get playingStream => _state.stream.map((state) => state.playing);
+
+  @override
+  Stream<Duration> get positionStream => _position.stream;
+
+  @override
+  Stream<Duration?> get durationStream => _duration.stream;
+
+  @override
+  Stream<LoopMode> get loopModeStream => _loop.stream;
+
+  @override
+  LoopMode get loopMode => LoopMode.off;
+
+  // QueueSheet монтируется вместе с контентом: очередь пустая. Шторка
+  // подписывается на очередь дважды (заголовок и список) — потоки broadcast.
+  @override
+  List<Track> get trackQueue => const [];
+
+  @override
+  Stream<List<Track>> get trackQueueStream => _queue.stream;
+
+  @override
+  int get currentIndex => 0;
+
+  @override
+  Stream<int> get currentIndexStream => _index.stream;
+
+  @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+
+  Future<void> dispose() async {
+    await _position.close();
+    await _duration.close();
+    await _state.close();
+    await _loop.close();
+    await _queue.close();
+    await _index.close();
+  }
+}
+
+class _NotFoundLyricsService extends LyricsService {
+  @override
+  Future<LyricsFetchResult> fetch(LyricsQuery query) async =>
+      const LyricsFetchResult.notFound();
+}
+
+class _MorphingOverlayStyle extends PlayerOverlayAnimationNotifier {
+  _MorphingOverlayStyle() {
+    state = PlayerOverlayAnimation.morphing;
+  }
+}
+
+class _SeededLayouts extends MobilePlayerLayoutNotifier {
+  _SeededLayouts(MobilePlayerLayoutConfig config)
+    : super(initialState: config.layout) {
+    state = MobilePlayerLayoutState(
+      configs: [config],
+      activeId: config.id,
+      loaded: true,
+      hasStoredLayout: true,
+    );
+  }
+}
+
+/// Сцена из зон: те же 24-dp зазоры, что у редактора.
+MobilePlayerLayout _zoneLayout({required bool lyrics}) {
+  return PlayerZoneComposer.compose(
+    PlayerZoneState.defaults(lyrics: lyrics),
+    const PlayerZoneMetrics(
+      contentWidth: 312,
+      availableHeight: 720,
+      dataHeight: 0,
+    ),
+    lyrics: lyrics,
+  ).layout;
+}
+
+/// Видимая часть обложки: `PlayerLayoutArtwork` рисует квадрат по центру
+/// слота (та же геометрия, что у замера в `player_page.dart`).
+Rect _artworkSquare(Rect frame) {
+  final side = frame.width < frame.height ? frame.width : frame.height;
+  return Rect.fromCenter(center: frame.center, width: side, height: side);
+}
+
+Widget _contentHost({
+  required _ContentPlayer player,
+  required MobilePlayerLayoutConfig config,
+}) {
+  return ProviderScope(
+    overrides: <Override>[
+      playerServiceProvider.overrideWithValue(player),
+      lyricsServiceProvider.overrideWithValue(_NotFoundLyricsService()),
+      lyricsOverridesProvider.overrideWithValue(const NoopLyricsOverrides()),
+      mobilePlayerLayoutProvider.overrideWith((ref) => _SeededLayouts(config)),
+      playerOverlayAnimationProvider.overrideWith(
+        (ref) => _MorphingOverlayStyle(),
+      ),
+      vibrationEnabledProvider.overrideWith(
+        (ref) => VibrationNotifier.seeded(true),
+      ),
+      listenHistoryProvider.overrideWith(
+        (ref) => Stream<List<HistoryEntry>>.value(const []),
+      ),
+    ],
+    child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(body: PlayerContent()),
+    ),
+  );
 }
 
 void main() {
@@ -964,5 +1133,130 @@ void main() {
         );
       },
     );
+  });
+
+  group('PlayerContent: морф обложки в пользовательской раскладке', () {
+    testWidgets('обложка летит в lyrics-сцену и реверсируется тем же путём', (
+      tester,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('player_lyrics_morph');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final cover = File('${dir.path}${Platform.pathSeparator}cover.png')
+        ..writeAsBytesSync(_coverBytes);
+      final player = _ContentPlayer(
+        _contentItem.copyWith(artUri: Uri.file(cover.path)),
+      );
+      addTearDown(player.dispose);
+      // Обе сцены — из зон (24-dp зазоры): пути штатной ветки здесь нет.
+      final config = MobilePlayerLayoutConfig(
+        id: 'zones',
+        name: '',
+        layout: _zoneLayout(lyrics: false),
+        lyricsLayout: _zoneLayout(lyrics: true),
+      );
+
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_contentHost(player: player, config: config));
+      await tester.pump();
+      await tester.pump();
+
+      final artworkElement = find.byKey(
+        const ValueKey('player_layout_element_artwork'),
+      );
+      Rect slot() => _artworkSquare(tester.getRect(artworkElement));
+
+      final big = slot();
+      expect(find.byKey(_flightKey), findsNothing);
+
+      final lyricsButton = find.byKey(const Key('player_bottom_row_lyrics'));
+      expect(lyricsButton, findsOneWidget);
+
+      // Посадка полёта — обложка lyrics-сцены (малая карточка ряда).
+      await tester.tap(lyricsButton);
+      await tester.pumpAndSettle();
+      final small = slot();
+      expect(find.byKey(_flightKey), findsNothing, reason: 'на f = 1 полёта нет');
+      expect(small.width, lessThan(big.width / 2));
+
+      // Назад в плеер: сцена снова одна, обложка на своём слоте.
+      await tester.tap(lyricsButton);
+      await tester.pumpAndSettle();
+      expect(find.byKey(_flightKey), findsNothing);
+      expect(slot().center.dx, closeTo(big.center.dx, 0.5));
+      expect(slot().center.dy, closeTo(big.center.dy, 0.5));
+
+      // Доля пути вдоль отрезка «большая обложка → малая». Считается по
+      // центрам (они совпадают у слота и у летящей копии независимо от
+      // того, какой стороной квадрата измерен слот).
+      double progress(Rect rect) {
+        final from = big.center;
+        final to = small.center;
+        final dx = to.dx - from.dx;
+        final dy = to.dy - from.dy;
+        final lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared == 0) return 0;
+        return ((rect.center.dx - from.dx) * dx +
+                (rect.center.dy - from.dy) * dy) /
+            lengthSquared;
+      }
+
+      // Вперёд: копия стартует от большой обложки и приближается к малой.
+      await tester.tap(lyricsButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      final flight = find.byKey(_flightKey);
+      expect(flight, findsOneWidget);
+      final early = tester.getRect(flight);
+      final earlyProgress = progress(early);
+      expect(earlyProgress, greaterThan(0.01));
+      expect(earlyProgress, lessThan(0.5));
+
+      await tester.pump(const Duration(milliseconds: 150));
+      final late = tester.getRect(flight);
+      expect(progress(late), greaterThan(earlyProgress));
+      expect(late.width, lessThan(early.width));
+      // Статичные обложки обеих сцен на время полёта спрятаны: летит копия.
+      expect(
+        tester
+            .widgetList<PlayerLayoutCanvas>(find.byType(PlayerLayoutCanvas))
+            .every((canvas) => canvas.artworkHidden),
+        isTrue,
+      );
+
+      // Доезд до lyrics-сцены.
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(find.byKey(_flightKey), findsNothing);
+
+      // Обратный полёт. На старте контроллер ещё на краю (f = 1) — слоя
+      // нет, как и на приезде вперёд; первая точка пути появляется после
+      // первого кадра анимации (75 мс).
+      await tester.tap(lyricsButton);
+      await tester.pump();
+      expect(
+        find.byKey(_flightKey),
+        findsNothing,
+        reason: 'f = 1 сразу после tap — полёта нет',
+      );
+      await tester.pump(const Duration(milliseconds: 75));
+      // Зеркальная точка: реверс на 75 мс == прямое движение на 225 мс.
+      final reverseStart = tester.getRect(find.byKey(_flightKey));
+      expect(progress(reverseStart), closeTo(progress(late), 0.001));
+      expect(reverseStart.width, closeTo(late.width, 0.5));
+      await tester.pump(const Duration(milliseconds: 150));
+      final reverseFlight = find.byKey(_flightKey);
+      expect(reverseFlight, findsOneWidget);
+      final reverse = tester.getRect(reverseFlight);
+      expect(progress(reverse), closeTo(earlyProgress, 0.06));
+      expect(reverse.width, closeTo(early.width, 2));
+      expect(reverse.height, closeTo(early.height, 2));
+
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(find.byKey(_flightKey), findsNothing);
+      await tester.pumpAndSettle();
+      expect(slot().center.dx, closeTo(big.center.dx, 0.5));
+      expect(slot().center.dy, closeTo(big.center.dy, 0.5));
+    });
   });
 }

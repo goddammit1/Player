@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
 import 'artwork.dart';
+import 'draggable_grid_sheet.dart';
 import '../desktop/desktop_layout.dart';
 import '../../l10n/l10n.dart';
 import '../effects/motion.dart';
@@ -20,6 +21,7 @@ Future<void> showAddToPlaylistSheet(BuildContext context, Track track) {
     maxWidth: 560,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: false,
     useRootNavigator: true,
     builder: (sheetCtx) => _AddToPlaylistSheet(track: track),
@@ -40,7 +42,6 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
   String _searchQuery = '';
   bool _searchFocused = false;
 
-  final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
@@ -67,7 +68,6 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
   @override
   void dispose() {
     _searchFocusNode.dispose();
-    _scrollController.dispose();
     _sheetController.dispose();
     super.dispose();
   }
@@ -76,159 +76,94 @@ class _AddToPlaylistSheetState extends ConsumerState<_AddToPlaylistSheet> {
   Widget build(BuildContext context) {
     final asyncList = ref.watch(playlistsProvider);
     final colors = ref.watch(animatedPaletteProvider);
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-
-    return DraggableScrollableSheet(
-      initialChildSize: 0.51,
-      minChildSize: 0.25,
-      maxChildSize: 0.95,
-      expand: false,
-      snap: true,
-      snapSizes: const [0.51, 0.95],
+    return DraggableGridSheet(
+      colors: colors,
       controller: _sheetController,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.background,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      title: context.l10n.trackAddToPlaylist,
+      search: AnimatedContainer(
+        duration: Motion.duration(context, MotionDurations.standard),
+        curve: Curves.easeOutCubic,
+        constraints: const BoxConstraints(minHeight: 40),
+        decoration: BoxDecoration(
+          color: colors.elevated,
+          borderRadius: BorderRadius.circular(_searchFocused ? 5 : 20),
+        ),
+        child: TapRegion(
+          onTapOutside: (_) {
+            if (_searchFocusNode.hasFocus) {
+              _searchFocusNode.unfocus();
+            }
+          },
+          child: TextField(
+            focusNode: _searchFocusNode,
+            textAlignVertical: TextAlignVertical.center,
+            style: TextStyle(color: colors.textPrimary, fontSize: 15),
+            decoration: InputDecoration(
+              hintText: context.l10n.findPlaylist,
+              hintStyle: TextStyle(color: colors.textTertiary, fontSize: 15),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              isCollapsed: true,
+            ),
+            onChanged: (v) => setState(() => _searchQuery = v.toLowerCase()),
+            onSubmitted: (_) => _searchFocusNode.unfocus(),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Drag handle
-              GestureDetector(
-                onTap: () {},
-                child: Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 12, bottom: 16),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.textPrimary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-              // Search pill
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: AnimatedContainer(
-                  duration:
-                      Motion.duration(context, MotionDurations.standard),
-                  curve: Curves.easeOutCubic,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: colors.elevated,
-                    borderRadius: BorderRadius.circular(
-                      _searchFocused ? 5 : 20,
-                    ),
-                  ),
-                  child: TapRegion(
-                    onTapOutside: (_) {
-                      if (_searchFocusNode.hasFocus) {
-                        _searchFocusNode.unfocus();
-                      }
-                    },
-                    child: TextField(
-                      focusNode: _searchFocusNode,
-                      textAlignVertical: TextAlignVertical.center,
-                      style: TextStyle(color: colors.textPrimary, fontSize: 15),
-                      decoration: InputDecoration(
-                        hintText: context.l10n.findPlaylist,
-                        hintStyle: TextStyle(
-                          color: colors.textTertiary,
-                          fontSize: 15,
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        isCollapsed: true,
-                      ),
-                      onChanged: (v) =>
-                          setState(() => _searchQuery = v.toLowerCase()),
-                      onSubmitted: (_) => _searchFocusNode.unfocus(),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Title
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  context.l10n.trackAddToPlaylist,
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ),
-              // Grid
-              Flexible(
-                child: asyncList.when(
-                  data: (list) {
-                    final filtered = list
-                        .where(
-                          (p) => p.name.toLowerCase().contains(_searchQuery),
-                        )
-                        .toList();
-                    return _PlaylistGrid(
-                      playlists: filtered,
-                      selectedIds: _selectedIds,
-                      scrollController: scrollController,
-                      onToggle: (id) {
-                        HapticHelper.light(ref: ref);
-                        setState(() {
-                          if (_selectedIds.contains(id)) {
-                            _selectedIds.remove(id);
-                          } else {
-                            _selectedIds.add(id);
-                          }
-                        });
-                      },
-                      track: widget.track,
-                      onNewPlaylistCreated: (id) {
-                        setState(() => _selectedIds.add(id));
-                      },
-                    );
-                  },
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (_, _) => Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      context.l10n.failedToLoad,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.textSecondary),
-                    ),
-                  ),
-                ),
-              ),
-              // Done button
-              if (_selectedIds.isNotEmpty)
-                Container(
-                  color: Colors.transparent,
-                  margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: _BottomDoneBar(
-                    selectedCount: _selectedIds.length,
-                    onDone: () => _onDone(context),
-                    colors: colors,
-                  ),
-                ),
-              // Transparent bottom safe area
-              Container(height: bottomInset, color: Colors.transparent),
-            ],
+        ),
+      ),
+      sliver: asyncList.when(
+        data: (list) {
+          final filtered = list
+              .where((p) => p.name.toLowerCase().contains(_searchQuery))
+              .toList();
+          return _PlaylistGrid(
+            playlists: filtered,
+            selectedIds: _selectedIds,
+            onToggle: (id) {
+              HapticHelper.light(ref: ref);
+              setState(() {
+                if (_selectedIds.contains(id)) {
+                  _selectedIds.remove(id);
+                } else {
+                  _selectedIds.add(id);
+                }
+              });
+            },
+            onNewPlaylistCreated: (id) {
+              setState(() => _selectedIds.add(id));
+            },
+          );
+        },
+        loading: () => const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
           ),
-        );
-      },
+        ),
+        error: (_, _) => SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              context.l10n.failedToLoad,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.textSecondary),
+            ),
+          ),
+        ),
+      ),
+      footer: _selectedIds.isEmpty
+          ? null
+          : Container(
+              color: Colors.transparent,
+              margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: _BottomDoneBar(
+                selectedCount: _selectedIds.length,
+                onDone: () => _onDone(context),
+                colors: colors,
+              ),
+            ),
     );
   }
 
@@ -266,17 +201,13 @@ class _PlaylistGrid extends StatelessWidget {
   const _PlaylistGrid({
     required this.playlists,
     required this.selectedIds,
-    required this.scrollController,
     required this.onToggle,
-    required this.track,
     required this.onNewPlaylistCreated,
   });
 
   final List<Playlist> playlists;
   final Set<String> selectedIds;
-  final ScrollController scrollController;
   final ValueChanged<String> onToggle;
-  final Track track;
   final ValueChanged<String> onNewPlaylistCreated;
 
   @override
@@ -290,44 +221,47 @@ class _PlaylistGrid extends StatelessWidget {
         crossAxisCount;
 
     if (playlists.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          context.l10n.noPlaylistsYet,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.5),
-            fontSize: 14,
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            context.l10n.noPlaylistsYet,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.5),
+              fontSize: 14,
+            ),
           ),
         ),
       );
     }
 
-    return GridView.builder(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(padding, 0, padding, 120),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: spacing,
-        crossAxisSpacing: spacing,
-        childAspectRatio: 0.85,
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(padding, 0, padding, 24),
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: spacing,
+          crossAxisSpacing: spacing,
+          childAspectRatio: 0.85,
+        ),
+        itemCount: playlists.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return _NewPlaylistTile(onCreated: onNewPlaylistCreated);
+          }
+          final playlist = playlists[index - 1];
+          final isSelected = selectedIds.contains(playlist.id);
+          return _PlaylistTile(
+            playlist: playlist,
+            size: itemSize,
+            isSelected: isSelected,
+            onTap: () => onToggle(playlist.id),
+          );
+        },
       ),
-      itemCount: playlists.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return _NewPlaylistTile(onCreated: onNewPlaylistCreated);
-        }
-        final playlist = playlists[index - 1];
-        final isSelected = selectedIds.contains(playlist.id);
-        return _PlaylistTile(
-          playlist: playlist,
-          size: itemSize,
-          isSelected: isSelected,
-          onTap: () => onToggle(playlist.id),
-        );
-      },
     );
   }
 }

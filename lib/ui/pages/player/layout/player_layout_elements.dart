@@ -106,11 +106,16 @@ class _PressScale extends StatefulWidget {
     required this.enabled,
     required this.onTap,
     required this.child,
+    this.onPressedChanged,
   });
 
   final bool enabled;
   final VoidCallback? onTap;
   final Widget child;
+
+  /// Сообщает наружу о начале/конце нажатия. Нужен транспортной строке:
+  /// раскрытие кнопок анимируется на уровне ряда, а не отдельной кнопки.
+  final ValueChanged<bool>? onPressedChanged;
 
   @override
   State<_PressScale> createState() => _PressScaleState();
@@ -130,11 +135,13 @@ class _PressScaleState extends State<_PressScale> {
   void _down(PointerDownEvent event) {
     if (!widget.enabled) return;
     setState(() => _pressed = true);
+    widget.onPressedChanged?.call(true);
   }
 
   void _up(PointerEvent event) {
     if (!_pressed) return;
     setState(() => _pressed = false);
+    widget.onPressedChanged?.call(false);
   }
 
   void _activate() {
@@ -505,6 +512,7 @@ class PlayerLayoutNavButton extends ConsumerStatefulWidget {
     required this.playback,
     required this.colors,
     this.stockShape = false,
+    this.onPressedChanged,
   });
 
   final bool forward;
@@ -513,6 +521,9 @@ class PlayerLayoutNavButton extends ConsumerStatefulWidget {
   final PlayerLayoutPlayback playback;
   final AppColors colors;
   final bool stockShape;
+
+  /// Нажатие/отпускание для анимации раскрытия транспортной строки.
+  final ValueChanged<bool>? onPressedChanged;
 
   @override
   ConsumerState<PlayerLayoutNavButton> createState() =>
@@ -578,6 +589,7 @@ class _PlayerLayoutNavButtonState extends ConsumerState<PlayerLayoutNavButton> {
           final size = Size(constraints.maxWidth, constraints.maxHeight);
           return _PressScale(
             enabled: widget.playback.interactive,
+            onPressedChanged: widget.onPressedChanged,
             onTap: () {
               if (syncMode) {
                 _seekBy(
@@ -654,6 +666,7 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
     required this.playback,
     required this.colors,
     this.stockShape = false,
+    this.onPressedChanged,
   });
 
   final String variant;
@@ -661,6 +674,9 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
   final PlayerLayoutPlayback playback;
   final AppColors colors;
   final bool stockShape;
+
+  /// Нажатие/отпускание для анимации раскрытия транспортной строки.
+  final ValueChanged<bool>? onPressedChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -734,6 +750,7 @@ class PlayerLayoutPlayPause extends ConsumerWidget {
                     );
               return _PressScale(
                 enabled: playback.interactive,
+                onPressedChanged: onPressedChanged,
                 onTap: () {
                   playing ? player.pause() : player.play();
                   HapticHelper.medium(ref: ref);

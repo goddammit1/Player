@@ -365,9 +365,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutCheckUpdates => 'Проверить обновления';
 
   @override
-  String get aboutLatestRelease => 'Последний релиз на GitHub';
-
-  @override
   String get aboutDiagnosticLogs => 'Логи диагностики';
 
   @override
@@ -398,6 +395,18 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get aboutDisclaimerBody =>
       'Player — открытый клиент для общедоступных музыкальных источников и пиринговой сети Soulseek. Он не размещает, не хранит и не транслирует защищённый авторским правом контент со своих серверов: аудио запрашивается напрямую у сторонних сервисов или участников сети.\n\nПриложение не связано с Muzmo, SoundCloud, Soulseek, Genius и их правообладателями. Вы отвечаете за соблюдение законов и условий обслуживания, которые к вам применяются.';
+
+  @override
+  String get aboutSectionLinks => 'Ссылки';
+
+  @override
+  String get aboutSourceCode => 'Исходный код';
+
+  @override
+  String get aboutReportIssue => 'Сообщить об ошибке';
+
+  @override
+  String get aboutSectionDetails => 'Подробности';
 
   @override
   String get searchPlaceholder => 'Поиск...';
@@ -1175,15 +1184,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get historyRemove => 'Удалить из истории';
 
   @override
-  String get licensesTitle => 'Лицензии';
-
-  @override
   String licensesLoadFailed(String error) {
     return 'Не удалось загрузить лицензии: $error';
   }
 
   @override
-  String get licensesApplicationLicense => 'Лицензия приложения';
+  String get licensesGplSection => 'GPL-3.0';
 
   @override
   String get licensesApplicationLibraries => 'Библиотеки приложения';
@@ -1203,20 +1209,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String licensesCouldNotOpen(String url) {
     return 'Не удалось открыть $url';
   }
-
-  @override
-  String licensesVersion(String version) {
-    return 'Версия $version';
-  }
-
-  @override
-  String get licensesVersionUnknown => 'Версия …';
-
-  @override
-  String get licensesSourceCode => 'Исходный код';
-
-  @override
-  String get licensesReportIssue => 'Сообщить о проблеме';
 
   @override
   String get licensesSearchHint => 'Поиск по пакетам и лицензиям';
@@ -2477,79 +2469,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Экран, который открывается из мини-плеера';
 
   @override
-  String get playerLayoutTitle => 'Раскладка плеера';
-
-  @override
-  String get playerLayoutCatalog => 'Элементы';
-
-  @override
-  String get playerLayoutVariants => 'Вид';
-
-  @override
-  String get playerLayoutSize => 'Размер';
-
-  @override
-  String get playerLayoutActions => 'Действия';
-
-  @override
-  String get playerLayoutTemplate => 'Шаблон';
-
-  @override
-  String get playerLayoutPreview => 'Предпросмотр';
-
-  @override
-  String get playerLayoutApply => 'Применить';
-
-  @override
-  String get playerLayoutCancel => 'Отмена';
-
-  @override
-  String get playerLayoutResetElement => 'Сбросить элемент';
-
-  @override
-  String get playerLayoutHide => 'Скрыть';
-
-  @override
   String get playerLayoutShow => 'Показать';
-
-  @override
-  String get playerLayoutMoveLeft => 'Сдвинуть влево';
-
-  @override
-  String get playerLayoutMoveRight => 'Сдвинуть вправо';
-
-  @override
-  String get playerLayoutMoveUp => 'Сдвинуть вверх';
-
-  @override
-  String get playerLayoutMoveDown => 'Сдвинуть вниз';
-
-  @override
-  String get playerLayoutGrowWide => 'Шире';
-
-  @override
-  String get playerLayoutGrowNarrow => 'Уже';
-
-  @override
-  String get playerLayoutGrowTall => 'Выше';
-
-  @override
-  String get playerLayoutGrowShort => 'Ниже';
-
-  @override
-  String get playerLayoutAlign => 'Выравнивание';
-
-  @override
-  String get playerLayoutTimeMode => 'Время';
-
-  @override
-  String get playerLayoutOverlap => 'Элементы пересекаются';
-
-  @override
-  String get playerLayoutOutsideCanvas => 'За границей раскладки';
-
-  @override
-  String get playerLayoutNoSpace => 'Свободного места не осталось';
 
   @override
   String get playerLayoutScrollUp => 'Прокрутить вверх';
@@ -2558,32 +2478,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get playerLayoutScrollDown => 'Прокрутить вниз';
 
   @override
-  String get playerLayoutScrollRail => 'Прокрутка холста';
-
-  @override
-  String get playerLayoutHiddenHint => 'Скрытый элемент';
-
-  @override
   String get playerLayoutSaved => 'Раскладка применена';
 
   @override
   String get playerLayoutSaveFailed => 'Не удалось сохранить раскладку';
-
-  @override
-  String get playerLayoutUnsupportedVersion =>
-      'Сохранённая раскладка новее поддерживаемой версии. Показан стандартный вид.';
-
-  @override
-  String get playerLayoutConfigs => 'Раскладки';
-
-  @override
-  String get playerLayoutInitial => 'Исходная';
-
-  @override
-  String get playerLayoutModePlayer => 'Плеер';
-
-  @override
-  String get playerLayoutModeLyrics => 'С текстом песни';
 
   @override
   String get playerLayoutLyricsPanel => 'Поле текста песни';
@@ -2592,94 +2490,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get playerLayoutMiniArtwork => 'Мини-обложка';
 
   @override
-  String get playerLayoutUntitled => 'Моя раскладка';
-
-  @override
-  String get playerLayoutModified => 'Изменено';
-
-  @override
-  String get playerLayoutSaveAsNew => 'Сохранить как новую';
-
-  @override
-  String get playerLayoutRenameConfig => 'Переименовать раскладку';
-
-  @override
-  String get playerLayoutDeleteConfig => 'Удалить раскладку';
-
-  @override
-  String get playerLayoutResetToInitial => 'Сбросить к исходной';
-
-  @override
-  String get playerLayoutResetTitle => 'Сбросить раскладку?';
-
-  @override
-  String get playerLayoutResetBody =>
-      'Заменить черновик встроенной «Исходной»? Остальные сохранённые раскладки останутся.';
-
-  @override
-  String get playerLayoutDeleteTitle => 'Удалить раскладку?';
-
-  @override
-  String get playerLayoutDeleteBody =>
-      'Сохранённая раскладка будет удалена. Если она активна, плеер откроет «Исходную».';
-
-  @override
-  String get playerLayoutConfigName => 'Название раскладки';
-
-  @override
-  String get playerLayoutDamagedNotice =>
-      'Сохранённая раскладка повреждена. Открыта «Исходная», остальные раскладки доступны.';
-
-  @override
-  String playerLayoutDamagedNamed(String name) {
-    return 'Раскладка «$name» повреждена. Открыта «Исходная», остальные раскладки доступны.';
-  }
-
-  @override
-  String get playerLayoutMissingActiveNotice =>
-      'Выбранная раскладка не найдена. Открыта «Исходная».';
-
-  @override
-  String get playerLayoutReadFailedNotice =>
-      'Не удалось прочитать хранилище раскладок. Открыта «Исходная».';
-
-  @override
-  String get playerLayoutInitialReadOnly =>
-      '«Исходную» нельзя переименовать или удалить';
-
-  @override
-  String get playerLayoutConfigDeleted => 'Раскладка удалена';
-
-  @override
-  String get playerLayoutConfigRenamed => 'Раскладка переименована';
-
-  @override
-  String get playerLayoutSampleTrack => 'Пример трека';
-
-  @override
-  String get playerLayoutEditorHint =>
-      'Коснитесь элемента, чтобы изменить его. Перетаскивание двигает, угол меняет размер.';
-
-  @override
-  String get playerLayoutPreviewState => 'Состояние предпросмотра';
-
-  @override
-  String get playerLayoutPreviewPaused => 'Пауза';
-
-  @override
-  String get playerLayoutPreviewPlaying => 'Играет';
-
-  @override
-  String get playerLayoutPreviewLoading => 'Загрузка';
-
-  @override
-  String get playerLayoutPreviewSeeking => 'Перемотка';
-
-  @override
   String get playerLayoutTrackSemantics => 'Перемотка';
-
-  @override
-  String get playerLayoutMarkerSettings => 'Настройки бегунка';
 
   @override
   String get playerLayoutMoreLabel => 'Ещё';
@@ -2689,27 +2500,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get playerLayoutRedo => 'Повторить';
-
-  @override
-  String get playerLayoutGroupSelect => 'Выбрать несколько элементов';
-
-  @override
-  String get playerLayoutGroupAlign => 'Выравнивание группы';
-
-  @override
-  String get playerLayoutDistributeHorizontal => 'Распределить по горизонтали';
-
-  @override
-  String get playerLayoutDistributeVertical => 'Распределить по вертикали';
-
-  @override
-  String get playerLayoutAutoHeight => 'Высота по тексту';
-
-  @override
-  String get playerLayoutFixedHeight => 'Фиксированная высота';
-
-  @override
-  String get playerLayoutStep => 'Шаг';
 
   @override
   String layoutElapsedValue(String time) {
@@ -2956,4 +2746,95 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get layoutTrackAmplitude => 'Форма сигнала';
+
+  @override
+  String get playerEditorBack => 'Назад';
+
+  @override
+  String get playerEditorCancelAll => 'Отменить все изменения';
+
+  @override
+  String get playerEditorAllUndone => 'Все изменения отменены';
+
+  @override
+  String get playerEditorZones => 'Зоны';
+
+  @override
+  String get playerEditorThemes => 'Темы';
+
+  @override
+  String get playerEditorDefaultLayout => 'По умолчанию';
+
+  @override
+  String get playerEditorMyLayout => 'Моя раскладка';
+
+  @override
+  String get playerEditorApplyLayout => 'Применить';
+
+  @override
+  String get playerEditorNoSavedLayouts =>
+      'Нажмите «Готово», чтобы сохранить раскладку';
+
+  @override
+  String get playerEditorZoneArtwork => 'Обложка';
+
+  @override
+  String get playerEditorZoneData => 'Данные трека';
+
+  @override
+  String get playerEditorZoneControls => 'Управление';
+
+  @override
+  String get playerEditorZoneSlider => 'Слайдер';
+
+  @override
+  String get playerEditorZoneBottom => 'Нижние кнопки';
+
+  @override
+  String get playerEditorPresetIconOnly => 'Без подложки';
+
+  @override
+  String get playerEditorPrevPreset => 'Предыдущий вид';
+
+  @override
+  String get playerEditorNextPreset => 'Следующий вид';
+
+  @override
+  String get playerEditorMoveUp => 'Переместить выше';
+
+  @override
+  String get playerEditorMoveDown => 'Переместить ниже';
+
+  @override
+  String get playerEditorGestureHint =>
+      'Удерживайте зону, чтобы переместить, свайп — чтобы сменить вид, × — чтобы удалить';
+
+  @override
+  String get playerEditorZonesHint =>
+      'Нажмите на зону, чтобы добавить её на сцену';
+
+  @override
+  String get playerEditorAllZonesAdded => 'Все зоны уже на сцене';
+
+  @override
+  String get playerEditorDeleteZone => 'Удалить зону';
+
+  @override
+  String get playerEditorDiscardTitle => 'Отменить изменения?';
+
+  @override
+  String get playerEditorDiscardBody =>
+      'Черновик раскладки будет потерян. Сохранённая раскладка останется прежней.';
+
+  @override
+  String get playerEditorKeepEditing => 'Продолжить';
+
+  @override
+  String get playerEditorLayoutName => 'Название раскладки';
+
+  @override
+  String get playerEditorSampleTitle => 'Полночь в городе (расширенная версия)';
+
+  @override
+  String get playerEditorSampleArtist => 'The Paper Lights';
 }

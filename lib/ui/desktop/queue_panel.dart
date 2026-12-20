@@ -194,7 +194,13 @@ class _TabSegmentItemState extends State<_TabSegmentItem> {
                   fontWeight: FontWeight.w500,
                   fontFamily: 'Geist',
                 ),
-                child: Text(widget.label),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(widget.label, maxLines: 1),
+                  ),
+                ),
               ),
 
             ),

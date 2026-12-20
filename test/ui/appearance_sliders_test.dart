@@ -131,7 +131,7 @@ class _FakePlayer implements PlayerServiceInterface {
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   setUp(() async {
     await TestHarness.setUpDb();

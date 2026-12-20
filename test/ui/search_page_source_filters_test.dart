@@ -243,7 +243,7 @@ class _RecordingSource extends _EmptySource {
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
 
   setUp(() async => await TestHarness.setUpDb());
   tearDown(() async => await TestHarness.tearDownDb());

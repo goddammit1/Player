@@ -661,6 +661,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     final async = ref.watch(playlistsProvider);
     final list = async.value ?? const <Playlist>[];
     final colors = ref.watch(animatedPaletteProvider);
+    final bottomSpace = widget.showNowPlayingOverlay && !isDesktop
+        ? NowPlayingOverlay.bottomSpace(context) + 24
+        : MediaQuery.paddingOf(context).bottom + 24;
 
     final playlist = list.cast<Playlist?>().firstWhere(
       (p) => p?.id == widget.playlistId,
@@ -1366,7 +1369,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                       // _query): индексы onReorder должны совпадать с
                       // индексами в репозитории.
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+                        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomSpace),
                         sliver: SliverReorderableList(
                           itemCount: manualOrderedTracks!.length,
                           // Drag-feedback рендерится в Overlay-Stack без
@@ -1425,7 +1428,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     else if (displayedTracks.isEmpty && _query.isNotEmpty)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 48),
+                          padding: EdgeInsets.only(
+                            top: 48,
+                            bottom: bottomSpace,
+                          ),
                           child: Center(
                             child: Text(
                               context.l10n.nothingFound,
@@ -1440,7 +1446,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     else if (p.tracks.isEmpty)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 48),
+                          padding: EdgeInsets.only(
+                            top: 48,
+                            bottom: bottomSpace,
+                          ),
                           child: Center(
                             child: Text(
                               context.l10n.noTracksYet,
@@ -1456,7 +1465,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+                        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomSpace),
                         sliver: SliverList.builder(
                           itemCount: displayedTracks.length,
                           itemBuilder: (context, i) {

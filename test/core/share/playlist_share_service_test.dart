@@ -2,7 +2,7 @@
 // Сеть подменяется mock-Dio (http_mock_adapter).
 
 import 'dart:convert';
-import 'dart:io' show gzip;
+import 'dart:io' show File, gzip;
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -12,11 +12,14 @@ import 'package:http_mock_adapter/http_mock_adapter.dart' hide Matcher;
 import 'package:player/core/repositories/playlist_repository.dart';
 import 'package:player/core/share/playlist_share_codec.dart';
 import 'package:player/core/share/playlist_share_service.dart';
+import 'package:player/core/share/share_server.dart';
 import 'package:player/models/playlist.dart';
 import 'package:player/models/track.dart';
 
 import '../../setup/test_harness.dart';
 
+const _gateway = ShareServer.gateway;
+const _worker = ShareServer.worker;
 const _base = 'http://share.test';
 const _id = 'DpDuXoudAp';
 
@@ -54,76 +57,6 @@ void main() {
     dio = Dio();
     adapter = DioAdapter(dio: dio);
     service = PlaylistShareService(dio: dio, baseUrl: '$_base/');
-  });
-
-  group('official gateway fallback', () {
-    const gateway =
-        'https://d5ddedalnmnbd6i38e3c.sk0vql13.apigw.yandexcloud.net';
-    const worker =
-        'https://player-share-server.player-share-server.workers.dev';
-
-    test(
-      'retries a failing playlist read once and decodes the bytes',
-      () async {
-        final requests = <RequestOptions>[];
-        dio.interceptors.add(
-          InterceptorsWrapper(
-            onRequest: (request, handler) {
-              requests.add(request);
-              handler.next(request);
-            },
-          ),
-        );
-        adapter.onGet(
-          '$gateway/api/p/$_id',
-          (s) => s.reply(502, 'Bad gateway'),
-        );
-        adapter.onGet('$worker/api/p/$_id', (s) => s.reply(200, _snapshot()));
-        final official = PlaylistShareService(dio: dio, baseUrl: gateway);
-
-        final imported = await official.fetchFromLink('$gateway/p/$_id');
-
-        expect(imported.name, _playlist().name);
-        expect(imported.tracks.map((track) => track.title), [
-          'Song 0',
-          'Song 1',
-        ]);
-        expect(requests.map((request) => request.uri.toString()), [
-          '$gateway/api/p/$_id',
-          '$worker/api/p/$_id',
-        ]);
-        expect(requests.map((request) => request.responseType), [
-          ResponseType.bytes,
-          ResponseType.bytes,
-        ]);
-        expect(official.baseHost, Uri.parse(gateway).host);
-      },
-    );
-
-    test('never retries a playlist upload on the direct worker', () async {
-      final urls = <String>[];
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (request, handler) {
-            urls.add(request.uri.toString());
-            handler.next(request);
-          },
-        ),
-      );
-      adapter.onPost(
-        '$gateway/api/p',
-        (s) => s.reply(503, {'error': 'Unavailable'}),
-        data: Matchers.any,
-      );
-      final official = PlaylistShareService(dio: dio, baseUrl: gateway);
-
-      await expectLater(
-        official.upload(_playlist()),
-        _shareError('unavailable'),
-      );
-
-      expect(urls, ['$gateway/api/p']);
-    });
   });
 
   group('parseId', () {
@@ -226,6 +159,173 @@ void main() {
     test('service exposes the configured host', () {
       expect(service.baseHost, 'share.test');
       expect(PlaylistShareService(dio: dio, baseUrl: '').baseHost, isNull);
+    });
+  });
+
+  group('production routing', () {
+    late List<RequestOptions> requests;
+
+    setUp(() {
+      service = PlaylistShareService(dio: dio, baseUrl: '$_gateway/');
+      requests = [];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            // The mock adapter recalculates Content-Length as if gzip were text.
+            requests.add(options.copyWith(headers: Map.of(options.headers)));
+            handler.next(options);
+          },
+        ),
+      );
+    });
+
+    test('origins match the Worker and gateway deployment', () {
+      final config = File('share-server/wrangler.jsonc').readAsStringSync();
+      expect(config, contains('"PUBLIC_BASE_URL": "$_gateway"'));
+      final spec = File('share-server/gateway.yaml').readAsStringSync();
+      expect(spec, contains('url: $_worker/api/p/{id}'));
+      expect(spec, contains('url: $_worker/api/genius/search'));
+      final proxy = File(
+        'share-server/upload-proxy/index.js',
+      ).readAsStringSync();
+      expect(proxy, contains('"$_worker/api/p"'));
+    });
+
+    for (final type in [
+      DioExceptionType.cancel,
+      DioExceptionType.badCertificate,
+    ]) {
+      test('does not retry $type', () async {
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (o, h) {
+              h.reject(DioException(requestOptions: o, type: type));
+            },
+          ),
+        );
+        await expectLater(service.fetch(_id), _shareError('Could not reach'));
+        expect(requests.single.path, '$_gateway/api/p/$_id');
+      });
+    }
+
+    test('rejects a foreign share URL even after successful upload', () async {
+      adapter.onPost(
+        '$_gateway/api/p',
+        (s) => s.reply(201, {'url': 'https://other.example/p/$_id'}),
+        data: Matchers.any,
+      );
+      await expectLater(
+        service.upload(_playlist()),
+        _shareError('invalid response'),
+      );
+      expect(requests.single.path, '$_gateway/api/p');
+    });
+
+    test('replays the same gzip once and publishes a gateway link', () async {
+      adapter.onPost(
+        '$_gateway/api/p',
+        (s) => s.reply(502, {'error': 'Bad gateway'}),
+        data: Matchers.any,
+      );
+      adapter.onPost(
+        '$_worker/api/p',
+        (s) => s.reply(201, {'id': _id, 'url': '$_worker/p/$_id'}),
+        data: Matchers.any,
+      );
+
+      final link = await service.upload(_playlist());
+      expect(link.url.toString(), '$_gateway/p/$_id');
+      expect(requests.map((r) => r.path), [
+        '$_gateway/api/p',
+        '$_worker/api/p',
+      ]);
+      expect(requests.last.data, requests.first.data);
+      expect(requests.first.data, _snapshot());
+      for (final request in requests) {
+        expect(request.contentType, 'application/gzip');
+        expect(
+          request.headers[Headers.contentLengthHeader],
+          _snapshot().length,
+        );
+      }
+    });
+
+    test('uses the gateway again after a connection failure', () async {
+      var offline = true;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            if (offline && o.path.startsWith(_gateway)) {
+              offline = false;
+              return h.reject(
+                DioException.connectionError(
+                  requestOptions: o,
+                  reason: 'offline',
+                ),
+              );
+            }
+            h.next(o);
+          },
+        ),
+      );
+      for (final base in [_gateway, _worker]) {
+        adapter.onGet('$base/api/p/$_id', (s) => s.reply(200, _snapshot()));
+      }
+      expect((await service.fetch(_id)).name, 'Road trip');
+      expect((await service.fetch(_id)).name, 'Road trip');
+      expect(requests.map((r) => r.path), [
+        '$_gateway/api/p/$_id',
+        '$_worker/api/p/$_id',
+        '$_gateway/api/p/$_id',
+      ]);
+    });
+
+    test('returns the final error without a retry loop', () async {
+      for (final base in [_gateway, _worker]) {
+        adapter.onGet('$base/api/p/$_id', (s) => s.reply(504, []));
+      }
+      await expectLater(service.fetch(_id), _shareError('504'));
+      expect(requests, hasLength(2));
+    });
+
+    for (final status in [400, 401, 403, 404, 413, 429, 503]) {
+      test(
+        'does not retry HTTP $status with backoff or client errors',
+        () async {
+          adapter.onPost(
+            '$_gateway/api/p',
+            (s) => s.reply(
+              status,
+              {},
+              headers: {
+                'content-type': ['application/json'],
+                if (status == 503) 'retry-after': ['60'],
+              },
+            ),
+            data: Matchers.any,
+          );
+          final message = switch (status) {
+            404 => 'not found',
+            413 => 'too large',
+            429 => 'Too many',
+            503 => 'temporarily unavailable',
+            _ => '($status)',
+          };
+          await expectLater(service.upload(_playlist()), _shareError(message));
+          expect(requests.single.path, '$_gateway/api/p');
+        },
+      );
+    }
+
+    test('a custom server never forwards playlists to production', () async {
+      final custom = PlaylistShareService(dio: dio, baseUrl: _base);
+      adapter.onPost(
+        '$_base/api/p',
+        (s) => s.reply(502, {}),
+        data: Matchers.any,
+      );
+      await expectLater(custom.upload(_playlist()), _shareError('502'));
+      expect(requests.single.path, '$_base/api/p');
     });
   });
 

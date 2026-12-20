@@ -1,12 +1,7 @@
 // lib/ui/pages/settings_page.dart
 //
 // Экран настроек в тёмной теме:
-//  - Header: кнопка «Назад» (chevron_left_rounded в круглом тёмно-сером
-//    контейнере) слева + заголовок «Settings» (28px) в той же строке —
-//    чтобы заголовок не «уплывал» за нижнюю границу тулбара.
-//  - Список из 4 кликабельных разделов (ListTile), каждый ведёт на
-//    ОТДЕЛЬНУЮ страницу через Navigator.push: Appearance, Cache, Backup,
-//    About (шторки больше не используются).
+//  - Шапка и список разделов, каждый ведёт на отдельную страницу.
 //  - Мини-плеер (NowPlayingOverlay) закреплён внизу, как на остальных
 //    страницах (скрыт на десктопе — там свою панель рисует
 //    DesktopPlayerBar).
@@ -17,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../../l10n/l10n.dart';
-import '../widgets/back_button.dart';
+import '../widgets/settings_app_bar.dart';
 import '../effects/page_entrance.dart';
 import '../desktop/desktop_layout.dart';
 import '../widgets/now_playing_overlay.dart';
@@ -42,19 +37,11 @@ class SettingsPage extends ConsumerWidget {
           Scaffold(
             backgroundColor: colors.background,
             // ── Верхняя панель ──
-            appBar: AppBar(
-              backgroundColor: colors.background,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              toolbarHeight: 132,
-              automaticallyImplyLeading: false,
-              titleSpacing: 0,
-              title: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
-                child: _PageHeader(colors: colors),
-              ),
+            appBar: settingsAppBar(
+              context,
+              colors: colors,
+              title: context.l10n.settingsTitle,
             ),
-            // ── Список разделов ──
             body: LayoutBuilder(
               builder: (context, c) => Align(
                 alignment: Alignment.topCenter,
@@ -66,10 +53,7 @@ class SettingsPage extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.only(
                       top: 0,
-                      bottom:
-                          8 +
-                          NowPlayingOverlay.miniHeight +
-                          MediaQuery.of(context).padding.bottom,
+                      bottom: 8 + NowPlayingOverlay.bottomSpace(context),
                     ),
                     children: [
                       _SectionTile(
@@ -155,43 +139,6 @@ class SettingsPage extends ConsumerWidget {
           if (!isDesktop) const NowPlayingOverlay(),
         ],
       ),
-    );
-  }
-}
-
-// =====================================================================
-//  PAGE HEADER (кнопка «Назад» + заголовок в одну строку)
-// =====================================================================
-
-class _PageHeader extends StatelessWidget {
-  const _PageHeader({required this.colors});
-
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (Navigator.of(context).canPop()) ...[
-          SizedBox(
-            width: 60,
-            height: 60,
-            child: CircleBackButton(colors: colors),
-          ),
-          const SizedBox(height: 16),
-        ],
-        Text(
-          context.l10n.settingsTitle,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 32,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0,
-          ),
-        ),
-        const SizedBox(height: 48), // ← отступ между Settings и списком
-      ],
     );
   }
 }

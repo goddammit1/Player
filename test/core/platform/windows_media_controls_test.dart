@@ -1,6 +1,8 @@
 // Канал системных медиаконтролов Windows: метаданные и состояние уходят в
 // натив, кнопки флайаута управляют ядром очереди.
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/platform/windows_media_controls.dart';
@@ -92,10 +94,12 @@ void main() {
 
   test('local artwork is sent as a file path', () async {
     await engine.setQueue([track('a')]);
-    await engine.updateCustomArtwork('a', r'C:\covers\a.png');
+    // Uri.file and toFilePath both use the host OS's path syntax.
+    final path = Platform.isWindows ? r'C:\covers\a.png' : '/covers/a.png';
+    await engine.updateCustomArtwork('a', path);
     await settle();
     final update = calls.lastWhere((c) => c.method == 'update');
-    expect((update.arguments as Map)['artwork'], r'C:\covers\a.png');
+    expect((update.arguments as Map)['artwork'], path);
   });
 
   test('flyout buttons drive the player', () async {

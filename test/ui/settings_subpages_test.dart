@@ -12,6 +12,7 @@
 //   - PackageInfo.setMockInitialValues → AboutPage читает версию приложения.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -22,19 +23,32 @@ import 'package:just_audio/just_audio.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rxdart/rxdart.dart';
 
+import 'package:player/core/build_flags.dart';
+import 'package:player/core/license_catalog.dart';
 import 'package:player/core/network/network_proxy_repository.dart';
 import 'package:player/core/network/proxy_settings.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
 import 'package:player/models/track.dart';
 import 'package:player/ui/pages/about_page.dart';
+import 'package:player/ui/pages/about/about_cards.dart';
 import 'package:player/ui/pages/appearance/appearance_bottom_nav.dart';
+import 'package:player/ui/pages/appearance/appearance_components.dart';
 import 'package:player/ui/pages/appearance_page.dart';
 import 'package:player/ui/pages/backup_page.dart';
+import 'package:player/ui/pages/licenses_page.dart';
 import 'package:player/ui/pages/network_page.dart';
 import 'package:player/ui/pages/settings_page.dart';
 
 import '../setup/test_harness.dart';
+
+/// Видимость кнопки «Check for updates»: то же условие, что в AboutPage
+/// (`dart:io Platform`, на которое `debugDefaultTargetPlatformOverride` не
+/// влияет) плюс отсутствие store-сборки. Ожидания тестов используют его,
+/// чтобы прогон на macOS/Linux не падал.
+final bool _updateButtonVisible =
+    !isStoreBuild &&
+    (Platform.isAndroid || Platform.isIOS || Platform.isWindows);
 
 /// Минимальный фейковый плеер. Новые страницы не читают его напрямую, но
 /// animatedPaletteProvider → currentPaletteProvider слушает mediaItem-поток
@@ -265,7 +279,23 @@ class _DelayedActionRepository extends _FakeNetworkProxyRepository {
 }
 
 void main() {
-  TestHarness.ensureInitialized();
+  TestHarness.ensureInitialized(noIsolate: true);
+
+  setUpAll(() async {
+    // Каталог лицензий грузится настоящим async (rootBundle + compute):
+    // в FakeAsync-зоне testWidgets он не завершится, поэтому — в setUpAll.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // В тестовом LicenseRegistry нет Flutter NOTICES, поэтому без этой
+    // записи транзитивных пакетов не было бы вовсе и секция Transitive
+    // dependencies не отрисовалась бы. `characters` — реальный
+    // transitive-пакет из pubspec.lock.
+    LicenseRegistry.addLicense(() async* {
+      yield LicenseEntryWithLineBreaks(const [
+        'characters',
+      ], 'Copyright (c) 2016 The Dart project authors. MIT License.');
+    });
+    await LicenseCatalog.load();
+  });
 
   setUp(() async {
     PackageInfo.setMockInitialValues(
@@ -316,15 +346,224 @@ void main() {
       expect(find.text('Import everything'), findsOneWidget);
     });
 
-    testWidgets('AboutPage renders title and version tile', (tester) async {
+    testWidgets('AboutPage renders hero, update button and sections', (
+      tester,
+    ) async {
       await tester.pumpWidget(wrap(const AboutPage()));
       await tester.pumpAndSettle();
 
       expect(find.byType(AboutPage), findsOneWidget);
-      expect(find.text('About'), findsOneWidget);
+      // Заголовок страницы — только в AppBar: нижней пилюли навигации нет.
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('About')),
+        findsOneWidget,
+      );
+      expect(find.byType(AppearanceBottomNav), findsNothing);
+
+      // Hero: название из PackageInfo.appName (мок) и версия.
+      expect(find.text('Player'), findsOneWidget);
+
+      // Кнопка-акцент проверки обновлений: показ зависит от хоста, как в
+      // AboutPage (dart:io Platform, а не debugDefaultTargetPlatformOverride).
+      expect(
+        find.byType(AppearanceEditPlayerButton),
+        _updateButtonVisible ? findsOneWidget : findsNothing,
+      );
+
+      // У кнопки обновлений chevron'а нет (действие без перехода),
+      // у строки лицензий — есть (открывает LicensesPage).
+      if (_updateButtonVisible) {
+        expect(
+          find.descendant(
+            of: find.byType(AppearanceEditPlayerButton),
+            matching: find.byIcon(Icons.chevron_right_rounded),
+          ),
+          findsNothing,
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Open-source licenses'),
+            matching: find.byType(AboutRow),
+          ),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Source code'),
+            matching: find.byType(AboutRow),
+          ),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsNothing,
+      );
+
+      // Все прежние пункты на месте (в порядке секций Links → Details).
+      expect(find.text('Links'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
+      expect(find.text('Source code'), findsOneWidget);
+      expect(find.text('Open-source licenses'), findsOneWidget);
+      expect(find.text('Report Issue'), findsOneWidget);
       // Плитка версии на месте (точный текст зависит от mock buildNumber,
       // поэтому проверяем только саму плитку).
       expect(find.text('Version'), findsOneWidget);
+      expect(find.text('Diagnostic logs'), findsOneWidget);
+      expect(find.text('Disclaimer'), findsOneWidget);
+
+      // Порядок на экране: кнопка обновлений → Links → Details.
+      final links = tester.getTopLeft(find.text('Links')).dy;
+      final details = tester.getTopLeft(find.text('Details')).dy;
+      if (_updateButtonVisible) {
+        expect(
+          tester.getTopLeft(find.text('Check for updates')).dy,
+          lessThan(links),
+        );
+      }
+      expect(links, lessThan(details));
+      expect(tester.getTopLeft(find.text('Source code')).dy, lessThan(details));
+      expect(tester.getTopLeft(find.text('Version')).dy, greaterThan(details));
+    });
+
+    testWidgets('AboutPage License row opens LicensesPage', (tester) async {
+      await tester.pumpWidget(wrap(const AboutPage()));
+      await tester.pumpAndSettle();
+
+      final license = find.text('Open-source licenses');
+      await tester.ensureVisible(license);
+      await tester.pumpAndSettle();
+      await tester.tap(license);
+      // Экран лицензий грузит каталог лицензий асинхронно (до этого виден
+      // спиннер), поэтому ограниченные pump'ы, а не pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(LicensesPage), findsOneWidget);
+    });
+
+    testWidgets('LicensesPage has no header actions and filters packages', (
+      tester,
+    ) async {
+      // Высокий вьюпорт: все 47+ строк и переключатель построены без скролла.
+      tester.view.physicalSize = const Size(800, 4200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrap(const LicensesPage()));
+      await tester.pumpAndSettle();
+
+      // Поиск перенесён в AppBar (как в Downloads); крупного заголовка нет.
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(TextField),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Licenses'), findsNothing);
+
+      // Шапки с действиями больше нет: остались только поиск и секции.
+      expect(find.text('Source code'), findsNothing);
+      expect(find.text('Report issue'), findsNothing);
+      expect(find.byIcon(Icons.code_rounded), findsNothing);
+
+      // GPL-3.0 — обычная секция (kind-чипы строк дают такой же текст).
+      expect(
+        find.widgetWithText(AppearanceSectionLabel, 'GPL-3.0'),
+        findsOneWidget,
+      );
+      expect(find.text('Application libraries'), findsOneWidget);
+
+      // Скрытая секция: строка-переключатель, ленивый список под ней.
+      // В тестовом каталоге транзитивный пакет один — `characters`.
+      expect(find.text('Transitive dependencies'), findsOneWidget);
+      expect(find.text('Show more'), findsOneWidget);
+      expect(find.text('characters'), findsNothing);
+
+      await tester.tap(find.text('Transitive dependencies'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
+      expect(find.text('characters'), findsOneWidget);
+
+      await tester.tap(find.text('Transitive dependencies'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show more'), findsOneWidget);
+      expect(find.text('characters'), findsNothing);
+
+      // Поиск фильтрует строки: остаётся только совпадение, секция
+      // приложения (Player) скрывается.
+      final firstLibrary = LicenseCatalog.cached!.appLibraries.first.name;
+      await tester.enterText(find.byType(TextField), firstLibrary);
+      await tester.pumpAndSettle();
+      // find.text() захватил бы и текст в поле поиска — берём только Text.
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Text && widget.data == firstLibrary,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Player'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'zzz-not-a-package');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nothing matches'), findsOneWidget);
+    });
+
+    testWidgets('AboutPage stays readable at 320x800 and 200% text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(wrap(const AboutPage()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Длинный контент остаётся доступным скроллом, без переполнений.
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AboutPage on desktop stacks both sections in one scroll', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      try {
+        await tester.pumpWidget(wrap(const AboutPage()));
+        await tester.pumpAndSettle();
+
+        // Десктоп: без нижней пилюли, обе секции одним скроллом.
+        expect(find.byType(AppearanceBottomNav), findsNothing);
+        expect(find.byType(SingleChildScrollView), findsOneWidget);
+        expect(find.text('Links'), findsOneWidget);
+        expect(find.text('Details'), findsOneWidget);
+        expect(
+          find.text('Check for updates'),
+          _updateButtonVisible ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('Version'), findsOneWidget);
+        expect(find.text('Source code'), findsOneWidget);
+        // Порядок секций тот же, что на мобильном.
+        expect(
+          tester.getTopLeft(find.text('Links')).dy,
+          lessThan(tester.getTopLeft(find.text('Details')).dy),
+        );
+      } finally {
+        // Инварианты Flutter проверяют debug-переменные до tearDown.
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     testWidgets('NetworkPage renders proxy options', (tester) async {

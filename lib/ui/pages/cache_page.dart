@@ -14,6 +14,7 @@ import '../../core/youtube_cache.dart';
 import '../../sources/artwork_provider.dart';
 import '../../sources/soulseek_platform_channel.dart';
 import '../desktop/desktop_layout.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/byte_format.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n.dart';
@@ -299,47 +300,16 @@ class _CachePageState extends ConsumerState<CachePage> {
 
     return Scaffold(
       backgroundColor: colors.background,
-      appBar: AppBar(
-        backgroundColor: colors.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        toolbarHeight: 132, // ← было 134
-        automaticallyImplyLeading: false,
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            64,
-            16,
-            8,
-          ), // ← было 16,16,16,8
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (Navigator.of(context).canPop())
-                _CircleButton(
-                  icon: Icons.chevron_left_rounded,
-                  onTap: () => Navigator.of(context).maybePop(),
-                  colors: colors,
-                ),
-              const SizedBox(height: 16),
-              Text(
-                context.l10n.cacheTitle,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 48), // ← добавить
-            ],
-          ),
-        ),
+      appBar: settingsAppBar(
+        context,
+        colors: colors,
+        title: context.l10n.cacheTitle,
         actions: [
           IconButton(
             icon: Icon(Icons.refresh_rounded, color: colors.textSecondary),
+            tooltip: MaterialLocalizations.of(
+              context,
+            ).refreshIndicatorSemanticLabel,
             onPressed: _refreshStats,
           ),
         ],
@@ -639,18 +609,19 @@ class _CachePageState extends ConsumerState<CachePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowSpacing: 4,
             children: [
-              Expanded(
-                child: Text(
-                  title == null
-                      ? context.l10n.sizeLimit
-                      : context.l10n.sizeLimitFor(title),
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
+              Text(
+                title == null
+                    ? context.l10n.sizeLimit
+                    : context.l10n.sizeLimitFor(title),
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               Text(
@@ -712,7 +683,8 @@ class _CachePageState extends ConsumerState<CachePage> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 52,
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: Colors.redAccent.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
@@ -726,12 +698,15 @@ class _CachePageState extends ConsumerState<CachePage> {
             children: [
               Icon(icon, color: Colors.redAccent, size: 20),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: Colors.redAccent,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.redAccent,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -786,39 +761,6 @@ class _LimitChip extends StatelessWidget {
               fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// =====================================================================
-//  КРУГЛАЯ КНОПКА 60×60
-// =====================================================================
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.icon,
-    required this.onTap,
-    required this.colors,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final AppColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: colors.elevated,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(icon, color: colors.textPrimary, size: 28),
         ),
       ),
     );

@@ -12,6 +12,7 @@ import 'package:just_audio/just_audio.dart' show LoopMode;
 
 import 'package:player/core/mobile_player/player_layout.dart';
 import 'package:player/core/mobile_player/player_layout_solver.dart';
+import 'package:player/core/mobile_player/player_zone_layout.dart';
 import 'package:player/core/lyrics/lyrics_providers.dart';
 import 'package:player/core/player_service_interface.dart';
 import 'package:player/core/providers.dart';
@@ -2290,6 +2291,111 @@ void main() {
     await tester.pump();
     expect(toggles, 1);
   });
+
+  testWidgets(
+    'transport row expands on press in a custom scene, for every preset',
+    (tester) async {
+      // Раскрытие транспортной строки жило только в `PlayerControls`, поэтому
+      // любая пользовательская раскладка (и lyrics-сцена) теряла анимацию.
+      // Теперь ряд анимируется самим холстом через `PlayerTransportPress`.
+      final player = _FakePlayer();
+      final playback = _playback(player);
+      addTearDown(playback.dragFraction.dispose);
+      final queueCtrl = QueueSheetController(vsync: tester);
+      addTearDown(queueCtrl.dispose);
+
+      MobilePlayerLayout scene({
+        required bool lyrics,
+        required int preset,
+      }) {
+        final zones = PlayerZoneState.defaults(
+          lyrics: lyrics,
+        ).withPreset(PlayerZone.controls, preset);
+        return PlayerZoneComposer.compose(
+          zones,
+          const PlayerZoneMetrics(
+            contentWidth: 312,
+            availableHeight: 720,
+            dataHeight: 0,
+          ),
+          lyrics: lyrics,
+        ).layout;
+      }
+
+      Future<void> expectPressExpands({
+        required bool lyrics,
+        required int preset,
+      }) async {
+        await tester.pumpWidget(
+          _host(
+            PlayerLayoutCanvas(
+              layout: scene(lyrics: lyrics, preset: preset),
+              item: _item,
+              player: player,
+              colors: AppColors.fixed,
+              playback: playback,
+              queueCtrl: queueCtrl,
+              lyricsActive: lyrics,
+              onLyricsToggle: () {},
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final playKey = find.byKey(
+          const ValueKey('player_layout_element_play_pause'),
+        );
+        final prevKey = find.byKey(
+          const ValueKey('player_layout_element_previous'),
+        );
+        final nextKey = find.byKey(
+          const ValueKey('player_layout_element_next'),
+        );
+        final basePlay = tester.getRect(playKey).width;
+        final basePrev = tester.getRect(prevKey).width;
+        final baseNext = tester.getRect(nextKey).width;
+
+        final gesture = await tester.startGesture(tester.getCenter(playKey));
+        // Первый кадр запускает тикер, второй — доводит нажатие до конца.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          tester.getRect(playKey).width,
+          greaterThan(basePlay + 20),
+          reason: 'play expands (lyrics: $lyrics, preset: $preset)',
+        );
+        expect(
+          tester.getRect(prevKey).width,
+          lessThan(basePrev - 8),
+          reason: 'previous gives room (lyrics: $lyrics, preset: $preset)',
+        );
+        expect(
+          tester.getRect(nextKey).width,
+          lessThan(baseNext - 8),
+          reason: 'next gives room (lyrics: $lyrics, preset: $preset)',
+        );
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(playKey).width,
+          closeTo(basePlay, 1),
+          reason: 'play returns (lyrics: $lyrics, preset: $preset)',
+        );
+        expect(
+          tester.getRect(prevKey).width,
+          closeTo(basePrev, 1),
+          reason: 'previous returns (lyrics: $lyrics, preset: $preset)',
+        );
+      }
+
+      for (final lyrics in [false, true]) {
+        for (final preset in [0, 1, 2]) {
+          await expectPressExpands(lyrics: lyrics, preset: preset);
+        }
+      }
+    },
+  );
 
   testWidgets(
     'custom composition stays pinned to the bottom when the viewport grows',

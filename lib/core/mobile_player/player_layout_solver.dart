@@ -549,6 +549,8 @@ abstract final class MobilePlayerLayoutSolver {
       template: layout.template,
       elements: Map.unmodifiable(elements),
       version: layout.version,
+      independentActions: layout.independentActions,
+      zones: layout.zones,
     );
   }
 
@@ -785,6 +787,8 @@ abstract final class MobilePlayerLayoutSolver {
       template: layout.template,
       elements: Map.unmodifiable(elements),
       version: layout.version,
+      independentActions: layout.independentActions,
+      zones: layout.zones,
     );
   }
 

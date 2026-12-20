@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/artwork_helper.dart';
 import 'package:player/core/playback/queue_engine.dart';
 import 'package:player/core/repositories/track_metadata_repository.dart';
 
@@ -33,7 +34,11 @@ void main() {
   });
 
   tearDown(() async {
+    final ids = engine.trackQueue.map((track) => track.id).toSet();
     await engine.dispose();
+    // MediaItem conversion starts lazy artwork reads. Join them before
+    // removing the temporary database.
+    await Future.wait(ids.map(ArtworkHelper.getCustomArtwork));
     await TestHarness.tearDownDb();
   });
 

@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/mobile_player/player_layout.dart';
 import '../../../../core/mobile_player/player_layout_metrics.dart';
 import '../../../../core/mobile_player/player_layout_solver.dart';
+import '../../../../core/mobile_player/player_zone_layout.dart';
 import '../../../../core/player_service_interface.dart';
 import '../../../../core/providers/global_theme_provider.dart';
 import '../../../l10n/display_text.dart';
@@ -31,6 +32,7 @@ import 'player_layout_bottom_row.dart';
 import 'player_layout_elements.dart';
 import 'player_layout_playback.dart';
 import 'player_layout_track.dart';
+import '../transport_press.dart';
 
 const playerLayoutInvalidColor = Color(0xFFFF5252);
 
@@ -52,6 +54,8 @@ class PlayerLayoutCanvas extends StatefulWidget {
     this.artistKey,
     this.editable = false,
     this.snapToGrid = false,
+    this.animateLayout = false,
+    this.hiddenElements = const {},
     this.selectedIds = const {},
     this.invalid = const {},
     this.onSelect,
@@ -101,6 +105,16 @@ class PlayerLayoutCanvas extends StatefulWidget {
   /// перемещения и ручка размера.
   final bool editable;
   final bool snapToGrid;
+
+  /// Анимировать перестановку элементов, даже когда холст не в режиме
+  /// редактирования. Нужен редактору зон: при перетаскивании соседние зоны
+  /// уступают место плавно, как иконки на домашнем экране.
+  final bool animateLayout;
+
+  /// Элементы, которые не рисуются. Редактор прячет содержимое поднятой
+  /// зоны в базовом холсте, чтобы показать его отдельной копией под пальцем.
+  final Set<MobilePlayerElementId> hiddenElements;
+
   final Set<MobilePlayerElementId> selectedIds;
   final Set<MobilePlayerElementId> invalid;
   final ValueChanged<MobilePlayerElementId>? onSelect;
@@ -176,7 +190,8 @@ class PlayerLayoutCanvas extends StatefulWidget {
   State<PlayerLayoutCanvas> createState() => _PlayerLayoutCanvasState();
 }
 
-class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
+class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
+    with TickerProviderStateMixin {
   Offset _dragAccum = Offset.zero;
   PlayerElementPlacement? _dragStartPlacement;
   Rect? _dragStartFrame;
@@ -196,6 +211,13 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
   final ScrollController _scroll = ScrollController();
   double? _lyricsScrollRestore;
   double _hiddenLyricsTop = 0;
+
+  /// Анимация раскрытия транспортной строки — та же, что в живом
+  /// `PlayerControls`. Без неё любой нестандартный стиль зоны controls
+  /// (и lyrics-сцена) терял анимацию нажатия.
+  late final PlayerTransportPress _transport = PlayerTransportPress(
+    vsync: this,
+  );
 
   bool get _usesHiddenLyrics =>
       widget.lyricsChild != null &&
@@ -313,9 +335,27 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _transport.configure(context);
+  }
+
+  @override
   void dispose() {
+    _transport.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _setTransportPressed(MobilePlayerElementId id, bool pressed) {
+    final target = switch (id) {
+      MobilePlayerElementId.previous => TransportPressTarget.previous,
+      MobilePlayerElementId.playPause => TransportPressTarget.playPause,
+      MobilePlayerElementId.next => TransportPressTarget.next,
+      _ => null,
+    };
+    if (target == null) return;
+    pressed ? _transport.press(target) : _transport.release(target);
   }
 
   Map<MobilePlayerElementId, double> _measureTexts(
@@ -510,13 +550,18 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
               )
             : 1.0;
 
-        Widget stack = SizedBox(
-          width: naturalWidth,
-          height: contentHeight,
-          child: Stack(
+        final contentStack = AnimatedBuilder(
+          animation: _transport.animation,
+          builder: (context, _) => Stack(
             clipBehavior: Clip.none,
             children: _buildChildren(context, geometry),
           ),
+        );
+
+        Widget stack = SizedBox(
+          width: naturalWidth,
+          height: contentHeight,
+          child: contentStack,
         );
 
         if (widget.editable) {
@@ -541,10 +586,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
             child: SizedBox(
               width: naturalWidth,
               height: contentHeight,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: _buildChildren(context, geometry),
-              ),
+              child: contentStack,
             ),
           );
         }
@@ -556,10 +598,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
             child: SizedBox(
               width: naturalWidth,
               height: contentHeight,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: _buildChildren(context, geometry),
-              ),
+              child: contentStack,
             ),
           );
         }
@@ -580,10 +619,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
                 child: SizedBox(
                   width: naturalWidth,
                   height: contentHeight,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: _buildChildren(context, geometry),
-                  ),
+                  child: contentStack,
                 ),
               ),
             ),
@@ -602,9 +638,78 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
     final rowIds = canonical == null
         ? const <MobilePlayerElementId>[]
         : playerBottomActionIds.take(3);
+    // Раскрытие транспортной строки: базовые слоты штатные 56/170/56,
+    // поэтому кнопки можно перераспределить так же, как `PlayerControls`.
+    final animateTransport =
+        !widget.editable &&
+        reference == null &&
+        widget.playback.interactive;
+    final basePrevious = animateTransport
+        ? widget.referenceFrames[MobilePlayerElementId.previous] ??
+              geometry.rectOf(MobilePlayerElementId.previous)
+        : null;
+    final basePlay = animateTransport
+        ? widget.referenceFrames[MobilePlayerElementId.playPause] ??
+              geometry.rectOf(MobilePlayerElementId.playPause)
+        : null;
+    final baseNext = animateTransport
+        ? widget.referenceFrames[MobilePlayerElementId.next] ??
+              geometry.rectOf(MobilePlayerElementId.next)
+        : null;
+
+    Rect? transportRect(MobilePlayerElementId id) {
+      final prev = basePrevious;
+      final play = basePlay;
+      final next = baseNext;
+      if (prev == null || play == null || next == null) return null;
+      final scale = prev.width <= 0
+          ? 1.0
+          : prev.width / PlayerTransportPress.sideBaseWidth;
+      final playV = _transport.play.value;
+      final prevV = _transport.previous.value;
+      final nextV = _transport.next.value;
+      final prevWidth =
+          prev.width -
+          PlayerTransportPress.sideCompressedWidth * scale * playV +
+          PlayerTransportPress.sideExpandedWidth * scale * prevV;
+      final nextWidth =
+          next.width -
+          PlayerTransportPress.sideCompressedWidth * scale * playV +
+          PlayerTransportPress.sideExpandedWidth * scale * nextV;
+      final playWidth =
+          play.width +
+          PlayerTransportPress.playExpandedWidth * scale * playV -
+          PlayerTransportPress.playSideReduction * scale * (prevV + nextV);
+      final gap = play.left - prev.right;
+      final playLeft = prev.left + prevWidth + gap;
+      final nextLeft = playLeft + playWidth + gap;
+      return switch (id) {
+        MobilePlayerElementId.previous => Rect.fromLTWH(
+          prev.left,
+          prev.top,
+          prevWidth,
+          prev.height,
+        ),
+        MobilePlayerElementId.playPause => Rect.fromLTWH(
+          playLeft,
+          prev.top,
+          playWidth,
+          prev.height,
+        ),
+        MobilePlayerElementId.next => Rect.fromLTWH(
+          nextLeft,
+          prev.top,
+          nextWidth,
+          prev.height,
+        ),
+        _ => null,
+      };
+    }
+
     PlayerElementFrame? frameOf(MobilePlayerElementId id) {
-      final rect = widget.referenceFrames[id] ?? geometry.rectOf(id);
+      var rect = widget.referenceFrames[id] ?? geometry.rectOf(id);
       if (rect == null) return null;
+      rect = transportRect(id) ?? rect;
       final actual = widget.editable && rowIds.contains(id)
           ? Rect.fromCenter(
               center: rect.center,
@@ -666,10 +771,13 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
       );
     }
     final guideRects = <MobilePlayerElementId, Rect>{};
-    final duration = widget.editable && !_gestureActive
+    final duration = widget.animateLayout || (widget.editable && !_gestureActive)
         ? _reflowDuration
         : Duration.zero;
-    if (canonical != null && reference == null) {
+    final hideBottomRow = widget.hiddenElements.contains(
+      MobilePlayerElementId.repeat,
+    );
+    if (canonical != null && reference == null && !hideBottomRow) {
       children.add(
         AnimatedPositioned(
           key: const ValueKey('player_layout_bottom_row_position'),
@@ -706,6 +814,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
       }
     }
     for (final id in order) {
+      if (widget.hiddenElements.contains(id)) continue;
       final frame = frameOf(id);
       if (frame == null) continue;
       final occupied = occupiedRectOf(id, frame.rect);
@@ -726,7 +835,16 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           ? _buildBottomRow(frame.width, includePill: false, includeMore: true)
           : authoredStock
           ? _buildBottomRow(frame.width, height: frame.height, action: id)
-          : _buildElement(context, id, placement, geometry, frame.rect);
+          : _buildElement(
+              context,
+              id,
+              placement,
+              geometry,
+              frame.rect,
+              onPressedChanged: animateTransport
+                  ? (pressed) => _setTransportPressed(id, pressed)
+                  : null,
+            );
 
       Widget content = element;
       if (specFor(id).kind == MobilePlayerElementKind.control &&
@@ -1116,15 +1234,20 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
       widget.layout.usesStockNavigation(id) ||
       (id == MobilePlayerElementId.playPause &&
           widget.layout.template == MobilePlayerLayoutTemplate.current &&
-          widget.layout[id].variant == PlayerElementVariants.playCapsule);
+          widget.layout[id].variant == PlayerElementVariants.playCapsule) ||
+      ((id == MobilePlayerElementId.previous ||
+              id == MobilePlayerElementId.next ||
+              id == MobilePlayerElementId.playPause) &&
+          PlayerZoneComposer.usesStockTransport(widget.layout));
 
   Widget _buildElement(
     BuildContext context,
     MobilePlayerElementId id,
     PlayerElementPlacement placement,
     MobilePlayerLayoutGeometry geometry,
-    Rect frame,
-  ) {
+    Rect frame, {
+    ValueChanged<bool>? onPressedChanged,
+  }) {
     final lyrics = widget.layout[MobilePlayerElementId.lyricsPanel].visible;
     switch (id) {
       case MobilePlayerElementId.artwork:
@@ -1243,6 +1366,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           playback: widget.playback,
           colors: widget.colors,
           stockShape: _usesStockTransportSurface(id),
+          onPressedChanged: onPressedChanged,
         );
       case MobilePlayerElementId.playPause:
         return PlayerLayoutPlayPause(
@@ -1251,6 +1375,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           playback: widget.playback,
           colors: widget.colors,
           stockShape: _usesStockTransportSurface(id),
+          onPressedChanged: onPressedChanged,
         );
       case MobilePlayerElementId.next:
         return PlayerLayoutNavButton(
@@ -1260,6 +1385,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas> {
           playback: widget.playback,
           colors: widget.colors,
           stockShape: _usesStockTransportSurface(id),
+          onPressedChanged: onPressedChanged,
         );
       case MobilePlayerElementId.repeat:
         return PlayerLayoutRepeatButton(

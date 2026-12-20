@@ -17,7 +17,7 @@ import '../../l10n/l10n.dart';
 import '../../sources/muzmo_source.dart';
 import '../../sources/source_registry.dart';
 import '../desktop/desktop_layout.dart';
-import '../widgets/back_button.dart';
+import '../widgets/settings_app_bar.dart';
 import '../widgets/now_playing_overlay.dart';
 import '../widgets/snack.dart';
 
@@ -134,35 +134,10 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       children: [
         Scaffold(
           backgroundColor: colors.background,
-          appBar: AppBar(
-            backgroundColor: colors.background,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            toolbarHeight: 132,
-            automaticallyImplyLeading: false,
-            titleSpacing: 0,
-            title: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 64, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (Navigator.of(context).canPop())
-                    CircleBackButton(colors: colors),
-                  const SizedBox(height: 16),
-                  Text(
-                    context.l10n.settingsSourcesTitle,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-                ],
-              ),
-            ),
+          appBar: settingsAppBar(
+            context,
+            colors: colors,
+            title: context.l10n.settingsSourcesTitle,
           ),
           body: LayoutBuilder(
             builder: (context, c) => Align(
@@ -193,10 +168,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     return ListView(
       padding: EdgeInsets.only(
         top: 12,
-        bottom:
-            24 +
-            NowPlayingOverlay.miniHeight +
-            MediaQuery.of(context).padding.bottom,
+        bottom: 24 + NowPlayingOverlay.bottomSpace(context),
       ),
       children: [
         Padding(
