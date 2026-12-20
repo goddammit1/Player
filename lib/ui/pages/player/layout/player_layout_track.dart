@@ -260,9 +260,12 @@ class _PlayerLayoutTrackState extends ConsumerState<PlayerLayoutTrack>
 
   @override
   Widget build(BuildContext context) {
-    final peaks = widget.trackVariant == PlayerElementVariants.trackAmplitude
+    final livePeaks = widget.trackVariant == PlayerElementVariants.trackAmplitude
         ? ref.watch(playerTrackPeaksProvider(widget.item.id)).valueOrNull
         : null;
+    final peaks = (livePeaks != null && livePeaks.isNotEmpty)
+        ? livePeaks
+        : (!widget.playback.interactive ? widget.playback.previewPeaks : null);
     return PositionBuilder(
       playback: widget.playback,
       builder: (context, position) {
@@ -397,7 +400,13 @@ class _PlayerLayoutTrackState extends ConsumerState<PlayerLayoutTrack>
                                           markerVisible: widget.markerVisible,
                                           fraction: fraction,
                                           markerAnim: _markerAnim,
-                                          dragging: _dragging || _pressed,
+                                          dragging:
+                                              _dragging ||
+                                              _pressed ||
+                                              (!widget.playback.interactive &&
+                                                  widget
+                                                      .playback
+                                                      .previewTouchMarker),
                                           colors: widget.colors,
                                           peaks: peaks,
                                           inset: _inset,

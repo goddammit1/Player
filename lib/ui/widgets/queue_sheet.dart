@@ -166,7 +166,7 @@ class QueueSheet extends ConsumerWidget {
       child: staticChild,
       builder: (context, staticChild) {
         final t = controller.value;
-        final isClosed = t <= 0.001;
+        final isClosed = controller.isClosed;
 
         // Fade содержимого: быстрый и только в самом конце сворачивания
         // (последние ~12% пути), поэтому почти не заметен.
@@ -180,43 +180,49 @@ class QueueSheet extends ConsumerWidget {
         final slideOffset = (1 - t) * closedOffset;
 
         return Positioned.fill(
-          child: IgnorePointer(
-            ignoring: isClosed,
-            child: Stack(
-              children: [
-                // ── Scrim: solid dark overlay, no blur ────────────────────
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: controller.close,
-                    onVerticalDragUpdate: (d) =>
-                        controller.drag(d.primaryDelta ?? 0, maxHeight),
-                    onVerticalDragEnd: (d) => controller.settle(
-                      d.primaryVelocity ?? 0,
-                      fromButton: false,
-                    ),
-                    child: Container(
-                      color: Colors.black.withValues(alpha: scrimOpacity),
-                    ),
-                  ),
-                ),
-
-                Positioned.fill(
-                  child: Transform.translate(
-                    offset: Offset(0, slideOffset),
-                    child: Opacity(
-                      opacity: contentOpacity,
-                      child: _QueueBody(
-                        staticChild: staticChild! as _QueueStatic,
-                        controller: controller,
-                        maxHeight: maxHeight,
-                        topInset: topInset,
-                        colors: colors,
+          child: ExcludeFocus(
+            excluding: isClosed,
+            child: ExcludeSemantics(
+              excluding: isClosed,
+              child: IgnorePointer(
+                ignoring: isClosed,
+                child: Stack(
+                  children: [
+                    // ── Scrim: solid dark overlay, no blur ────────────────────
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: controller.close,
+                        onVerticalDragUpdate: (d) =>
+                            controller.drag(d.primaryDelta ?? 0, maxHeight),
+                        onVerticalDragEnd: (d) => controller.settle(
+                          d.primaryVelocity ?? 0,
+                          fromButton: false,
+                        ),
+                        child: Container(
+                          color: Colors.black.withValues(alpha: scrimOpacity),
+                        ),
                       ),
                     ),
-                  ),
+
+                    Positioned.fill(
+                      child: Transform.translate(
+                        offset: Offset(0, slideOffset),
+                        child: Opacity(
+                          opacity: contentOpacity,
+                          child: _QueueBody(
+                            staticChild: staticChild! as _QueueStatic,
+                            controller: controller,
+                            maxHeight: maxHeight,
+                            topInset: topInset,
+                            colors: colors,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
@@ -450,12 +456,17 @@ class _Header extends StatelessWidget {
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        context.l10n.queue,
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+                      child: Semantics(
+                        container: true,
+                        header: true,
+                        onDismiss: controller.close,
+                        child: Text(
+                          context.l10n.queue,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),

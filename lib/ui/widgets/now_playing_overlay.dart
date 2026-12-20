@@ -20,7 +20,12 @@ import '../desktop/desktop_layout.dart';
 import '../../core/artwork_helper.dart';
 
 class NowPlayingOverlay extends ConsumerStatefulWidget {
-  const NowPlayingOverlay({super.key, this.bottomOffset = 0, this.bottomLayer});
+  const NowPlayingOverlay({
+    super.key,
+    this.bottomOffset = 0,
+    this.bottomLayer,
+    this.pageContent,
+  });
 
   /// Дополнительный нижний отступ (например, под плавающую навигационную
   /// пилюлю страницы «Внешний вид»). Сдвигает и мини-бар, и стартовую точку
@@ -32,6 +37,9 @@ class NowPlayingOverlay extends ConsumerStatefulWidget {
   /// экран, позиционирует содержимое сам. Скрим при этом доходит до нижней
   /// кромки экрана, а не обрывается над пилюлей.
   final Widget? bottomLayer;
+
+  /// Optional page below the overlay, kept in place while the player is open.
+  final Widget? pageContent;
 
   static const double miniHeight = MorphStart.barHeight;
 
@@ -209,17 +217,38 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
     }
   }
 
+  Widget _withPageContent(Widget overlay, {required bool hasItem}) {
+    final pageContent = widget.pageContent;
+    if (pageContent == null) return overlay;
+    return Stack(
+      children: [
+        AnimatedBuilder(
+          animation: _ctrl,
+          child: pageContent,
+          builder: (context, child) {
+            // The page can still be visible and usable mid-drag.
+            final covered = hasItem && _ctrl.value == _ctrl.upperBound;
+            return ExcludeFocus(
+              excluding: covered,
+              child: ExcludeSemantics(excluding: covered, child: child),
+            );
+          },
+        ),
+        overlay,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final player = ref.watch(playerServiceProvider);
-    final colors = ref.watch(animatedPaletteProvider);
-    final animStyle = ref.watch(playerOverlayAnimationProvider);
-
     // Мобильный мини-плеер/оверлей не должен появляться на десктопе — там
     // свою панель рисует DesktopPlayerBar. Блокируем здесь глобально, а не
     // только флагами showNowPlayingOverlay на страницах: это закрывает все
     // пути рендера оверлея (например, страницы, открытые через Navigator).
-    if (isDesktop) return const SizedBox.shrink();
+    if (isDesktop) return widget.pageContent ?? const SizedBox.shrink();
+    final player = ref.watch(playerServiceProvider);
+    final colors = ref.watch(animatedPaletteProvider);
+    final animStyle = ref.watch(playerOverlayAnimationProvider);
 
     final media = MediaQuery.of(context);
     _maxHeight = media.size.height;
@@ -233,11 +262,15 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
         if (item == null) {
           // Пилюля навигации не зависит от того, играет ли трек.
           final layer = widget.bottomLayer;
-          if (layer == null) return const SizedBox.shrink();
-          return Stack(children: [Positioned.fill(child: layer)]);
+          return _withPageContent(
+            layer == null
+                ? const SizedBox.shrink()
+                : Stack(children: [Positioned.fill(child: layer)]),
+            hasItem: false,
+          );
         }
 
-        return AnimatedBuilder(
+        final overlay = AnimatedBuilder(
           animation: _ctrl,
           builder: (context, _) {
             final t = _ctrl.value.clamp(0.0, 1.0);
@@ -364,6 +397,7 @@ class _NowPlayingOverlayState extends ConsumerState<NowPlayingOverlay>
             );
           },
         );
+        return _withPageContent(overlay, hasItem: true);
       },
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -270,6 +271,12 @@ const _soulseekTrack = Track(
   },
 );
 
+class _SeededOverlayStyle extends PlayerOverlayAnimationNotifier {
+  _SeededOverlayStyle(PlayerOverlayAnimation style) {
+    state = style;
+  }
+}
+
 Future<void> _pumpApp(
   WidgetTester tester, {
   required Widget home,
@@ -279,6 +286,7 @@ Future<void> _pumpApp(
   Size size = const Size(320, 700),
   EdgeInsets? viewInsets,
   MediaItem? playingItem,
+  PlayerOverlayAnimation? overlayStyle,
   List<Playlist> playlists = const [],
   List<HistoryEntry> history = const [],
   List<String> searchHistory = const [],
@@ -299,6 +307,10 @@ Future<void> _pumpApp(
     ProviderScope(
       overrides: [
         playerServiceProvider.overrideWithValue(fakePlayer),
+        if (overlayStyle != null)
+          playerOverlayAnimationProvider.overrideWith(
+            (_) => _SeededOverlayStyle(overlayStyle),
+          ),
         if (home is NetworkPage)
           networkProxyRepositoryProvider.overrideWithValue(_DirectNetwork()),
         vibrationEnabledProvider.overrideWith(
@@ -362,6 +374,120 @@ void main() {
         .setMockStreamHandler(const EventChannel('soulseek/events'), null);
     ArtworkHelper.disableDbReadsForTesting = false;
   });
+
+  for (final style in PlayerOverlayAnimation.values) {
+    testWidgets(
+      'overlay accessibility follows player and queue: $style',
+      variant: androidVariant,
+      (tester) async {
+        await tester.runAsync(TestHarness.setUpDb);
+        addTearDown(TestHarness.tearDownDb);
+        var rootBacks = 0;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'SystemNavigator.pop') rootBacks++;
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        const item = MediaItem(id: 'a11y', title: 'Smoke track');
+        await _pumpApp(
+          tester,
+          home: const HomePage(),
+          locale: const Locale('en'),
+          size: const Size(393, 850),
+          textScale: 1,
+          playingItem: item,
+          overlayStyle: style,
+        );
+        final home = find.byType(HomePage);
+        final context = tester.element(home);
+        await tester.pumpAndSettle();
+        final l = context.l10n;
+        final search = find.semantics.byLabel(l.homeSearch);
+        bool homeCanFocus() =>
+            Focus.of(tester.element(find.text(l.homeSearch))).canRequestFocus;
+        final previous = find.semantics.byLabel(l.previousTrack);
+        final dismissQueue = find.semantics.byPredicate(
+          (node) =>
+              node.label == l.queue &&
+              node.getSemanticsData().hasAction(SemanticsAction.dismiss),
+        );
+        expect(search, findsOne);
+        expect(homeCanFocus(), isTrue);
+        expect(previous, findsNothing);
+        expect(dismissQueue, findsNothing);
+
+        await tester.tap(find.text(item.title).hitTestable().first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(search, findsOne);
+        await tester.pumpAndSettle();
+        expect(search, findsNothing);
+        expect(
+          find.byType(PlayerMorphCard),
+          style == PlayerOverlayAnimation.morphing ? findsOne : findsNothing,
+        );
+        expect(homeCanFocus(), isFalse);
+        expect(previous, findsOne);
+
+        await tester.tap(find.bySemanticsLabel(l.queue));
+        await tester.pumpAndSettle();
+        final controller = tester
+            .widget<QueueSheet>(find.byType(QueueSheet))
+            .controller;
+        expect(controller.value, QueueSheetController.partPosition);
+        expect(previous, findsNothing);
+        expect(search, findsNothing);
+        expect(dismissQueue, findsOne);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(rootBacks, 1);
+        expect(controller.value, QueueSheetController.partPosition);
+        expect(dismissQueue, findsOne);
+
+        await tester.flingFrom(
+          const Offset(192, 335),
+          const Offset(0, -235),
+          1250,
+        );
+        await tester.pumpAndSettle();
+        expect(controller.isFull, isTrue);
+        expect(previous, findsNothing);
+        expect(search, findsNothing);
+        expect(dismissQueue, findsOne);
+
+        await tester.flingFrom(
+          const Offset(192, 48),
+          const Offset(0, 200),
+          1250,
+        );
+        await tester.pumpAndSettle();
+        expect(controller.value, QueueSheetController.partPosition);
+        await tester.tapAt(const Offset(192, 72));
+        await tester.pumpAndSettle();
+        expect(controller.isClosed, isTrue);
+        expect(previous, findsOne);
+        expect(dismissQueue, findsNothing);
+        expect(search, findsNothing);
+
+        // Start on the side margin, outside the player's scrollable content.
+        await tester.timedDragFrom(
+          const Offset(6, 125),
+          const Offset(0, 560),
+          const Duration(milliseconds: 430),
+        );
+        await tester.pumpAndSettle();
+        expect(search, findsOne);
+        expect(homeCanFocus(), isTrue);
+        expect(previous, findsNothing);
+      },
+    );
+  }
 
   for (final (size, scale) in const [
     (Size(1024, 640), 1.0),

@@ -27,9 +27,14 @@ import '../../../../core/player_service_interface.dart';
 import '../../../../core/providers/global_theme_provider.dart';
 import '../../../../core/track_actions.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../../models/track.dart';
 import '../../../../sources/soulseek_models.dart';
 import '../../../l10n/display_text.dart';
+import '../../../widgets/add_to_playlist_sheet.dart';
+import '../../../widgets/lyrics_editor_sheet.dart';
 import '../../../widgets/queue_sheet.dart';
+import '../../../widgets/sleep_timer_sheet.dart';
+import '../../../widgets/track_details_sheet.dart';
 import '../../../widgets/track_settings_sheet.dart';
 import '../../player/player_interactive_artwork.dart';
 import '../../player/play_pause_icon.dart';
@@ -1381,6 +1386,307 @@ class _PlayerLayoutMoreButtonState
           );
         },
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Дополнительные кнопки действий (shuffle, sleep timer, details, ...)
+// ─────────────────────────────────────────────────────────────────────────
+
+class PlayerLayoutActionButton extends ConsumerStatefulWidget {
+  const PlayerLayoutActionButton({
+    super.key,
+    required this.id,
+    required this.variant,
+    required this.item,
+    required this.player,
+    required this.playback,
+    required this.colors,
+    this.onSyncLyrics,
+  });
+
+  final MobilePlayerElementId id;
+  final String variant;
+  final MediaItem item;
+  final PlayerServiceInterface player;
+  final PlayerLayoutPlayback playback;
+  final AppColors colors;
+  final VoidCallback? onSyncLyrics;
+
+  @override
+  ConsumerState<PlayerLayoutActionButton> createState() =>
+      _PlayerLayoutActionButtonState();
+}
+
+class _PlayerLayoutActionButtonState
+    extends ConsumerState<PlayerLayoutActionButton> {
+  bool _isCached = false;
+  bool _downloading = false;
+  StreamSubscription<String>? _cacheChangesSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _initDownloadState();
+  }
+
+  @override
+  void didUpdateWidget(PlayerLayoutActionButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id ||
+        oldWidget.id != widget.id ||
+        oldWidget.playback.interactive != widget.playback.interactive) {
+      _cacheChangesSub?.cancel();
+      _cacheChangesSub = null;
+      _isCached = false;
+      _downloading = false;
+      _initDownloadState();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cacheChangesSub?.cancel();
+    super.dispose();
+  }
+
+  void _initDownloadState() {
+    if (widget.id != MobilePlayerElementId.download ||
+        !widget.playback.interactive) {
+      return;
+    }
+    final track = PlayerConversions.trackFromExtras(widget.item);
+    _cacheChangesSub = TrackActions.cacheChanges
+        .where((id) => id == track.globalId)
+        .listen((_) => _checkCache(track));
+    unawaited(_checkCache(track));
+  }
+
+  Future<void> _checkCache(Track track) async {
+    try {
+      final status = await TrackActions.cacheStatus(track);
+      if (!mounted) return;
+      setState(() {
+        _isCached = status.isCached;
+        _downloading = status.isDownloading;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _handleTap() async {
+    final track = PlayerConversions.trackFromExtras(widget.item);
+    switch (widget.id) {
+      case MobilePlayerElementId.shuffle:
+        HapticHelper.light(ref: ref);
+        await widget.player.shuffleQueue();
+      case MobilePlayerElementId.sleepTimer:
+        HapticHelper.light(ref: ref);
+        await showSleepTimerSheet(context);
+      case MobilePlayerElementId.details:
+        HapticHelper.light(ref: ref);
+        await showTrackDetailsSheet(context, track);
+      case MobilePlayerElementId.addToPlaylist:
+        HapticHelper.light(ref: ref);
+        await showAddToPlaylistSheet(context, track);
+      case MobilePlayerElementId.editLyrics:
+        HapticHelper.light(ref: ref);
+        final result = await showLyricsEditorSheet(
+          context,
+          track: track,
+          globalId: track.globalId,
+          canSync: widget.onSyncLyrics != null,
+        );
+        if (mounted && result == LyricsEditorResult.savedAndSync) {
+          widget.onSyncLyrics?.call();
+        }
+      case MobilePlayerElementId.download:
+        HapticHelper.light(ref: ref);
+        if (_downloading) return;
+        setState(() => _downloading = true);
+        try {
+          if (_isCached) {
+            await TrackActions.deleteCache(track);
+          } else {
+            await TrackActions.download(track);
+          }
+          if (!mounted) return;
+          await _checkCache(track);
+        } catch (_) {
+          if (!mounted) return;
+          setState(() => _downloading = false);
+        }
+      default:
+        break;
+    }
+  }
+
+  IconData _iconFor({bool timerActive = false}) {
+    switch (widget.id) {
+      case MobilePlayerElementId.shuffle:
+        return Icons.shuffle_rounded;
+      case MobilePlayerElementId.sleepTimer:
+        return timerActive ? Icons.bedtime_rounded : Icons.bedtime_outlined;
+      case MobilePlayerElementId.details:
+        return Icons.info_outline_rounded;
+      case MobilePlayerElementId.addToPlaylist:
+        return Icons.playlist_add_rounded;
+      case MobilePlayerElementId.editLyrics:
+        return Icons.edit_outlined;
+      case MobilePlayerElementId.download:
+        return _isCached
+            ? Icons.download_done_rounded
+            : Icons.download_rounded;
+      default:
+        return Icons.circle_outlined;
+    }
+  }
+
+  String _labelFor(BuildContext context) {
+    final l = context.l10n;
+    switch (widget.id) {
+      case MobilePlayerElementId.shuffle:
+        return l.layoutElementShuffle;
+      case MobilePlayerElementId.sleepTimer:
+        return l.layoutElementSleepTimer;
+      case MobilePlayerElementId.details:
+        return l.layoutElementDetails;
+      case MobilePlayerElementId.addToPlaylist:
+        return l.layoutElementAddToPlaylist;
+      case MobilePlayerElementId.editLyrics:
+        return l.layoutElementEditLyrics;
+      case MobilePlayerElementId.download:
+        return l.layoutElementDownload;
+      default:
+        return widget.id.id;
+    }
+  }
+
+  Widget _buildSurface({
+    required BuildContext context,
+    required bool active,
+    required IconData icon,
+  }) {
+    final colors = widget.colors;
+    final label = _labelFor(context);
+    final pill = widget.variant == PlayerElementVariants.actionPill;
+    final outlined = widget.variant == PlayerElementVariants.actionOutlineSquare;
+    final bare = widget.variant == PlayerElementVariants.controlIconOnly;
+    final circular = widget.variant == PlayerElementVariants.actionCircle;
+
+    return Semantics(
+      button: true,
+      toggled: active ? true : null,
+      label: label,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          final side = size.shortestSide;
+          final visualWidth = bare || pill ? size.width : side;
+          final visualHeight = bare || pill ? size.height : side;
+          return _PressScale(
+            enabled: widget.playback.interactive,
+            onTap: widget.playback.interactive ? _handleTap : null,
+            child: Center(
+              child: SizedBox(
+                width: visualWidth,
+                height: visualHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: bare || outlined
+                        ? Colors.transparent
+                        : (active ? colors.elevatedHi : colors.elevated),
+                    shape: circular ? BoxShape.circle : BoxShape.rectangle,
+                    borderRadius: circular
+                        ? null
+                        : BorderRadius.circular(
+                            outlined ? 14 : visualHeight / 2,
+                          ),
+                    border: outlined
+                        ? Border.all(
+                            color: active ? colors.textPrimary : colors.outline,
+                            width: 1,
+                          )
+                        : null,
+                  ),
+                  child: Center(
+                    child: _downloading
+                        ? SizedBox(
+                            width: math.min(20, side * 0.36),
+                            height: math.min(20, side * 0.36),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.textPrimary,
+                            ),
+                          )
+                        : pill
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  icon,
+                                  size: math.min(20, side * 0.32),
+                                  color: colors.textPrimary,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Icon(
+                            icon,
+                            size: math.min(
+                              bare ? 28 : 26,
+                              side * (bare ? 0.44 : 0.42),
+                            ),
+                            color: (bare || outlined) && active
+                                ? colors.accent
+                                : colors.textPrimary,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.id == MobilePlayerElementId.sleepTimer &&
+        widget.playback.interactive) {
+      return StreamBuilder<SleepTimerMode>(
+        stream: widget.player.sleepTimerModeStream,
+        initialData: widget.player.sleepTimerMode,
+        builder: (context, snap) {
+          final active = (snap.data ?? SleepTimerMode.off) != SleepTimerMode.off;
+          return _buildSurface(
+            context: context,
+            active: active,
+            icon: _iconFor(timerActive: active),
+          );
+        },
+      );
+    }
+    return _buildSurface(
+      context: context,
+      active: widget.id == MobilePlayerElementId.download && _isCached,
+      icon: _iconFor(),
     );
   }
 }

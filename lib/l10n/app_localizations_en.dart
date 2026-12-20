@@ -2786,7 +2786,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerEditorGestureHint =>
-      'Hold a zone to move it, swipe to change its style, tap × to remove it';
+      'Tap a zone to select, tap again to edit, hold to move';
 
   @override
   String get playerEditorZonesHint => 'Tap a zone to add it to the scene';
@@ -2815,4 +2815,149 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerEditorSampleArtist => 'The Paper Lights';
+
+  @override
+  String get playerEditorZoneLyrics => 'Lyrics';
+
+  @override
+  String get playerEditorResize => 'Resize';
+
+  @override
+  String get playerEditorRemove => 'Remove';
+
+  @override
+  String get playerEditorResetSize => 'Reset size';
+
+  @override
+  String get playerEditorFocusHint =>
+      'Move button to empty space to relocate it.';
+
+  @override
+  String get playerEditorGridSnap => 'Snap to grid';
+
+  @override
+  String get playerEditorNavButtons => 'Previous / next';
+
+  @override
+  String get playerEditorTimeStyle => 'Time style';
+
+  @override
+  String get playerEditorTimeMode => 'Time display';
+
+  @override
+  String get playerEditorAlign => 'Alignment';
+
+  @override
+  String get playerEditorOverflow => 'Long title';
+
+  @override
+  String get playerEditorAutoHeight => 'Auto height';
+
+  @override
+  String get playerEditorFixedHeight => 'Fixed height';
+
+  @override
+  String get playerEditorGrowWide => 'Wider';
+
+  @override
+  String get playerEditorGrowNarrow => 'Narrower';
+
+  @override
+  String get playerEditorGrowTall => 'Taller';
+
+  @override
+  String get playerEditorGrowShort => 'Shorter';
+
+  @override
+  String get playerEditorScenePlayer => 'Player';
+
+  @override
+  String get playerEditorSceneLyrics => 'With lyrics';
+
+  @override
+  String get playerEditorSaveAsNew => 'Save as new';
+
+  @override
+  String get playerEditorPresetPills => 'Capsules';
+
+  @override
+  String get playerEditorPresetOutline => 'Outlined';
+
+  @override
+  String get playerEditorPresetCircles => 'Circles';
+
+  @override
+  String get playerEditorAddNewButtons => 'Add new buttons';
+
+  @override
+  String get playerEditorAddElements => 'Add elements';
+
+  @override
+  String get playerEditorAllButtonsAdded =>
+      'All buttons are already on the layout';
+
+  @override
+  String get playerEditorClearAll => 'Clear all zones';
+
+  @override
+  String get playerEditorEmptyCanvas => 'No zones on the layout';
+
+  @override
+  String get playerEditorAddZoneAction => 'Add zones';
+
+  @override
+  String get playerEditorMissingPlayPause =>
+      'Add the Play / pause button before saving';
+
+  @override
+  String get playerEditorMissingLyricsPanel =>
+      'Add the Lyrics zone before saving';
+
+  @override
+  String get layoutElementShuffle => 'Shuffle';
+
+  @override
+  String get layoutElementSleepTimer => 'Sleep timer';
+
+  @override
+  String get layoutElementDetails => 'Details';
+
+  @override
+  String get layoutElementAddToPlaylist => 'Add to playlist';
+
+  @override
+  String get layoutElementEditLyrics => 'Edit lyrics';
+
+  @override
+  String get layoutElementDownload => 'Download';
+
+  @override
+  String get layoutActionCircle => 'Circle';
+
+  @override
+  String get layoutActionOutlineSquare => 'Outlined square';
+
+  @override
+  String get layoutActionPill => 'Capsule';
+
+  @override
+  String get playerLayoutDamagedNotice =>
+      'The saved layout is damaged. Initial is open; other layouts are still available.';
+
+  @override
+  String playerLayoutDamagedNamed(String name) {
+    return 'Layout \"$name\" is damaged. Initial is open; other layouts are still available.';
+  }
+
+  @override
+  String get playerLayoutMissingActiveNotice =>
+      'The selected layout was not found. Initial is open.';
+
+  @override
+  String get playerLayoutUnsupportedVersion =>
+      'The saved layout uses a newer format version. Showing the default layout.';
+
+  @override
+  String get playerLayoutReadFailedNotice =>
+      'Could not read saved layouts. Initial is open.';
 }

@@ -79,7 +79,7 @@ abstract final class PlayerEditorPillMetrics {
   static const double padding = 8;
   static const double gap = 8;
   // Include the one-pixel border on both sides.
-  static const double pillHeight = 4 * button + 3 * gap + 2 * (padding + 1);
+  static const double pillHeight = 6 * button + 5 * gap + 2 * (padding + 1);
   static const double actionSize = 64;
   static const double edge = 8;
 
@@ -99,7 +99,8 @@ abstract final class PlayerEditorPillMetrics {
     if (scene.height >= pillHeight + 2 * edge) {
       return const Size(width + gap + actionSize, pillHeight);
     }
-    return const Size(groupHeight, width);
+    final maxW = math.max(width, scene.width - 2 * edge);
+    return Size(math.min(groupHeight, maxW), width);
   }
 }
 
@@ -133,9 +134,13 @@ class PlayerEditorPill extends ConsumerWidget {
     required this.canRedo,
     required this.dirty,
     required this.saving,
+    required this.snapToGrid,
+    required this.canClear,
     required this.onUndo,
     required this.onRedo,
     required this.onUndoAll,
+    required this.onToggleGrid,
+    required this.onClearAll,
     required this.onAdd,
     required this.onThemes,
     required this.onDone,
@@ -148,9 +153,13 @@ class PlayerEditorPill extends ConsumerWidget {
   final bool canRedo;
   final bool dirty;
   final bool saving;
+  final bool snapToGrid;
+  final bool canClear;
   final VoidCallback onUndo;
   final VoidCallback onRedo;
   final VoidCallback onUndoAll;
+  final VoidCallback onToggleGrid;
+  final VoidCallback onClearAll;
   final VoidCallback onAdd;
   final VoidCallback onThemes;
   final VoidCallback onDone;
@@ -159,19 +168,23 @@ class PlayerEditorPill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final horizontal = size.height == PlayerEditorPillMetrics.width;
+    final content = Flex(
+      direction: size.width > PlayerEditorPillMetrics.width
+          ? Axis.horizontal
+          : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildPill(context, ref, l10n),
+        const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
+        _buildAction(context, ref, l10n),
+      ],
+    );
     return SizedBox.fromSize(
       size: size,
-      child: Flex(
-        direction: size.width > PlayerEditorPillMetrics.width
-            ? Axis.horizontal
-            : Axis.vertical,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildPill(context, ref, l10n),
-          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
-          _buildAction(context, ref, l10n),
-        ],
-      ),
+      child: horizontal
+          ? FittedBox(fit: BoxFit.scaleDown, child: content)
+          : content,
     );
   }
 
@@ -227,6 +240,31 @@ class PlayerEditorPill extends ConsumerWidget {
             onTap: () {
               HapticHelper.light(ref: ref);
               onRedo();
+            },
+          ),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
+          _PillButton(
+            key: const Key('player_editor_pill_grid'),
+            icon: snapToGrid ? Icons.grid_on_rounded : Icons.grid_off_rounded,
+            tooltip: l10n.playerEditorGridSnap,
+            colors: colors,
+            enabled: !saving,
+            selected: snapToGrid,
+            onTap: () {
+              HapticHelper.light(ref: ref);
+              onToggleGrid();
+            },
+          ),
+          const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
+          _PillButton(
+            key: const Key('player_editor_pill_clear'),
+            icon: Icons.layers_clear_outlined,
+            tooltip: l10n.playerEditorClearAll,
+            colors: colors,
+            enabled: canClear && !saving,
+            onTap: () {
+              HapticHelper.medium(ref: ref);
+              onClearAll();
             },
           ),
           const SizedBox.square(dimension: PlayerEditorPillMetrics.gap),
@@ -314,6 +352,7 @@ class _PillButton extends StatelessWidget {
     required this.tooltip,
     required this.colors,
     required this.enabled,
+    this.selected = false,
     required this.onTap,
     this.onLongPress,
     this.semanticsActions,
@@ -327,6 +366,7 @@ class _PillButton extends StatelessWidget {
   final String tooltip;
   final AppColors colors;
   final bool enabled;
+  final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final Map<CustomSemanticsAction, VoidCallback>? semanticsActions;
@@ -338,15 +378,22 @@ class _PillButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
+      toggled: selected ? true : null,
       label: tooltip,
       customSemanticsActions: semanticsActions,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
         onLongPress: enabled ? onLongPress : null,
-        child: SizedBox(
+        child: Container(
           width: PlayerEditorPillMetrics.button,
           height: PlayerEditorPillMetrics.button,
+          decoration: selected
+              ? BoxDecoration(
+                  color: colors.elevatedHi,
+                  shape: BoxShape.circle,
+                )
+              : null,
           child: iconBuilder != null
               ? iconBuilder!(
                   enabled ? colors.textPrimary : colors.textSecondary,

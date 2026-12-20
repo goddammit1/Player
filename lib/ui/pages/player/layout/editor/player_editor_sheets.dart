@@ -17,12 +17,15 @@ import '../../../../desktop/desktop_layout.dart';
 import '../../../../effects/motion.dart';
 import '../../../../widgets/draggable_grid_sheet.dart';
 
-const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
-  crossAxisCount: 3,
-  mainAxisSpacing: 12,
-  crossAxisSpacing: 12,
-  childAspectRatio: 0.85,
-);
+SliverGridDelegate _gridDelegate(BuildContext context) {
+  final largeText = MediaQuery.textScalerOf(context).scale(18) > 24;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: largeText ? 2 : 3,
+    mainAxisSpacing: 12,
+    crossAxisSpacing: 12,
+    childAspectRatio: 0.85,
+  );
+}
 
 /// Подпись зоны сцены. Общая для сцены и шита «Зоны».
 String playerEditorZoneLabel(BuildContext context, PlayerZone zone) {
@@ -38,15 +41,18 @@ String playerEditorZoneLabel(BuildContext context, PlayerZone zone) {
       return l.playerEditorZoneSlider;
     case PlayerZone.bottom:
       return l.playerEditorZoneBottom;
+    case PlayerZone.lyricsPanel:
+      return l.playerEditorZoneLyrics;
   }
 }
 
-/// Шит «Зоны»: добавление отсутствующих на сцене зон. Уже стоящие на
-/// сцене зоны здесь не показываются — их выбирают тапом на самой сцене.
+/// Шит «Зоны»: переключение сцены и добавление отсутствующих на сцене зон.
 Future<void> showPlayerEditorZonesSheet(
   BuildContext context, {
   required List<PlayerZone> zones,
   required ValueChanged<PlayerZone> onAdd,
+  bool? lyricsScene,
+  ValueChanged<bool>? onSelectScene,
 }) {
   return showDesktopModalSheet<void>(
     context: context,
@@ -56,17 +62,21 @@ Future<void> showPlayerEditorZonesSheet(
     useSafeArea: true,
     showDragHandle: false,
     useRootNavigator: true,
-    builder: (_) => _PlayerEditorZonesSheet(zones: zones, onAdd: onAdd),
+    builder: (_) => _PlayerEditorZonesSheet(
+      zones: zones,
+      onAdd: onAdd,
+      lyricsScene: lyricsScene,
+      onSelectScene: onSelectScene,
+    ),
   );
 }
 
-/// Шит «Темы»: сохранённые раскладки и базовый конфиг. Применение
-/// конфига только загружает его в черновик редактора: запись происходит
-/// по кнопке done, поэтому back отменяет выбор темы.
+/// Шит «Темы»: сохранённые раскладки, базовый конфиг и сохранение как новой.
 Future<void> showPlayerEditorThemesSheet(
   BuildContext context, {
   required String currentConfigId,
   required Future<bool> Function(MobilePlayerLayoutConfig config) onApply,
+  Future<bool> Function(String name)? onSaveAsNew,
 }) {
   return showDesktopModalSheet<void>(
     context: context,
@@ -79,6 +89,7 @@ Future<void> showPlayerEditorThemesSheet(
     builder: (_) => _PlayerEditorThemesSheet(
       currentConfigId: currentConfigId,
       onApply: onApply,
+      onSaveAsNew: onSaveAsNew,
     ),
   );
 }
@@ -88,15 +99,23 @@ Future<void> showPlayerEditorThemesSheet(
 // ─────────────────────────────────────────────────────────────────────
 
 class _PlayerEditorZonesSheet extends ConsumerWidget {
-  const _PlayerEditorZonesSheet({required this.zones, required this.onAdd});
+  const _PlayerEditorZonesSheet({
+    required this.zones,
+    required this.onAdd,
+    this.lyricsScene,
+    this.onSelectScene,
+  });
 
   final List<PlayerZone> zones;
   final ValueChanged<PlayerZone> onAdd;
+  final bool? lyricsScene;
+  final ValueChanged<bool>? onSelectScene;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ref.watch(animatedPaletteProvider);
     final l = context.l10n;
+    final hasSceneSwitch = lyricsScene != null && onSelectScene != null;
 
     return DraggableGridSheet(
       title: l.playerEditorZones,
@@ -104,19 +123,31 @@ class _PlayerEditorZonesSheet extends ConsumerWidget {
       hint: zones.isEmpty
           ? l.playerEditorAllZonesAdded
           : l.playerEditorZonesHint,
+      footer: hasSceneSwitch
+          ? _SceneSwitchBar(
+              colors: colors,
+              lyricsScene: lyricsScene!,
+              onSelect: (lyrics) {
+                HapticHelper.light(ref: ref);
+                onSelectScene!(lyrics);
+                Navigator.of(context).pop();
+              },
+            )
+          : null,
       sliver: SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         sliver: SliverGrid.builder(
-          gridDelegate: _gridDelegate,
+          gridDelegate: _gridDelegate(context),
           itemCount: zones.length,
           itemBuilder: (context, index) {
             final zone = zones[index];
+            final label = playerEditorZoneLabel(context, zone);
             return _EditorTile(
               key: ValueKey('player_editor_zone_tile_${zone.id}'),
               colors: colors,
               icon: _zoneIcon(zone),
-              label: playerEditorZoneLabel(context, zone),
-              selected: false,
+              label: label,
+              fitSingleLine: !label.contains(' '),
               onTap: () {
                 HapticHelper.light(ref: ref);
                 onAdd(zone);
@@ -142,6 +173,113 @@ IconData _zoneIcon(PlayerZone zone) {
       return Icons.linear_scale_rounded;
     case PlayerZone.bottom:
       return Icons.tune_rounded;
+    case PlayerZone.lyricsPanel:
+      return Icons.lyrics_outlined;
+  }
+}
+
+class _SceneSwitchBar extends StatelessWidget {
+  const _SceneSwitchBar({
+    required this.colors,
+    required this.lyricsScene,
+    required this.onSelect,
+  });
+
+  final AppColors colors;
+  final bool lyricsScene;
+  final ValueChanged<bool> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SceneChip(
+              key: const Key('player_editor_scene_player'),
+              colors: colors,
+              icon: Icons.music_note_rounded,
+              label: l.playerEditorScenePlayer,
+              selected: !lyricsScene,
+              onTap: () => onSelect(false),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _SceneChip(
+              key: const Key('player_editor_scene_lyrics'),
+              colors: colors,
+              icon: Icons.lyrics_outlined,
+              label: l.playerEditorSceneLyrics,
+              selected: lyricsScene,
+              onTap: () => onSelect(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SceneChip extends StatelessWidget {
+  const _SceneChip({
+    super.key,
+    required this.colors,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppColors colors;
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? colors.elevatedHi : colors.elevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(
+          color: selected
+              ? colors.textPrimary
+              : colors.outline.withValues(alpha: 0.4),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: colors.textPrimary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -153,11 +291,13 @@ class _PlayerEditorThemesSheet extends ConsumerStatefulWidget {
   const _PlayerEditorThemesSheet({
     required this.currentConfigId,
     required this.onApply,
+    this.onSaveAsNew,
   });
 
   /// Конфиг, который открыт в черновике редактора.
   final String currentConfigId;
   final Future<bool> Function(MobilePlayerLayoutConfig config) onApply;
+  final Future<bool> Function(String name)? onSaveAsNew;
 
   @override
   ConsumerState<_PlayerEditorThemesSheet> createState() =>
@@ -178,22 +318,60 @@ class _PlayerEditorThemesSheetState
     final pending = state.byId(pendingId);
     final canApply =
         pending != null && pending.id != widget.currentConfigId && !_applying;
+    final canSaveAsNew = widget.onSaveAsNew != null && !_applying;
+
+    Widget? footer;
+    if (canApply) {
+      footer = _EditorApplyBar(
+        colors: colors,
+        label: l.playerEditorApplyLayout,
+        onPressed: () => _apply(pending),
+      );
+    } else if (canSaveAsNew) {
+      footer = Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+        child: SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton.icon(
+            key: const Key('player_editor_save_as_new'),
+            onPressed: _saveAsNew,
+            icon: Icon(
+              Icons.add_rounded,
+              color: colors.textPrimary,
+              size: 20,
+            ),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                l.playerEditorSaveAsNew,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: colors.elevatedHi, width: 1.5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return DraggableGridSheet(
       title: l.playerEditorThemes,
       colors: colors,
       hint: state.userConfigs.isEmpty ? l.playerEditorNoSavedLayouts : null,
-      footer: canApply
-          ? _EditorApplyBar(
-              colors: colors,
-              label: l.playerEditorApplyLayout,
-              onPressed: () => _apply(pending),
-            )
-          : null,
+      footer: footer,
       sliver: SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         sliver: SliverGrid.builder(
-          gridDelegate: _gridDelegate,
+          gridDelegate: _gridDelegate(context),
           itemCount: state.configs.length,
           itemBuilder: (context, index) {
             final config = state.configs[index];
@@ -245,6 +423,27 @@ class _PlayerEditorThemesSheetState
     if (!mounted) return;
     setState(() => _applying = false);
     if (applied) Navigator.of(context).pop();
+  }
+
+  Future<void> _saveAsNew() async {
+    final save = widget.onSaveAsNew;
+    if (_applying || save == null) return;
+    final colors = ref.read(animatedPaletteProvider);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _RenameLayoutDialog(
+        colors: colors,
+        initialName: context.l10n.playerEditorMyLayout,
+        title: context.l10n.playerEditorSaveAsNew,
+      ),
+    );
+    final trimmed = name?.trim() ?? '';
+    if (!mounted || trimmed.isEmpty) return;
+    setState(() => _applying = true);
+    final saved = await save(trimmed);
+    if (!mounted) return;
+    setState(() => _applying = false);
+    if (saved) Navigator.of(context).pop();
   }
 
   Future<void> _rename(MobilePlayerLayoutConfig config) async {
@@ -365,10 +564,12 @@ class _RenameLayoutDialog extends StatefulWidget {
   const _RenameLayoutDialog({
     required this.colors,
     required this.initialName,
+    this.title,
   });
 
   final AppColors colors;
   final String initialName;
+  final String? title;
 
   @override
   State<_RenameLayoutDialog> createState() => _RenameLayoutDialogState();
@@ -394,7 +595,7 @@ class _RenameLayoutDialogState extends State<_RenameLayoutDialog> {
     return AlertDialog(
       backgroundColor: colors.elevated,
       title: Text(
-        l.rename,
+        widget.title ?? l.rename,
         style: TextStyle(color: colors.textPrimary, fontSize: 16),
       ),
       content: TextField(
@@ -425,89 +626,127 @@ class _EditorTile extends StatelessWidget {
     required this.colors,
     required this.icon,
     required this.label,
-    required this.selected,
+    this.fitSingleLine = false,
+    this.selected,
     required this.onTap,
   });
 
   final AppColors colors;
   final IconData icon;
   final String label;
-  final bool selected;
+  final bool fitSingleLine;
+  final bool? selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
+    final caption = Text(
+      label,
+      maxLines: MediaQuery.textScalerOf(context).scale(18) > 24 ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    const radius = BorderRadius.all(Radius.circular(12));
+    final isTheme = selected != null;
+    final isSelected = selected == true;
+    final iconBadge = Center(
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: colors.background,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: colors.textPrimary, size: 22),
+      ),
+    );
+    final tile = Column(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: radius,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: isTheme
+                    ? Border.all(
+                        color: isSelected
+                            ? colors.accent
+                            : colors.textSecondary.withValues(alpha: 0.35),
+                        width: isSelected ? 2 : 1,
+                      )
+                    : null,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (isTheme)
+                    Ink(
+                      decoration: BoxDecoration(
+                        color: colors.elevated,
+                        borderRadius: radius,
+                      ),
+                      child: iconBadge,
+                    )
+                  else
+                    ColoredBox(color: colors.elevated, child: iconBadge),
+                  if (isSelected)
                     Container(
-                      color: colors.elevated,
+                      color: Colors.black.withValues(alpha: 0.35),
                       child: Center(
                         child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: colors.background,
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            color: Colors.black87,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(
-                            icon,
-                            color: colors.textPrimary,
+                          child: const Icon(
+                            Icons.check_rounded,
+                            color: Colors.white,
                             size: 22,
                           ),
                         ),
                       ),
                     ),
-                    if (selected)
-                      Container(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        child: Center(
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              color: Colors.black87,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.check_rounded,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 8),
+        if (fitSingleLine)
+          FittedBox(fit: BoxFit.scaleDown, child: caption)
+        else
+          caption,
+      ],
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: isTheme
+          ? Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: radius,
+                onTap: onTap,
+                excludeFromSemantics: true,
+                splashColor: colors.accent.withValues(alpha: 0.22),
+                highlightColor: colors.accent.withValues(alpha: 0.12),
+                child: tile,
+              ),
+            )
+          : GestureDetector(onTap: onTap, child: tile),
     );
   }
 }

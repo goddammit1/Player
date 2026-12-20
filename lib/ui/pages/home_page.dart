@@ -91,164 +91,116 @@ class HomePage extends ConsumerWidget {
     return PageEntrance(
       child: Scaffold(
         backgroundColor: colors.background,
-        body: Stack(
-          children: [
-            SafeArea(
-              bottom: false,
-              child: LayoutBuilder(
-                builder: (context, c) {
-                  // Десктоп: адаптивная сетка (~260px на колонку).
-                  // Мобильные платформы не затронуты — там всегда 2 колонки.
-                  final columns = isDesktop
-                      ? (c.maxWidth / 260).floor().clamp(2, 10)
-                      : 2;
-                  const spacing = 16.0;
-                  final gridWidth = math.max(
-                    0.0,
-                    (isDesktop ? math.min(c.maxWidth, 1400.0) : c.maxWidth) -
-                        32.0,
-                  );
-                  final tileWidth =
-                      (gridWidth - spacing * (columns - 1)) / columns;
-                  final textScaler = MediaQuery.textScalerOf(context);
-                  final bold = MediaQuery.boldTextOf(context);
-                  final labelPainter = TextPainter(
-                    text: TextSpan(
-                      text: context.l10n.homeAddNew,
-                      style: DefaultTextStyle.of(context).style.copyWith(
-                        fontSize: 14,
-                        fontWeight: bold ? FontWeight.bold : FontWeight.w600,
-                      ),
+        body: NowPlayingOverlay(
+          pageContent: SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                // Десктоп: адаптивная сетка (~260px на колонку).
+                // Мобильные платформы не затронуты — там всегда 2 колонки.
+                final columns = isDesktop
+                    ? (c.maxWidth / 260).floor().clamp(2, 10)
+                    : 2;
+                const spacing = 16.0;
+                final gridWidth = math.max(
+                  0.0,
+                  (isDesktop ? math.min(c.maxWidth, 1400.0) : c.maxWidth) -
+                      32.0,
+                );
+                final tileWidth =
+                    (gridWidth - spacing * (columns - 1)) / columns;
+                final textScaler = MediaQuery.textScalerOf(context);
+                final bold = MediaQuery.boldTextOf(context);
+                final labelPainter = TextPainter(
+                  text: TextSpan(
+                    text: context.l10n.homeAddNew,
+                    style: DefaultTextStyle.of(context).style.copyWith(
+                      fontSize: 14,
+                      fontWeight: bold ? FontWeight.bold : FontWeight.w600,
                     ),
-                    textDirection: Directionality.of(context),
-                    textScaler: textScaler,
-                    maxLines: 1,
-                  )..layout();
-                  final labelHeight = labelPainter.height.ceilToDouble() + 1;
-                  labelPainter.dispose();
-                  final tileHeight = math.max(
-                    tileWidth / 0.82,
-                    tileWidth + 8.0 + labelHeight,
-                  );
-                  return CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    cacheExtent: isDesktop ? null : 0.0,
-                    slivers: [
-                      if (isDesktop)
-                        const SliverConstrainedCrossAxis(
-                          maxExtent: 1400,
-                          sliver: SliverToBoxAdapter(child: _TopBar()),
-                        )
-                      else
-                        const SliverToBoxAdapter(child: _TopBar()),
-                      if (isDesktop)
-                        SliverConstrainedCrossAxis(
-                          maxExtent: 1400,
-                          sliver: SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                16,
-                                20,
-                                16,
-                              ),
-                              child: Text(
-                                context.l10n.playlistsTitle,
-                                style: TextStyle(
-                                  color: colors.textPrimary,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        SliverToBoxAdapter(
+                  ),
+                  textDirection: Directionality.of(context),
+                  textScaler: textScaler,
+                  maxLines: 1,
+                )..layout();
+                final labelHeight = labelPainter.height.ceilToDouble() + 1;
+                labelPainter.dispose();
+                final tileHeight = math.max(
+                  tileWidth / 0.82,
+                  tileWidth + 8.0 + labelHeight,
+                );
+                return CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  cacheExtent: isDesktop ? null : 0.0,
+                  slivers: [
+                    if (isDesktop)
+                      const SliverConstrainedCrossAxis(
+                        maxExtent: 1400,
+                        sliver: SliverToBoxAdapter(child: _TopBar()),
+                      )
+                    else
+                      const SliverToBoxAdapter(child: _TopBar()),
+                    if (isDesktop)
+                      SliverConstrainedCrossAxis(
+                        maxExtent: 1400,
+                        sliver: SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                context.l10n.playlistsTitle,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: colors.textPrimary,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0,
-                                ),
+                            padding: const EdgeInsets.fromLTRB(
+                              20,
+                              16,
+                              20,
+                              16,
+                            ),
+                            child: Text(
+                              context.l10n.playlistsTitle,
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0,
                               ),
                             ),
                           ),
                         ),
-                      // Scope «живого» предпросмотра перестановки: карточки
-                      // внутри читают draggingIndex/hoverIndex и плавно
-                      // разъезжаются до drop. Параметры сетки (колонки,
-                      // зазоры) должны совпадать с gridDelegate ниже.
-                      if (isDesktop)
-                        SliverConstrainedCrossAxis(
-                          maxExtent: 1400,
-                          sliver: SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-                            sliver: PlaylistReorderScope(
-                              crossAxisCount: columns,
-                              mainAxisSpacing: 16,
-                              crossAxisSpacing: 16,
-                              itemExtent: playlists.length,
-                              child: SliverGrid.builder(
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: columns,
-                                      mainAxisSpacing: 16,
-                                      crossAxisSpacing: 16,
-                                      mainAxisExtent: tileHeight,
-                                    ),
-                                itemCount: playlists.length + 1,
-                                itemBuilder: (context, i) {
-                                  if (i == playlists.length) {
-                                    return GlassScrollItem(
-                                      child: const _AddNewCard(),
-                                    );
-                                  }
-                                  final p = playlists[i];
-                                  return ReorderablePlaylistCard(
-                                    key: ValueKey('reorder_${p.id}'),
-                                    index: i,
-                                    onReorder: ref
-                                        .read(playlistRepositoryProvider)
-                                        .reorderPlaylists,
-                                    child: GlassScrollItem(
-                                      child: _PlaylistCard(
-                                        playlist: p,
-                                        colors: colors,
-                                      ),
-                                    ),
-                                  );
-                                },
+                      )
+                    else
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              context.l10n.playlistsTitle,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0,
                               ),
                             ),
                           ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            NowPlayingOverlay.bottomSpace(context) + 24,
-                          ),
+                        ),
+                      ),
+                    // Scope «живого» предпросмотра перестановки: карточки
+                    // внутри читают draggingIndex/hoverIndex и плавно
+                    // разъезжаются до drop. Параметры сетки (колонки,
+                    // зазоры) должны совпадать с gridDelegate ниже.
+                    if (isDesktop)
+                      SliverConstrainedCrossAxis(
+                        maxExtent: 1400,
+                        sliver: SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
                           sliver: PlaylistReorderScope(
-                            crossAxisCount: 2,
+                            crossAxisCount: columns,
                             mainAxisSpacing: 16,
                             crossAxisSpacing: 16,
                             itemExtent: playlists.length,
                             child: SliverGrid.builder(
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
+                                    crossAxisCount: columns,
                                     mainAxisSpacing: 16,
                                     crossAxisSpacing: 16,
                                     mainAxisExtent: tileHeight,
@@ -278,13 +230,58 @@ class HomePage extends ConsumerWidget {
                             ),
                           ),
                         ),
-                    ],
-                  );
-                },
-              ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          NowPlayingOverlay.bottomSpace(context) + 24,
+                        ),
+                        sliver: PlaylistReorderScope(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 16,
+                          crossAxisSpacing: 16,
+                          itemExtent: playlists.length,
+                          child: SliverGrid.builder(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisSpacing: 16,
+                                  crossAxisSpacing: 16,
+                                  mainAxisExtent: tileHeight,
+                                ),
+                            itemCount: playlists.length + 1,
+                            itemBuilder: (context, i) {
+                              if (i == playlists.length) {
+                                return GlassScrollItem(
+                                  child: const _AddNewCard(),
+                                );
+                              }
+                              final p = playlists[i];
+                              return ReorderablePlaylistCard(
+                                key: ValueKey('reorder_${p.id}'),
+                                index: i,
+                                onReorder: ref
+                                    .read(playlistRepositoryProvider)
+                                    .reorderPlaylists,
+                                child: GlassScrollItem(
+                                  child: _PlaylistCard(
+                                    playlist: p,
+                                    colors: colors,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
-            if (!isDesktop) const NowPlayingOverlay(),
-          ],
+          ),
         ),
       ),
     );

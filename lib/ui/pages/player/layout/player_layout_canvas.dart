@@ -80,6 +80,7 @@ class PlayerLayoutCanvas extends StatefulWidget {
     this.reference,
     this.referenceFrames = const {},
     this.gestureLayout,
+    this.rawPositions = false,
     this.padding = const EdgeInsets.symmetric(
       horizontal: MobilePlayerBounds.contentPadding,
     ),
@@ -182,6 +183,10 @@ class PlayerLayoutCanvas extends StatefulWidget {
   final Map<MobilePlayerElementId, Rect> referenceFrames;
   final MobilePlayerLayout? gestureLayout;
 
+  /// Не нормализовать верхний край и выравнивать контент от верха, чтобы
+  /// координаты совпадали с рамками редактора даже при `pinnedStartY`.
+  final bool rawPositions;
+
   /// Внешние отступы холста. В редакторе — 0 (рамка телефона задаёт
   /// собственные поля), в плеере — штатные 24 dp.
   final EdgeInsets padding;
@@ -281,8 +286,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
   /// низом — под композицией появлялась пустая полоса, и она выглядела
   /// сдвинутой вверх. Нижняя привязка держит нижний ряд на одном и том же
   /// расстоянии от края безопасной области, а лишняя высота уходит наверх.
+  bool get _useRawPositions =>
+      widget.rawPositions || (widget.layout.zones?.hasCustomPositions ?? false);
+
   Alignment get _contentAlignment =>
-      widget.layout.template == MobilePlayerLayoutTemplate.mosaic
+      widget.layout.template == MobilePlayerLayoutTemplate.mosaic ||
+          _useRawPositions
       ? Alignment.topCenter
       : Alignment.bottomCenter;
 
@@ -503,14 +512,15 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
             viewportHeight.isFinite &&
             (MediaQuery.orientationOf(context) == Orientation.landscape ||
                 viewportHeight < naturalWidth);
+        final textHeights = _measureTexts(context, contentWidth);
         final geometry = MobilePlayerLayoutSolver.solve(
           layout: widget.layout,
           contentWidth: contentWidth,
-          textHeights: _measureTexts(context, contentWidth),
+          textHeights: textHeights,
           // Во время жеста редактор рисует ровно то, что двигает палец.
           resolveCollisions: !widget.editable || !_gestureActive,
           includeHidden: widget.editable,
-          normalizeTop: !widget.editable,
+          normalizeTop: !widget.editable && !_useRawPositions,
           maxContentHeight:
               compactViewport && !_gestureActive && widget.reference == null
               ? viewportHeight
@@ -554,7 +564,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
           animation: _transport.animation,
           builder: (context, _) => Stack(
             clipBehavior: Clip.none,
-            children: _buildChildren(context, geometry),
+            children: _buildChildren(context, geometry, textHeights),
           ),
         );
 
@@ -632,6 +642,7 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
   List<Widget> _buildChildren(
     BuildContext context,
     MobilePlayerLayoutGeometry geometry,
+    Map<MobilePlayerElementId, double> textHeights,
   ) {
     final reference = widget.reference;
     final canonical = canonicalBottomRow(widget.layout, geometry.contentWidth);
@@ -643,7 +654,8 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
     final animateTransport =
         !widget.editable &&
         reference == null &&
-        widget.playback.interactive;
+        widget.playback.interactive &&
+        PlayerZoneComposer.usesStockTransportGeometry(widget.layout);
     final basePrevious = animateTransport
         ? widget.referenceFrames[MobilePlayerElementId.previous] ??
               geometry.rectOf(MobilePlayerElementId.previous)
@@ -814,7 +826,12 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
       }
     }
     for (final id in order) {
-      if (widget.hiddenElements.contains(id)) continue;
+      final hiddenByLift = widget.hiddenElements.contains(id);
+      if (hiddenByLift &&
+          !(id == MobilePlayerElementId.lyricsPanel &&
+              widget.lyricsChild != null)) {
+        continue;
+      }
       final frame = frameOf(id);
       if (frame == null) continue;
       final occupied = occupiedRectOf(id, frame.rect);
@@ -847,6 +864,22 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
             );
 
       Widget content = element;
+      final textHeight = textHeights[id];
+      if (!placement.autoHeight &&
+          textHeight != null &&
+          frame.height > 0 &&
+          textHeight > frame.height) {
+        // A fixed slot can be shorter than a line at the current font scale.
+        // Lay out at the full line height, preserving the slot's aspect ratio.
+        content = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: frame.width * textHeight / frame.height,
+            height: textHeight,
+            child: element,
+          ),
+        );
+      }
       if (specFor(id).kind == MobilePlayerElementKind.control &&
           !stockMore &&
           !authoredStock) {
@@ -859,7 +892,11 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
           child: content,
         );
       }
-      if (hidden) content = Opacity(opacity: 0.28, child: content);
+      if (hiddenByLift) {
+        content = IgnorePointer(child: Opacity(opacity: 0, child: content));
+      } else if (hidden) {
+        content = Opacity(opacity: 0.28, child: content);
+      }
       if (widget.editable) {
         content = ExcludeSemantics(child: IgnorePointer(child: content));
       }
@@ -1445,6 +1482,21 @@ class _PlayerLayoutCanvasState extends State<PlayerLayoutCanvas>
           fallbackDuration: widget.item.duration,
           colors: widget.colors,
         );
+      case MobilePlayerElementId.shuffle:
+      case MobilePlayerElementId.sleepTimer:
+      case MobilePlayerElementId.details:
+      case MobilePlayerElementId.addToPlaylist:
+      case MobilePlayerElementId.editLyrics:
+      case MobilePlayerElementId.download:
+        return PlayerLayoutActionButton(
+          id: id,
+          variant: placement.variant,
+          item: widget.item,
+          player: widget.player,
+          playback: widget.playback,
+          colors: widget.colors,
+          onSyncLyrics: widget.onSyncLyrics,
+        );
       case MobilePlayerElementId.marker:
         return const SizedBox.shrink();
     }
@@ -1648,7 +1700,7 @@ Map<MobilePlayerElementId, double> measurePlayerLayoutTextHeights({
     text: item.title,
     // The stock title scroller measures its single line before applying the
     // ambient text style. Use the same height when materializing its slot.
-    style: largeTitle
+    style: largeTitle && titlePlacement.autoHeight
         ? titleStyle
         : resolvePlayerLayoutTextStyle(context, titleStyle),
     maxWidth: largeTitle ? double.infinity : titlePlacement.w * contentWidth,

@@ -421,6 +421,19 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
     binding.ensureVisualUpdate();
   }
 
+  Widget _belowQueue(Widget child) => AnimatedBuilder(
+    animation: _queueCtrl,
+    child: child,
+    builder: (context, child) {
+      // The scrim intercepts taps even when the sheet is only partly open.
+      final covered = !_queueCtrl.isClosed;
+      return ExcludeFocus(
+        excluding: covered,
+        child: ExcludeSemantics(excluding: covered, child: child),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final player = ref.watch(playerServiceProvider);
@@ -483,38 +496,40 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
                     )
                   : Stack(
                       children: [
-                        LayoutBuilder(
-                          builder: (context, c) {
-                            final wide =
-                                isDesktop && c.maxWidth >= _wideBreakpoint;
-                            // Для post-frame сброса lyrics: флаг обновляется
-                            // в фазе раскладки, до колбэка (см. поле).
-                            _isWideLayout = wide;
-                            // Только вертикальная сцена зависит от хода
-                            // lyrics. Остальная страница (потоки, Consumer,
-                            // очередь) не должна пересобираться на кадр.
-                            final layout = Padding(
-                              padding: PlayerContent.contentInsets,
-                              child: wide
-                                  ? _buildHorizontalLayout(
-                                      c,
-                                      item,
-                                      player,
-                                      colors,
-                                    )
-                                  : AnimatedBuilder(
-                                      animation: _lyricsAnim,
-                                      builder: (context, _) =>
-                                          _buildVerticalLayout(
+                        _belowQueue(
+                          LayoutBuilder(
+                            builder: (context, c) {
+                              final wide =
+                                  isDesktop && c.maxWidth >= _wideBreakpoint;
+                              // Для post-frame сброса lyrics: флаг обновляется
+                              // в фазе раскладки, до колбэка (см. поле).
+                              _isWideLayout = wide;
+                              // Только вертикальная сцена зависит от хода
+                              // lyrics. Остальная страница (потоки, Consumer,
+                              // очередь) не должна пересобираться на кадр.
+                              final layout = Padding(
+                                padding: PlayerContent.contentInsets,
+                                child: wide
+                                    ? _buildHorizontalLayout(
+                                        c,
                                         item,
                                         player,
                                         colors,
-                                        morphAnim,
+                                      )
+                                    : AnimatedBuilder(
+                                        animation: _lyricsAnim,
+                                        builder: (context, _) =>
+                                            _buildVerticalLayout(
+                                          item,
+                                          player,
+                                          colors,
+                                          morphAnim,
+                                        ),
                                       ),
-                                    ),
-                            );
-                            return layout;
-                          },
+                              );
+                              return layout;
+                            },
+                          ),
                         ),
                         if (reference == null)
                           QueueSheet(controller: _queueCtrl, player: player),
@@ -1239,6 +1254,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
         _artSlotRadius = _customNormalActive
             ? _artworkSlotRadius(config.layout, _artSlotRect!.width)
             : null;
+      } else if (_customNormalActive && _lyricsF < 1) {
+        _artSlotRect = null;
+        _artSlotRadius = null;
       }
       if (lyricsFrame != null) {
         _smallArtSlotRect = _customLyricsActive
@@ -1247,6 +1265,9 @@ class _PlayerContentState extends ConsumerState<PlayerContent>
         _smallArtSlotRadius = _customLyricsActive
             ? _artworkSlotRadius(config.lyricsLayout, _smallArtSlotRect!.width)
             : null;
+      } else if (_customLyricsActive && _lyricsF > 0) {
+        _smallArtSlotRect = null;
+        _smallArtSlotRadius = null;
       }
       final activeSlot = _lyricsF >= 0.5 ? _smallArtSlotRect : _artSlotRect;
       if (activeSlot == null) {

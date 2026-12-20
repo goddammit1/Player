@@ -25,6 +25,8 @@ class PlayerLayoutPlayback {
     this.loopModeStream,
     this.onSeek,
     required this.dragFraction,
+    this.previewPeaks,
+    this.previewTouchMarker = false,
   });
 
   /// Снимок на момент построения: первый кадр и предпросмотр.
@@ -50,12 +52,67 @@ class PlayerLayoutPlayback {
   /// Общая для дорожки, маркера и обеих отметок времени.
   final ValueNotifier<double?> dragFraction;
 
+  /// Демонстрационная огибающая для предпросмотра `trackAmplitude` в
+  /// редакторе, пока у трека нет готового анализа громкости.
+  final List<double>? previewPeaks;
+
+  /// Показывать бегунок `markerTouchOnly` в неинтерактивном предпросмотре
+  /// редактора, чтобы стиль был виден при выборе.
+  final bool previewTouchMarker;
+
+  /// Образец амплитудной дорожки для предпросмотра в редакторе.
+  static const List<double> samplePeaks = [
+    0.22,
+    0.35,
+    0.28,
+    0.52,
+    0.74,
+    0.61,
+    0.44,
+    0.85,
+    0.92,
+    0.68,
+    0.55,
+    0.39,
+    0.63,
+    0.88,
+    0.76,
+    0.49,
+    0.31,
+    0.58,
+    0.82,
+    0.95,
+    0.79,
+    0.64,
+    0.42,
+    0.71,
+    0.86,
+    0.57,
+    0.38,
+    0.66,
+    0.90,
+    0.73,
+    0.51,
+    0.46,
+    0.77,
+    0.62,
+    0.40,
+    0.54,
+    0.36,
+    0.29,
+    0.24,
+    0.18,
+  ];
+
   static PlayerLayoutPlayback preview({
     required bool playing,
     required bool loading,
     required Duration position,
     required Duration duration,
     required LoopMode loopMode,
+    ValueNotifier<double?>? dragFraction,
+    List<double>? previewPeaks,
+    bool previewTouchMarker = false,
   }) {
     return PlayerLayoutPlayback(
       playback: PlaybackState(
@@ -68,7 +125,9 @@ class PlayerLayoutPlayback {
       duration: duration,
       loopMode: loopMode,
       interactive: false,
-      dragFraction: ValueNotifier<double?>(null),
+      dragFraction: dragFraction ?? ValueNotifier<double?>(null),
+      previewPeaks: previewPeaks,
+      previewTouchMarker: previewTouchMarker,
     );
   }
 }

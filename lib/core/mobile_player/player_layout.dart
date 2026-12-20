@@ -54,7 +54,13 @@ enum MobilePlayerElementId {
   marker('marker'),
   elapsed('elapsed'),
   remaining('remaining'),
-  lyricsPanel('lyrics_panel');
+  lyricsPanel('lyrics_panel'),
+  shuffle('shuffle'),
+  sleepTimer('sleep_timer'),
+  details('details'),
+  addToPlaylist('add_to_playlist'),
+  editLyrics('edit_lyrics'),
+  download('download');
 
   const MobilePlayerElementId(this.id);
 
@@ -116,6 +122,11 @@ abstract final class PlayerElementVariants {
 
   /// Кнопки повтор/текст/очередь/ещё без подложки.
   static const controlIconOnly = 'icon_only';
+
+  // Дополнительные кнопки действий.
+  static const actionCircle = 'circle';
+  static const actionOutlineSquare = 'outline_square';
+  static const actionPill = 'pill';
 
   // Повтор.
   static const repeatCircle = 'circle';
@@ -442,7 +453,116 @@ const Map<MobilePlayerElementId, PlayerElementSpec> kPlayerElementSpecs = {
     supportsTimeMode: true,
     supportsAutoHeight: true,
   ),
+  MobilePlayerElementId.shuffle: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
+  MobilePlayerElementId.sleepTimer: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
+  MobilePlayerElementId.details: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
+  MobilePlayerElementId.addToPlaylist: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
+  MobilePlayerElementId.editLyrics: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
+  MobilePlayerElementId.download: PlayerElementSpec(
+    kind: MobilePlayerElementKind.control,
+    variants: [
+      PlayerElementVariants.actionCircle,
+      PlayerElementVariants.actionOutlineSquare,
+      PlayerElementVariants.actionPill,
+      PlayerElementVariants.controlIconOnly,
+    ],
+    defaultVariant: PlayerElementVariants.actionCircle,
+    minWidth: 48,
+    minHeight: 48,
+    defaultWidth: 0.25,
+    defaultHeight: 64,
+  ),
 };
+
+const List<MobilePlayerElementId> extraActionElementIds = [
+  MobilePlayerElementId.shuffle,
+  MobilePlayerElementId.sleepTimer,
+  MobilePlayerElementId.details,
+  MobilePlayerElementId.addToPlaylist,
+  MobilePlayerElementId.editLyrics,
+  MobilePlayerElementId.download,
+];
+
+const List<MobilePlayerElementId> playerButtonElementIds = [
+  MobilePlayerElementId.previous,
+  MobilePlayerElementId.playPause,
+  MobilePlayerElementId.next,
+  MobilePlayerElementId.repeat,
+  MobilePlayerElementId.lyrics,
+  MobilePlayerElementId.queue,
+  MobilePlayerElementId.more,
+  MobilePlayerElementId.shuffle,
+  MobilePlayerElementId.sleepTimer,
+  MobilePlayerElementId.details,
+  MobilePlayerElementId.addToPlaylist,
+  MobilePlayerElementId.editLyrics,
+  MobilePlayerElementId.download,
+];
 
 PlayerElementSpec specFor(MobilePlayerElementId id) => kPlayerElementSpecs[id]!;
 
@@ -626,7 +746,8 @@ class MobilePlayerLayout {
 
   PlayerElementPlacement operator [](MobilePlayerElementId id) =>
       elements[id] ??
-      (id == MobilePlayerElementId.lyricsPanel
+      (id == MobilePlayerElementId.lyricsPanel ||
+              extraActionElementIds.contains(id)
           ? specFor(id).defaultPlacement().copyWith(visible: false)
           : elements[id]!);
 
@@ -1179,6 +1300,8 @@ abstract final class MobilePlayerLayoutTemplates {
         MobilePlayerElementId.lyricsPanel: specFor(
           MobilePlayerElementId.lyricsPanel,
         ).defaultPlacement().copyWith(visible: false),
+        for (final id in extraActionElementIds)
+          id: specFor(id).defaultPlacement().copyWith(visible: false),
         ...elements,
       }),
     );

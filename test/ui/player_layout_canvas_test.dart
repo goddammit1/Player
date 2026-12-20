@@ -785,6 +785,52 @@ void main() {
     }
   });
 
+  testWidgets('fixed text slots keep whole lines at 200% text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final player = _FakePlayer();
+    final queueCtrl = QueueSheetController(vsync: tester);
+    addTearDown(queueCtrl.dispose);
+    var layout = MobilePlayerLayoutTemplates.current();
+    const labels = {
+      MobilePlayerElementId.title: 'Song',
+      MobilePlayerElementId.artist: 'Artist',
+      MobilePlayerElementId.elapsed: '00:50',
+      MobilePlayerElementId.remaining: '03:20',
+    };
+    for (final id in labels.keys) {
+      layout = layout.withElement(
+        id,
+        layout[id].copyWith(autoHeight: false, h: 16),
+      );
+    }
+    await tester.pumpWidget(
+      _host(
+        PlayerLayoutCanvas(
+          layout: layout,
+          item: _item,
+          player: player,
+          colors: AppColors.fixed,
+          playback: _playback(player),
+          queueCtrl: queueCtrl,
+          lyricsActive: false,
+          onLyricsToggle: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    for (final entry in labels.entries) {
+      final slot = find.byKey(Key('player_layout_element_${entry.key.id}'));
+      expect(tester.getSize(slot).height, 16);
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(entry.value));
+      expect(
+        paragraph.size.height,
+        greaterThanOrEqualTo(paragraph.getMaxIntrinsicHeight(paragraph.size.width)),
+        reason: entry.value,
+      );
+    }
+  });
+
   testWidgets('two-line title at 200% keeps the artist below it', (
     tester,
   ) async {

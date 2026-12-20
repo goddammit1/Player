@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,7 @@ import 'package:player/models/track.dart';
 import 'package:player/ui/pages/player/layout/editor/player_editor_pill.dart';
 import 'package:player/ui/pages/player/layout/mobile_player_editor_page.dart';
 import 'package:player/ui/pages/player/layout/player_layout_canvas.dart';
+import 'package:player/ui/pages/player/player_lyrics_panel.dart';
 
 import '../support/fake_lyrics_overrides.dart';
 
@@ -137,6 +140,35 @@ class _RecordingNotifier extends MobilePlayerLayoutNotifier {
       activeId: id,
     );
     lastConfigId = id;
+  }
+
+  @override
+  Future<String> saveAsNew(
+    String name,
+    MobilePlayerLayout layout, {
+    bool activate = false,
+    MobilePlayerLayout? lyricsLayout,
+  }) async {
+    writes++;
+    final id = 'cfg-new-$writes';
+    savedNormal = layout;
+    savedLyrics = lyricsLayout;
+    final config = MobilePlayerLayoutConfig(
+      id: id,
+      name: name.trim(),
+      layout: layout,
+      lyricsLayout: lyricsLayout,
+    );
+    state = state.copyWith(
+      configs: [...state.configs, config],
+      activeId: activate ? id : state.activeId,
+    );
+    lastConfigId = id;
+    return id;
+  }
+
+  void setNotice(MobilePlayerLayoutNotice notice, {String? name}) {
+    state = state.copyWith(notice: notice, noticeName: name);
   }
 
   @override
@@ -291,6 +323,43 @@ Future<void> _swipePreset(WidgetTester tester, PlayerZone zone) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _enterResizeMode(WidgetTester tester, PlayerZone zone) async {
+  // 1-й тап выбирает зону и сразу показывает рамку, точки и уголок размера.
+  await tester.tap(_zone(zone));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openFocusOverlay(WidgetTester tester, PlayerZone zone) async {
+  // 1-й тап выбирает зону, 2-й тап открывает фокус-оверлей.
+  await tester.tap(_zone(zone));
+  await tester.pumpAndSettle();
+  await tester.tap(_zone(zone));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _swipeFocusElement(
+  WidgetTester tester,
+  MobilePlayerElementId id, {
+  int times = 1,
+  bool left = true,
+}) async {
+  final finder = find.byKey(Key('player_editor_focus_el_${id.id}'));
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  for (var i = 0; i < times; i++) {
+    await tester.drag(finder, Offset(left ? -60 : 60, 0));
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _tapFocusOption(WidgetTester tester, String key) async {
+  final finder = find.byKey(Key(key));
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('scene geometry uses equal zone gaps', (tester) async {
     final harness = _Harness();
@@ -374,23 +443,56 @@ void main() {
     expect(controls.height - controlsContent.height, closeTo(24, 0.5));
   });
 
-  testWidgets('tap selects a zone and empty space clears it', (tester) async {
+  testWidgets('first tap selects zone, second tap opens focused editor, backdrop closes it', (
+    tester,
+  ) async {
     final harness = _Harness();
     await _openEditor(tester, harness);
 
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsNothing,
+    );
     expect(
       find.byKey(const Key('player_editor_selection_frame')),
       findsNothing,
     );
 
+    // 1-й тап: выбор зоны, без открытия меню.
     await tester.tap(_zone(PlayerZone.artwork));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('player_editor_selection_frame')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsNothing,
+    );
 
-    // Левый верх занят пилюлей, поэтому пустое место — левое поле ниже неё.
+    // 2-й тап: открытие фокус-оверлея.
+    await tester.tap(_zone(PlayerZone.artwork));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsOneWidget,
+    );
+
+    // Тап по размытому фону закрывает фокус-оверлей, не закрывая редактор.
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('player_editor_back')), findsOneWidget);
+
+    // В режиме выбора тап по пустому месту снимает рамку.
+    await _enterResizeMode(tester, PlayerZone.artwork);
+    expect(
+      find.byKey(const Key('player_editor_selection_frame')),
+      findsOneWidget,
+    );
     await tester.tapAt(const Offset(4, 500));
     await tester.pumpAndSettle();
     expect(
@@ -564,7 +666,7 @@ void main() {
     final harness = _Harness();
     await _openEditor(tester, harness);
 
-    await tester.tap(_zone(PlayerZone.artwork));
+    await _enterResizeMode(tester, PlayerZone.artwork);
     await tester.pumpAndSettle();
 
     final capsule = tester.getRect(
@@ -580,7 +682,7 @@ void main() {
     expect(dot(2).center.dx - dot(1).center.dx, closeTo(12, 0.5));
 
     void expectDotsInside(String moment) {
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < PlayerZoneComposer.presetCountFor(PlayerZone.artwork, lyrics: false); i++) {
         final dot = tester.getRect(
           find.byKey(ValueKey('player_editor_preset_dot_$i')),
         );
@@ -630,7 +732,7 @@ void main() {
     await _openEditor(tester, harness);
 
     final frames = [
-      for (final zone in PlayerZone.values) tester.getRect(_zone(zone)),
+      for (final zone in PlayerZoneState.normalOrder) tester.getRect(_zone(zone)),
     ]..sort((a, b) => a.top.compareTo(b.top));
 
     // Рамки соприкасаются: зазор 24 разделён пополам между соседями.
@@ -686,8 +788,7 @@ void main() {
     final harness = _Harness();
     await _openEditor(tester, harness);
 
-    await tester.tap(_zone(PlayerZone.artwork));
-    await tester.pumpAndSettle();
+    await _enterResizeMode(tester, PlayerZone.artwork);
     await tester.tap(find.byKey(const Key('player_editor_zone_delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('player_editor_done')));
@@ -940,8 +1041,7 @@ void main() {
     final harness = _Harness();
     await _openEditor(tester, harness);
 
-    await tester.tap(_zone(PlayerZone.artwork));
-    await tester.pumpAndSettle();
+    await _enterResizeMode(tester, PlayerZone.artwork);
     expect(find.byKey(const Key('player_editor_zone_delete')), findsOneWidget);
 
     final start = tester.getTopLeft(find.byType(PlayerEditorPill));
@@ -977,6 +1077,8 @@ void main() {
 
     await tester.tap(_zone(PlayerZone.artwork));
     await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
     await tester.drag(
       find.byKey(const Key('player_editor_pill_drag')),
       const Offset(-80, -80),
@@ -1005,8 +1107,7 @@ void main() {
       final harness = _Harness();
       await _openEditor(tester, harness);
 
-      await tester.tap(_zone(PlayerZone.artwork));
-      await tester.pumpAndSettle();
+      await _enterResizeMode(tester, PlayerZone.artwork);
 
       expect(
         find.byKey(const Key('player_editor_preset_indicator')),
@@ -1038,8 +1139,7 @@ void main() {
       expect(find.bySemanticsLabel('Square'), findsOneWidget);
 
       // Controls удалять нельзя: без транспорта плеером нельзя управлять.
-      await tester.tap(_zone(PlayerZone.controls));
-      await tester.pumpAndSettle();
+      await _enterResizeMode(tester, PlayerZone.controls);
       expect(find.byKey(const Key('player_editor_zone_delete')), findsNothing);
       handle.dispose();
     },
@@ -1049,8 +1149,7 @@ void main() {
     final harness = _Harness();
     await _openEditor(tester, harness);
 
-    await tester.tap(_zone(PlayerZone.artwork));
-    await tester.pumpAndSettle();
+    await _enterResizeMode(tester, PlayerZone.artwork);
 
     final frame = tester.getRect(
       find.byKey(const Key('player_editor_selection_frame')),
@@ -1075,17 +1174,14 @@ void main() {
     expect(badge.top, greaterThanOrEqualTo(-0.5));
     expect(badge.right, lessThanOrEqualTo(360.5));
 
-    // Грип размера стоит на самой границе у правого нижнего угла: длинные
-    // плечи (~30 dp) вдоль правой и нижней сторон, внешний угол совпадает с
-    // её закруглением, бокс 58 dp вместо прежних 44.
+    // Грип размера стоит на самой границе у правого нижнего угла и теперь
+    // интерактивен для ресайза зоны.
     final corner = find.byKey(const Key('player_editor_zone_corner'));
     expect(corner, findsOneWidget);
     final cornerRect = tester.getRect(corner);
     expect(cornerRect.size, const Size(58, 58));
     expect(cornerRect.right, closeTo(frame.right, 0.5));
     expect(cornerRect.bottom, closeTo(frame.bottom, 0.5));
-    // Плечо рисуется на половину толщины (4 dp) наружу, но сцена его не
-    // обрезает и индикатор с крестиком оно не задевает.
     expect(cornerRect.right + 4, lessThan(360.5));
     expect(cornerRect.bottom + 4, lessThan(780.5));
     final preset = tester.getRect(
@@ -1093,15 +1189,7 @@ void main() {
     );
     expect(cornerRect.overlaps(preset), isFalse);
     expect(cornerRect.overlaps(delete), isFalse);
-    // Декоративный: не ловит жесты и не попадает в семантику.
-    expect(
-      find.ancestor(of: corner, matching: find.byType(IgnorePointer)),
-      findsWidgets,
-    );
-    expect(
-      find.ancestor(of: corner, matching: find.byType(ExcludeSemantics)),
-      findsWidgets,
-    );
+    expect(corner.hitTestable(), findsOneWidget);
 
     // Тап по бейджу по-прежнему удаляет зону.
     await tester.tap(find.byKey(const Key('player_editor_zone_delete')));
@@ -1171,6 +1259,96 @@ void main() {
     expect(_zone(PlayerZone.data), findsOneWidget);
     expect(_zone(PlayerZone.bottom), findsOneWidget);
   });
+
+  testWidgets(
+    'theme accessibility and touch select once, independently of More',
+    (tester) async {
+      final harness = _Harness();
+      harness.notifier.addConfig(
+        MobilePlayerLayoutConfig(
+          id: 'cfg-accessibility',
+          name: 'Mosaic',
+          layout: MobilePlayerLayoutTemplates.mosaic(),
+        ),
+      );
+      await _openEditor(tester, harness);
+      await tester.tap(find.byKey(const Key('player_editor_pill_themes')));
+      await tester.pumpAndSettle();
+
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var presses = 0;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.lightImpact') {
+          presses++;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final mosaic = find.semantics.byLabel('Mosaic');
+      final defaults = find.semantics.byLabel('Default');
+      final mosaicTile = find.byKey(
+        const ValueKey('player_editor_config_cfg-accessibility'),
+      );
+      final more = find.descendant(
+        of: find.ancestor(of: mosaicTile, matching: find.byType(Stack)).first,
+        matching: find.byTooltip('More'),
+      );
+      expect(mosaic, findsOneWidget);
+      expect(defaults, findsOneWidget);
+      expect(more, findsOneWidget);
+      expect(
+        tester
+            .getSemantics(more)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.text('Rename'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Apply'), findsNothing);
+      expect(presses, 0);
+
+      final node = mosaic.evaluate().single;
+      expect(
+        node.getSemanticsData().flagsCollection.isSelected,
+        Tristate.isFalse,
+      );
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      tester.semantics.tap(mosaic);
+      await tester.pumpAndSettle();
+      expect(
+        mosaic.evaluate().single.getSemanticsData().flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+      expect(find.text('Apply'), findsOneWidget);
+      expect(presses, 1);
+
+      await tester.tap(find.text('Default'));
+      await tester.pumpAndSettle();
+      expect(
+        defaults
+            .evaluate()
+            .single
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      expect(
+        mosaic.evaluate().single.getSemanticsData().flagsCollection.isSelected,
+        Tristate.isFalse,
+      );
+      expect(presses, 2);
+      expect(harness.notifier.activations, isEmpty);
+    },
+  );
 
   testWidgets('theme selection stays in the draft until done', (tester) async {
     final harness = _Harness();
@@ -1312,12 +1490,12 @@ void main() {
     // Активация происходит только при сохранении черновика.
     expect(harness.notifier.activations, isEmpty);
 
-    // Загружен пресет 2; следующий свайп даёт 0, а не 1.
+    // Загружен пресет 2; следующий свайп даёт 3 (artwork имеет 4 пресета).
     await _swipePreset(tester, PlayerZone.artwork);
     await tester.tap(find.byKey(const Key('player_editor_done')));
     await tester.pumpAndSettle();
     expect(harness.notifier.lastConfigId, 'cfg-second');
-    expect(harness.notifier.savedNormal!.zones!.preset[PlayerZone.artwork], 0);
+    expect(harness.notifier.savedNormal!.zones!.preset[PlayerZone.artwork], 3);
   });
 
   testWidgets('theme sheet renames a saved layout', (tester) async {
@@ -1366,8 +1544,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    await tester.tap(_zone(PlayerZone.artwork));
-    await tester.pumpAndSettle();
+    await _enterResizeMode(tester, PlayerZone.artwork);
     await tester.tap(find.byKey(const Key('player_editor_zone_delete')));
     await tester.pumpAndSettle();
 
@@ -1473,8 +1650,7 @@ void main() {
         );
         expect(hint.overlaps(pill), isFalse);
         expect(hint.bottom, lessThanOrEqualTo(size.height - padding.bottom));
-        await tester.tap(bottomZone);
-        await tester.pumpAndSettle();
+        await _enterResizeMode(tester, PlayerZone.bottom);
         expect(
           find.byKey(const Key('player_editor_zone_delete')).hitTestable(),
           findsOneWidget,
@@ -1553,7 +1729,8 @@ void main() {
       await _openEditor(tester, harness, size: scenario.$1);
 
       final rects = [
-        for (final zone in PlayerZone.values) tester.getRect(_zone(zone)),
+        for (final zone in PlayerZoneState.normalOrder)
+          tester.getRect(_zone(zone)),
       ]..sort((a, b) => a.top.compareTo(b.top));
       final topLimit = PlayerZoneComposer.sceneTopInset - 0.5;
       final bottomLimit =
@@ -1576,9 +1753,8 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _openEditor(tester, harness, size: const Size(320, 568));
 
-    for (final zone in PlayerZone.values) {
-      await tester.tap(_zone(zone));
-      await tester.pumpAndSettle();
+    for (final zone in PlayerZoneState.normalOrder) {
+      await _enterResizeMode(tester, zone);
 
       final frame = tester.getRect(
         find.byKey(const Key('player_editor_selection_frame')),
@@ -1605,5 +1781,989 @@ void main() {
         expect(badge.overlaps(grip), isFalse, reason: zone.id);
       }
     }
+  });
+
+  testWidgets('focused overlay exposes all restored variants and saves them', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    // Artwork: framed variant (preset 0 is artworkCard; 1 swipe right -> frame).
+    await _openFocusOverlay(tester, PlayerZone.artwork);
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.artwork,
+      times: 1,
+      left: false,
+    );
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+
+    // Slider: amplitude (1 swipe right from split_bar), ring (2 left from bar),
+    // elapsed pill (2 left from compact), remaining pill + remaining mode.
+    await _openFocusOverlay(tester, PlayerZone.slider);
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.track,
+      times: 1,
+      left: false,
+    );
+    await _tapFocusOption(tester, 'player_editor_select_el_marker');
+    await _swipeFocusElement(tester, MobilePlayerElementId.marker, times: 2);
+    await _tapFocusOption(tester, 'player_editor_select_el_elapsed');
+    await _swipeFocusElement(tester, MobilePlayerElementId.elapsed, times: 2);
+    await _tapFocusOption(tester, 'player_editor_select_el_remaining');
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.remaining,
+      times: 2,
+    );
+    await _tapFocusOption(tester, 'player_editor_opt_time_mode_remaining');
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+
+    // Controls: playPause tall capsule (2 left from capsule),
+    // previous outline square (1 left from dark circle).
+    await _openFocusOverlay(tester, PlayerZone.controls);
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.playPause,
+      times: 2,
+    );
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.previous,
+      times: 1,
+    );
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+
+    // Save via Done and verify everything persisted.
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+
+    final saved = harness.notifier.savedNormal!;
+    expect(
+      saved[MobilePlayerElementId.artwork].variant,
+      PlayerElementVariants.artworkFrame,
+    );
+    expect(
+      saved[MobilePlayerElementId.track].variant,
+      PlayerElementVariants.trackAmplitude,
+    );
+    expect(
+      saved[MobilePlayerElementId.marker].variant,
+      PlayerElementVariants.markerRing,
+    );
+    expect(
+      saved[MobilePlayerElementId.elapsed].variant,
+      PlayerElementVariants.timePill,
+    );
+    expect(
+      saved[MobilePlayerElementId.remaining].variant,
+      PlayerElementVariants.timePill,
+    );
+    expect(
+      saved[MobilePlayerElementId.remaining].timeMode,
+      PlayerElementVariants.timeRemaining,
+    );
+    expect(
+      saved[MobilePlayerElementId.playPause].variant,
+      PlayerElementVariants.playTallCapsule,
+    );
+    expect(
+      saved[MobilePlayerElementId.previous].variant,
+      PlayerElementVariants.navOutlineSquare,
+    );
+  });
+
+  testWidgets('corner grip resizes zone with 8 dp grid snap and double-tap resets', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    expect(find.byKey(const Key('player_editor_grid')), findsOneWidget);
+
+    await _enterResizeMode(tester, PlayerZone.artwork);
+    final before = tester.getRect(_zone(PlayerZone.artwork));
+    final grip = find.byKey(const Key('player_editor_zone_corner'));
+    final drag = await tester.startGesture(tester.getCenter(grip));
+    await drag.moveBy(const Offset(-24, -48));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('player_editor_resize_readout')),
+      findsOneWidget,
+    );
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    final after = tester.getRect(_zone(PlayerZone.artwork));
+    expect(after.width, lessThan(before.width - 16));
+    expect(after.width % MobilePlayerBounds.gridStep, closeTo(0, 0.5));
+
+    // Double-tap on grip resets size back to default.
+    await tester.tap(grip);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(grip);
+    await tester.pumpAndSettle();
+    final reset = tester.getRect(_zone(PlayerZone.artwork));
+    expect(reset.width, closeTo(before.width, 0.5));
+
+    // Grid toggle turns off grid and shows guides while resizing.
+    await tester.tap(find.byKey(const Key('player_editor_pill_grid')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('player_editor_grid')), findsNothing);
+  });
+
+  testWidgets('system back closes focused overlay before exiting editor', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await _openFocusOverlay(tester, PlayerZone.data);
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsOneWidget,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('player_editor_focus_overlay')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('player_editor_back')), findsOneWidget);
+  });
+
+  testWidgets('re-adding a previously deleted saved zone makes it visible again', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await _enterResizeMode(tester, PlayerZone.artwork);
+    await tester.tap(find.byKey(const Key('player_editor_zone_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+    expect(
+      harness.notifier.savedNormal![MobilePlayerElementId.artwork].visible,
+      isFalse,
+    );
+
+    // Re-add via + sheet and save again.
+    await tester.tap(find.byKey(const Key('player_editor_pill_add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_zone_tile_artwork')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+
+    expect(
+      harness.notifier.savedNormal![MobilePlayerElementId.artwork].visible,
+      isTrue,
+    );
+  });
+
+  testWidgets('deleting bottom removes ghost lyrics target and + sheet still switches scene', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await _enterResizeMode(tester, PlayerZone.bottom);
+    await tester.tap(find.byKey(const Key('player_editor_zone_delete')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('player_editor_lyrics_target')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('player_editor_pill_add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_scene_lyrics')));
+    await tester.pumpAndSettle();
+
+    expect(_zone(PlayerZone.lyricsPanel), findsOneWidget);
+    expect(_zone(PlayerZone.artwork), findsNothing);
+  });
+
+  testWidgets('themes sheet saves draft as a new named layout', (tester) async {
+    final harness = _Harness();
+    await _openEditor(
+      tester,
+      harness,
+      size: const Size(360, 720),
+      padding: const FakeViewPadding(bottom: 48),
+    );
+
+    await _swipePreset(tester, PlayerZone.artwork);
+    final preview = tester.widget<PlayerLayoutCanvas>(
+      find.byType(PlayerLayoutCanvas),
+    ).layout;
+    await tester.tap(find.byKey(const Key('player_editor_pill_themes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_save_as_new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Custom Mix');
+    // The IME covers the navigation bar until the naming dialog closes.
+    tester.view.padding = FakeViewPadding.zero;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(
+      harness.notifier.state.userConfigs.any((c) => c.name == 'Custom Mix'),
+      isTrue,
+    );
+    expect(harness.notifier.savedNormal!.elements, preview.elements);
+  });
+
+  testWidgets('provider notice banner is shown in editor', (tester) async {
+    final harness = _Harness();
+    harness.notifier.setNotice(
+      MobilePlayerLayoutNotice.damagedConfig,
+      name: 'Broken',
+    );
+    await _openEditor(tester, harness);
+
+    expect(find.byKey(const Key('player_layout_notice')), findsOneWidget);
+    expect(find.textContaining('Broken'), findsOneWidget);
+  });
+
+  testWidgets(
+    'lyrics field stays mounted across preset, resize, drag, and undo/redo',
+    (tester) async {
+      final harness = _Harness();
+      await _openEditor(tester, harness);
+
+      await tester.tap(find.byKey(const Key('player_editor_lyrics_target')));
+      await tester.pumpAndSettle();
+      final fieldFinder = find.byType(PlayerLyricsField);
+      expect(fieldFinder, findsOneWidget);
+      final initialState = tester.state(fieldFinder);
+
+      // Toggle lyricsPanel compact preset in Focused Overlay via swipe.
+      await _openFocusOverlay(tester, PlayerZone.lyricsPanel);
+      await _swipeFocusElement(
+        tester,
+        MobilePlayerElementId.lyricsPanel,
+        times: 1,
+      );
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+
+      // Resize lyricsPanel via corner grip.
+      await _enterResizeMode(tester, PlayerZone.lyricsPanel);
+      final grip = find.byKey(const Key('player_editor_zone_corner'));
+      final resizeDrag = await tester.startGesture(tester.getCenter(grip));
+      await resizeDrag.moveBy(const Offset(-24, -24));
+      await tester.pump();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+      await resizeDrag.up();
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+
+      // Long-press drag lyricsPanel.
+      final panelRect = tester.getRect(_zone(PlayerZone.lyricsPanel));
+      final panelDrag = await tester.startGesture(panelRect.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await panelDrag.moveBy(const Offset(0, 120));
+      await tester.pump();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+      await panelDrag.up();
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+
+      // Long-press drag data zone.
+      final dataRect = tester.getRect(_zone(PlayerZone.data));
+      final dataDrag = await tester.startGesture(dataRect.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await dataDrag.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+      await dataDrag.up();
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+
+      // Undo and redo.
+      await tester.tap(find.byKey(const Key('player_editor_pill_undo')));
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+      await tester.tap(find.byKey(const Key('player_editor_pill_redo')));
+      await tester.pumpAndSettle();
+      expect(identical(tester.state(fieldFinder), initialState), isTrue);
+    },
+  );
+
+  testWidgets('lyrics panel compact variant persists through done', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await tester.tap(find.byKey(const Key('player_editor_lyrics_target')));
+    await tester.pumpAndSettle();
+    await _openFocusOverlay(tester, PlayerZone.lyricsPanel);
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.lyricsPanel,
+      times: 1,
+    );
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+
+    expect(
+      harness.notifier.savedLyrics![MobilePlayerElementId.lyricsPanel].variant,
+      PlayerElementVariants.lyricsPanelCompact,
+    );
+  });
+
+  testWidgets(
+    'free resize shows alignment guides only while dragging and skips grid snap',
+    (tester) async {
+      final harness = _Harness();
+      await _openEditor(tester, harness);
+
+      await tester.tap(find.byKey(const Key('player_editor_pill_grid')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('player_editor_grid')), findsNothing);
+      expect(find.byKey(const Key('player_editor_guides')), findsNothing);
+
+      await _enterResizeMode(tester, PlayerZone.controls);
+      expect(find.byKey(const Key('player_editor_guides')), findsNothing);
+      final before = tester.getRect(_zone(PlayerZone.controls));
+
+      final grip = find.byKey(const Key('player_editor_zone_corner'));
+      final drag = await tester.startGesture(tester.getCenter(grip));
+      // Exceed kPanSlop (18 dp) while keeping a non-multiple-of-8 delta.
+      await drag.moveBy(const Offset(-21, 5));
+      await tester.pump();
+      expect(find.byKey(const Key('player_editor_guides')), findsOneWidget);
+
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('player_editor_guides')), findsNothing);
+
+      final after = tester.getRect(_zone(PlayerZone.controls));
+      expect(after.width, lessThan(before.width));
+      // 1:1 finger-direction resize follows delta directly, not snapped to 8 dp.
+      expect(after.width % MobilePlayerBounds.gridStep, isNot(closeTo(0, 0.5)));
+    },
+  );
+
+  testWidgets('data zone variants, align, overflow, and fixed height persist', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await _openFocusOverlay(tester, PlayerZone.data);
+    // Title: large_center -> badge (1 swipe right).
+    await _swipeFocusElement(
+      tester,
+      MobilePlayerElementId.title,
+      times: 1,
+      left: false,
+    );
+    await _tapFocusOption(tester, 'player_editor_opt_align_left');
+    await _tapFocusOption(tester, 'player_editor_opt_overflow_ellipsis');
+    await _tapFocusOption(tester, 'player_editor_opt_height_fixed');
+    // Select artist individually to set its alignment.
+    await tester.tap(find.byKey(const Key('player_editor_focus_el_artist')));
+    await tester.pumpAndSettle();
+    await _tapFocusOption(tester, 'player_editor_opt_align_left');
+    await tester.tapAt(const Offset(4, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+
+    final saved = harness.notifier.savedNormal!;
+    final title = saved[MobilePlayerElementId.title];
+    final artist = saved[MobilePlayerElementId.artist];
+    expect(title.variant, PlayerElementVariants.titleBadge);
+    expect(title.align, PlayerElementVariants.alignLeft);
+    expect(title.overflow, PlayerElementVariants.overflowEllipsis);
+    // Each element in Data is independent: locking title's height leaves artist auto.
+    expect(title.autoHeight, isFalse);
+    expect(artist.align, PlayerElementVariants.alignLeft);
+    expect(artist.overflow, isNull);
+    expect(artist.autoHeight, isTrue);
+  });
+
+  testWidgets('the title indicator leaves the artist visible', (tester) async {
+    await _openEditor(tester, _Harness());
+    await _openFocusOverlay(tester, PlayerZone.data);
+    final dots = find.byKey(const Key('player_editor_focus_element_indicator'));
+    final artist = find.byKey(const Key('player_editor_focus_el_artist'));
+    expect(tester.getRect(dots).overlaps(tester.getRect(artist)), isFalse);
+  });
+
+  testWidgets('swapping time labels keeps both clear of the indicator', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+    await _openFocusOverlay(tester, PlayerZone.slider);
+    final dots = find.byKey(const Key('player_editor_focus_element_indicator'));
+    final elapsed = find.byKey(const Key('player_editor_focus_el_elapsed'));
+    final remaining = find.byKey(const Key('player_editor_focus_el_remaining'));
+    final drag = await tester.startGesture(tester.getCenter(elapsed));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await drag.moveTo(tester.getCenter(remaining));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(remaining).dx,
+      lessThan(tester.getCenter(elapsed).dx),
+    );
+    for (final id in ['elapsed', 'remaining']) {
+      await _tapFocusOption(tester, 'player_editor_select_el_$id');
+      for (final label in [elapsed, remaining]) {
+        final bounds = tester.getRect(label).deflate(0.1);
+        expect(tester.getRect(dots).overlaps(bounds), isFalse);
+      }
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+    final saved = harness.notifier.savedNormal!;
+    expect(
+      saved[MobilePlayerElementId.remaining].x,
+      lessThan(saved[MobilePlayerElementId.elapsed].x),
+    );
+  });
+
+  for (final (zone, upper, lower) in [
+    (PlayerZone.data, 'title', ['artist']),
+    (PlayerZone.slider, 'track', ['elapsed', 'remaining']),
+  ]) {
+    testWidgets('growing $upper keeps lower text inside the preview', (
+      tester,
+    ) async {
+      await _openEditor(tester, _Harness());
+      await _openFocusOverlay(tester, zone);
+      Rect rect(String id) =>
+          tester.getRect(find.byKey(Key('player_editor_focus_el_$id')));
+      final before = rect(upper);
+      final grip = find.byKey(const Key('player_editor_focus_element_corner'));
+      final drag = await tester.startGesture(tester.getCenter(grip));
+      await drag.moveBy(const Offset(0, 58));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      final preview = tester.getRect(
+        find.byKey(const Key('player_editor_focus_preview')),
+      );
+      expect(rect(upper).height, greaterThan(before.height + 24));
+      for (final id in lower) {
+        expect(rect(id).top, greaterThanOrEqualTo(rect(upper).bottom - 0.1));
+        expect(rect(id).bottom, lessThanOrEqualTo(preview.bottom));
+      }
+    });
+  }
+
+  testWidgets('dragging title onto artist swaps their positions and saves', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+    await _openFocusOverlay(tester, PlayerZone.data);
+    final title = find.byKey(const Key('player_editor_focus_el_title'));
+    final artist = find.byKey(const Key('player_editor_focus_el_artist'));
+    final drag = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await drag.moveTo(tester.getCenter(artist));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(artist).bottom,
+      lessThanOrEqualTo(tester.getRect(title).top + 0.1),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+    final saved = harness.notifier.savedNormal!;
+    expect(
+      saved[MobilePlayerElementId.artist].y,
+      lessThan(saved[MobilePlayerElementId.title].y),
+    );
+  });
+
+  testWidgets('removing the track hides its marker until the track returns', (
+    tester,
+  ) async {
+    await _openEditor(tester, _Harness());
+    await _openFocusOverlay(tester, PlayerZone.slider);
+    final marker = find.byKey(const Key('player_editor_focus_el_marker'));
+    expect(marker, findsOneWidget);
+    await _tapFocusOption(tester, 'player_editor_focus_remove');
+    expect(marker, findsNothing);
+    expect(find.byKey(const Key('player_editor_select_el_marker')), findsNothing);
+    expect(find.byKey(const Key('player_editor_add_el_marker')), findsNothing);
+    await _tapFocusOption(tester, 'player_editor_add_el_track');
+    expect(marker, findsOneWidget);
+  });
+
+  testWidgets('focused overlay renders without overflow at 320 dp with 200% text', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _openEditor(tester, harness, size: const Size(320, 568));
+
+    for (final zone in [
+      PlayerZone.controls,
+      PlayerZone.bottom,
+      PlayerZone.slider,
+      PlayerZone.data,
+    ]) {
+      await _openFocusOverlay(tester, zone);
+      expect(
+        find.byKey(const Key('player_editor_focus_overlay')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull, reason: 'open ${zone.id}');
+      if (zone == PlayerZone.slider) {
+        final track = find.byKey(const Key('player_editor_select_el_track'));
+        final marker = find.byKey(const Key('player_editor_select_el_marker'));
+        expect(tester.getRect(track).bottom, lessThan(tester.getRect(marker).top));
+      }
+
+      final scrollable = find.descendant(
+        of: find.byKey(const Key('player_editor_focus_overlay')),
+        matching: find.byType(Scrollable),
+      );
+      if (scrollable.evaluate().isNotEmpty) {
+        await tester.drag(scrollable.first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'scroll ${zone.id}');
+      }
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('player_editor_focus_overlay')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull, reason: 'close ${zone.id}');
+    }
+  });
+
+  testWidgets(
+    'focus overlay supports individual swipe, resize, relocate, remove and add buttons',
+    (tester) async {
+      final harness = _Harness();
+      await _openEditor(tester, harness);
+
+      await _openFocusOverlay(tester, PlayerZone.controls);
+
+      // Bottom card shows all 6 unapplied extra buttons.
+      for (final id in extraActionElementIds) {
+        expect(
+          find.byKey(Key('player_editor_add_el_${id.id}')),
+          findsOneWidget,
+          reason: '${id.id} should be available',
+        );
+      }
+
+      // Select Previous and swipe horizontally: only Previous changes.
+      await _swipeFocusElement(
+        tester,
+        MobilePlayerElementId.previous,
+        times: 1,
+      );
+
+      // Select Play/Pause and shrink it using the element corner grip.
+      await tester.tap(
+        find.byKey(const Key('player_editor_focus_el_play_pause')),
+      );
+      await tester.pumpAndSettle();
+      final playBefore = tester.getRect(
+        find.byKey(const Key('player_editor_focus_el_play_pause')),
+      );
+      final corner = find.byKey(const Key('player_editor_focus_element_corner'));
+      expect(corner.hitTestable(), findsOneWidget);
+      final resizeDrag = await tester.startGesture(tester.getCenter(corner));
+      await resizeDrag.moveBy(const Offset(-48, 0));
+      await tester.pump();
+      await resizeDrag.up();
+      await tester.pumpAndSettle();
+      final playAfter = tester.getRect(
+        find.byKey(const Key('player_editor_focus_el_play_pause')),
+      );
+      expect(playAfter.width, lessThan(playBefore.width - 24));
+
+      // Long-press relocate Next into the newly freed space left of Next.
+      final nextFinder = find.byKey(const Key('player_editor_focus_el_next'));
+      final nextBefore = tester.getRect(nextFinder);
+      final moveDrag = await tester.startGesture(nextBefore.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await moveDrag.moveBy(const Offset(-32, 0));
+      await tester.pump();
+      await moveDrag.up();
+      await tester.pumpAndSettle();
+      final nextAfter = tester.getRect(nextFinder);
+      expect(
+        nextAfter.left,
+        lessThan(nextBefore.left - 8),
+        reason: 'playBefore=$playBefore playAfter=$playAfter nextBefore=$nextBefore nextAfter=$nextAfter',
+      );
+
+      // Remove Previous -> it appears in "Add new buttons".
+      await tester.tap(
+        find.byKey(const Key('player_editor_focus_el_previous')),
+      );
+      await tester.pumpAndSettle();
+      await _tapFocusOption(tester, 'player_editor_focus_remove');
+      expect(
+        find.byKey(const Key('player_editor_add_el_previous')),
+        findsOneWidget,
+      );
+
+      // Add Shuffle -> disappears from Controls and Bottom menus.
+      await _tapFocusOption(tester, 'player_editor_add_el_shuffle');
+      expect(
+        find.byKey(const Key('player_editor_add_el_shuffle')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('player_editor_focus_el_shuffle')),
+        findsOneWidget,
+      );
+
+      // Close Controls, open Bottom -> Shuffle is gone, Previous is listed; add Download.
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+      await _openFocusOverlay(tester, PlayerZone.bottom);
+      expect(
+        find.byKey(const Key('player_editor_add_el_shuffle')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('player_editor_add_el_previous')),
+        findsOneWidget,
+      );
+      await _tapFocusOption(tester, 'player_editor_add_el_download');
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('player_editor_done')));
+      await tester.pumpAndSettle();
+      final saved = harness.notifier.savedNormal!;
+      expect(
+        saved[MobilePlayerElementId.previous].visible,
+        isFalse,
+      );
+      expect(
+        saved[MobilePlayerElementId.playPause].variant,
+        PlayerElementVariants.playCapsule,
+      );
+      expect(
+        saved[MobilePlayerElementId.next].variant,
+        PlayerElementVariants.navDarkCircle,
+      );
+      expect(saved[MobilePlayerElementId.shuffle].visible, isTrue);
+      expect(saved[MobilePlayerElementId.download].visible, isTrue);
+    },
+  );
+
+  testWidgets(
+    'normal and lyrics scenes sync bidirectionally without clobbering edits',
+    (tester) async {
+      final harness = _Harness();
+      await _openEditor(tester, harness);
+
+      // Edit Normal: add Shuffle to Controls, badge title.
+      await _openFocusOverlay(tester, PlayerZone.controls);
+      await _tapFocusOption(tester, 'player_editor_add_el_shuffle');
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+      await _openFocusOverlay(tester, PlayerZone.data);
+      await _swipeFocusElement(
+        tester,
+        MobilePlayerElementId.title,
+        times: 1,
+        left: false,
+      );
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+
+      // Switch to Lyrics -> Shuffle is synced, lyrics panel is present.
+      await tester.tap(find.byKey(const Key('player_editor_lyrics_target')));
+      await tester.pumpAndSettle();
+      await _openFocusOverlay(tester, PlayerZone.controls);
+      expect(
+        find.byKey(const Key('player_editor_focus_el_shuffle')),
+        findsOneWidget,
+      );
+      // Edit shared zone inside Lyrics: add Download.
+      await _tapFocusOption(tester, 'player_editor_add_el_download');
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+
+      // Edit Lyrics-only panel variant.
+      await _openFocusOverlay(tester, PlayerZone.lyricsPanel);
+      await _swipeFocusElement(
+        tester,
+        MobilePlayerElementId.lyricsPanel,
+        times: 1,
+      );
+      await tester.tapAt(const Offset(4, 20));
+      await tester.pumpAndSettle();
+
+      // Switch back to Normal -> Download synced, titleBadge preserved.
+      await tester.tap(find.byKey(const Key('player_editor_lyrics_target')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player_editor_done')));
+      await tester.pumpAndSettle();
+
+      final savedNormal = harness.notifier.savedNormal!;
+      final savedLyrics = harness.notifier.savedLyrics!;
+      expect(savedNormal[MobilePlayerElementId.shuffle].visible, isTrue);
+      expect(savedNormal[MobilePlayerElementId.download].visible, isTrue);
+      expect(
+        savedNormal[MobilePlayerElementId.title].variant,
+        PlayerElementVariants.titleBadge,
+      );
+      expect(savedLyrics[MobilePlayerElementId.shuffle].visible, isTrue);
+      expect(savedLyrics[MobilePlayerElementId.download].visible, isTrue);
+      expect(
+        savedLyrics[MobilePlayerElementId.lyricsPanel].variant,
+        PlayerElementVariants.lyricsPanelCompact,
+      );
+    },
+  );
+
+  testWidgets('corner grip resizes 1:1 with anchored left edge and expands back', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await _enterResizeMode(tester, PlayerZone.controls);
+    final before = tester.getRect(_zone(PlayerZone.controls));
+    final grip = find.byKey(const Key('player_editor_zone_corner'));
+
+    // Shrink horizontally by ~64 dp: left stays anchored, width drops ~64 (not 128).
+    final shrink = await tester.startGesture(tester.getCenter(grip));
+    await shrink.moveBy(const Offset(-64, 0));
+    await tester.pump();
+    final mid = tester.getRect(_zone(PlayerZone.controls));
+    expect(mid.left, closeTo(before.left, 1.0));
+    expect(before.width - mid.width, closeTo(64, 16));
+    await shrink.up();
+    await tester.pumpAndSettle();
+
+    // Expand back toward full width: width grows smoothly toward before.width.
+    final expand = await tester.startGesture(tester.getCenter(grip));
+    await expand.moveBy(const Offset(64, 0));
+    await tester.pump();
+    await expand.up();
+    await tester.pumpAndSettle();
+    final after = tester.getRect(_zone(PlayerZone.controls));
+    expect(after.width, greaterThan(mid.width + 32));
+    expect(after.width, closeTo(before.width, 16));
+  });
+
+  testWidgets(
+    'small zone drag nudges persist without snap-back and reordering still works',
+    (tester) async {
+      final harness = _Harness();
+      await _openEditor(tester, harness);
+
+      // Shrink artwork to create vertical open space, then nudge data slightly up.
+      await _enterResizeMode(tester, PlayerZone.artwork);
+      final artGrip = find.byKey(const Key('player_editor_zone_corner'));
+      final shrink = await tester.startGesture(tester.getCenter(artGrip));
+      await shrink.moveBy(const Offset(-80, -80));
+      await tester.pump();
+      await shrink.up();
+      await tester.pumpAndSettle();
+
+      // Shrink controls so we can test horizontal nudge too.
+      await _enterResizeMode(tester, PlayerZone.controls);
+      final ctlGrip = find.byKey(const Key('player_editor_zone_corner'));
+      final shrinkCtl = await tester.startGesture(tester.getCenter(ctlGrip));
+      await shrinkCtl.moveBy(const Offset(-80, 0));
+      await tester.pump();
+      await shrinkCtl.up();
+      await tester.pumpAndSettle();
+
+      final ctlBefore = tester.getRect(_zone(PlayerZone.controls));
+      // Small horizontal nudge (+40 dp) must NOT snap back.
+      final nudgeH = await tester.startGesture(ctlBefore.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await nudgeH.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await nudgeH.up();
+      await tester.pumpAndSettle();
+      final ctlAfterH = tester.getRect(_zone(PlayerZone.controls));
+      expect(ctlAfterH.left, greaterThan(ctlBefore.left + 20));
+
+      // Small vertical nudge of bottom zone into the top open space? First make gap above artwork.
+      final artBefore = tester.getRect(_zone(PlayerZone.artwork));
+      final nudgeV = await tester.startGesture(artBefore.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await nudgeV.moveBy(const Offset(0, -32));
+      await tester.pump();
+      await nudgeV.up();
+      await tester.pumpAndSettle();
+      final artAfterV = tester.getRect(_zone(PlayerZone.artwork));
+      expect(artAfterV.top, lessThan(artBefore.top - 16));
+
+      // Even after custom positions, dragging slider above controls still reorders!
+      final sliderRect = tester.getRect(_zone(PlayerZone.slider));
+      final controlsRect = tester.getRect(_zone(PlayerZone.controls));
+      final reorder = await tester.startGesture(sliderRect.center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await reorder.moveTo(controlsRect.center - const Offset(0, 12));
+      await tester.pump();
+      await reorder.up();
+      await tester.pumpAndSettle();
+      expect(
+        _zoneTop(tester, PlayerZone.slider),
+        lessThan(_zoneTop(tester, PlayerZone.controls)),
+      );
+    },
+  );
+
+  testWidgets('empty layout and zone picker fit at 320 dp and 200% text', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localeTestValue = const Locale('ru');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _openEditor(tester, _Harness(), size: const Size(320, 568));
+    await tester.tap(find.byKey(const Key('player_editor_pill_clear')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('player_editor_empty_state'));
+    final toolbar = find.byKey(const Key('player_editor_pill_drag'));
+    expect(tester.getRect(card).overlaps(tester.getRect(toolbar)), isFalse);
+    await tester.tap(find.byKey(const Key('player_editor_empty_add')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const Key('player_editor_zone_tile_artwork'));
+    expect(tester.getSize(tile).width, greaterThan(120));
+    final controls = find.byKey(const Key('player_editor_zone_tile_controls'));
+    await tester.ensureVisible(controls);
+    await tester.pumpAndSettle();
+    final label = find.descendant(of: controls, matching: find.byType(Text));
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(
+        baseOffset: 0,
+        extentOffset: paragraph.text.toPlainText().length,
+      ),
+    );
+    expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+    expect(paragraph.didExceedMaxLines, isFalse);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(_zone(PlayerZone.artwork), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rebuilding both scenes shows lyrics only with their panel', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+    Future<void> tap(String key) async {
+      final target = find.byKey(Key('player_editor_$key'));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('pill_clear');
+    await tap('empty_add');
+    await tap('scene_lyrics');
+    expect(find.byType(PlayerLyricsField), findsOneWidget);
+    await tap('pill_clear');
+    expect(find.byKey(const Key('player_editor_empty_state')), findsOneWidget);
+    expect(find.byType(PlayerLyricsField), findsNothing);
+    expect(find.byKey(const Key('player_layout_hidden_lyrics')), findsNothing);
+    await tap('pill_undo');
+    expect(find.byType(PlayerLyricsField), findsOneWidget);
+    await tap('pill_redo');
+    expect(find.byType(PlayerLyricsField), findsNothing);
+
+    await tap('empty_add');
+    await tap('zone_tile_controls');
+    await tap('pill_add');
+    await tap('zone_tile_data');
+    expect(find.byType(PlayerLyricsField), findsNothing);
+    expect(_zone(PlayerZone.data), findsOneWidget);
+    await tap('done');
+    expect(harness.notifier.writes, 0);
+    await tap('pill_add');
+    await tap('zone_tile_lyrics_panel');
+    expect(find.byType(PlayerLyricsField), findsOneWidget);
+    await tap('pill_add');
+    await tap('scene_player');
+    expect(_zone(PlayerZone.controls), findsOneWidget);
+    expect(find.byType(PlayerLyricsField), findsNothing);
+    await tap('pill_add');
+    await tap('zone_tile_artwork');
+    await tap('done');
+    expect(harness.notifier.writes, 1);
+    final normal = harness.notifier.savedNormal!;
+    final lyrics = harness.notifier.savedLyrics!;
+    expect(normal[MobilePlayerElementId.artwork].visible, isTrue);
+    expect(normal[MobilePlayerElementId.lyricsPanel].visible, isFalse);
+    expect(lyrics[MobilePlayerElementId.lyricsPanel].visible, isTrue);
+    for (final layout in [normal, lyrics]) {
+      expect(layout[MobilePlayerElementId.playPause].visible, isTrue);
+      expect(layout[MobilePlayerElementId.track].visible, isFalse);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('clear all button empties canvas, undo restores, and save validates', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    await _openEditor(tester, harness);
+
+    await tester.tap(find.byKey(const Key('player_editor_pill_clear')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('player_editor_empty_state')), findsOneWidget);
+    expect(_zone(PlayerZone.controls), findsNothing);
+
+    // Attempting to save empty layout shows validation error and does not write.
+    await tester.tap(find.byKey(const Key('player_editor_done')));
+    await tester.pumpAndSettle();
+    expect(harness.notifier.writes, 0);
+
+    // Undo restores all zones.
+    await tester.tap(find.byKey(const Key('player_editor_pill_undo')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('player_editor_empty_state')), findsNothing);
+    expect(_zone(PlayerZone.controls), findsOneWidget);
+
+    // Clear again and rebuild Controls from the empty-state Add button.
+    await tester.tap(find.byKey(const Key('player_editor_pill_clear')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_empty_add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('player_editor_zone_tile_controls')));
+    await tester.pumpAndSettle();
+    expect(_zone(PlayerZone.controls), findsOneWidget);
   });
 }

@@ -2807,7 +2807,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get playerEditorGestureHint =>
-      'Удерживайте зону, чтобы переместить, свайп — чтобы сменить вид, × — чтобы удалить';
+      'Нажмите для выбора, ещё раз — настройка, удержание — перенос';
 
   @override
   String get playerEditorZonesHint =>
@@ -2837,4 +2837,149 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get playerEditorSampleArtist => 'The Paper Lights';
+
+  @override
+  String get playerEditorZoneLyrics => 'Текст песни';
+
+  @override
+  String get playerEditorResize => 'Размер';
+
+  @override
+  String get playerEditorRemove => 'Удалить';
+
+  @override
+  String get playerEditorResetSize => 'Сбросить размер';
+
+  @override
+  String get playerEditorFocusHint =>
+      'Перетащите элемент на свободное место, чтобы переместить его';
+
+  @override
+  String get playerEditorGridSnap => 'Привязка к сетке';
+
+  @override
+  String get playerEditorNavButtons => 'Назад / вперёд';
+
+  @override
+  String get playerEditorTimeStyle => 'Вид времени';
+
+  @override
+  String get playerEditorTimeMode => 'Отображение времени';
+
+  @override
+  String get playerEditorAlign => 'Выравнивание';
+
+  @override
+  String get playerEditorOverflow => 'Длинное название';
+
+  @override
+  String get playerEditorAutoHeight => 'Высота по тексту';
+
+  @override
+  String get playerEditorFixedHeight => 'Фиксированная высота';
+
+  @override
+  String get playerEditorGrowWide => 'Шире';
+
+  @override
+  String get playerEditorGrowNarrow => 'Уже';
+
+  @override
+  String get playerEditorGrowTall => 'Выше';
+
+  @override
+  String get playerEditorGrowShort => 'Ниже';
+
+  @override
+  String get playerEditorScenePlayer => 'Плеер';
+
+  @override
+  String get playerEditorSceneLyrics => 'С текстом песни';
+
+  @override
+  String get playerEditorSaveAsNew => 'Сохранить как новую';
+
+  @override
+  String get playerEditorPresetPills => 'Капсулы';
+
+  @override
+  String get playerEditorPresetOutline => 'Контурные';
+
+  @override
+  String get playerEditorPresetCircles => 'Круги';
+
+  @override
+  String get playerEditorAddNewButtons => 'Добавить кнопки';
+
+  @override
+  String get playerEditorAddElements => 'Добавить элементы';
+
+  @override
+  String get playerEditorAllButtonsAdded =>
+      'Все кнопки уже добавлены в раскладку';
+
+  @override
+  String get playerEditorClearAll => 'Убрать все зоны';
+
+  @override
+  String get playerEditorEmptyCanvas => 'На раскладке нет зон';
+
+  @override
+  String get playerEditorAddZoneAction => 'Добавить зоны';
+
+  @override
+  String get playerEditorMissingPlayPause =>
+      'Добавьте кнопку воспроизведения перед сохранением';
+
+  @override
+  String get playerEditorMissingLyricsPanel =>
+      'Добавьте зону текста песни перед сохранением';
+
+  @override
+  String get layoutElementShuffle => 'Перемешать';
+
+  @override
+  String get layoutElementSleepTimer => 'Таймер сна';
+
+  @override
+  String get layoutElementDetails => 'Подробнее';
+
+  @override
+  String get layoutElementAddToPlaylist => 'В плейлист';
+
+  @override
+  String get layoutElementEditLyrics => 'Изменить текст';
+
+  @override
+  String get layoutElementDownload => 'Скачать';
+
+  @override
+  String get layoutActionCircle => 'Круг';
+
+  @override
+  String get layoutActionOutlineSquare => 'Контурный квадрат';
+
+  @override
+  String get layoutActionPill => 'Капсула';
+
+  @override
+  String get playerLayoutDamagedNotice =>
+      'Сохранённая раскладка повреждена. Открыта «Исходная», остальные раскладки доступны.';
+
+  @override
+  String playerLayoutDamagedNamed(String name) {
+    return 'Раскладка «$name» повреждена. Открыта «Исходная», остальные раскладки доступны.';
+  }
+
+  @override
+  String get playerLayoutMissingActiveNotice =>
+      'Выбранная раскладка не найдена. Открыта «Исходная».';
+
+  @override
+  String get playerLayoutUnsupportedVersion =>
+      'Сохранённая раскладка новее поддерживаемой версии. Показан стандартный вид.';
+
+  @override
+  String get playerLayoutReadFailedNotice =>
+      'Не удалось прочитать хранилище раскладок. Открыта «Исходная».';
 }

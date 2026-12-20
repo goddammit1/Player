@@ -589,6 +589,7 @@ abstract final class MobilePlayerLayoutSolver {
         MobilePlayerElementId.values.where((id) {
           return id != MobilePlayerElementId.marker &&
               (id != MobilePlayerElementId.lyricsPanel || layout[id].visible) &&
+              (!extraActionElementIds.contains(id) || layout[id].visible) &&
               (layout[id].visible || includeHidden);
         }).toList()..sort((a, b) {
           final byY = layout[a].y.compareTo(layout[b].y);

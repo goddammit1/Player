@@ -4,9 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:player/core/mobile_player/player_layout.dart';
+import 'package:player/core/mobile_player/player_layout_solver.dart';
 import 'package:player/core/mobile_player/player_zone_layout.dart';
-
-const _zones = PlayerZone.values;
 
 void _expectNoOverlap(PlayerZoneComposition composition) {
   final frames = composition.frames.values.toList();
@@ -208,15 +207,16 @@ void main() {
       final composition = _compose();
       final current = MobilePlayerLayoutTemplates.current();
       final zoneOf = <MobilePlayerElementId, PlayerZone>{
-        for (final zone in PlayerZone.values)
+        for (final zone in PlayerZoneState.normalOrder)
           for (final id in zoneElementIds(zone)) id: zone,
       };
       final actualTops = {
-        for (final zone in PlayerZone.values)
+        for (final zone in PlayerZoneState.normalOrder)
           zone: _zoneTopOf(composition.layout, zone),
       };
       final expectedTops = {
-        for (final zone in PlayerZone.values) zone: _zoneTopOf(current, zone),
+        for (final zone in PlayerZoneState.normalOrder)
+          zone: _zoneTopOf(current, zone),
       };
 
       // Варианты и стили пресета 0 совпадают с шаблоном у всех элементов.
@@ -333,20 +333,67 @@ void main() {
       }
     });
 
-    test('preset count is three for every zone', () {
-      for (final zone in _zones) {
-        for (final lyrics in [false, true]) {
-          if (zone == PlayerZone.artwork && lyrics) continue;
-          expect(
-            PlayerZoneComposer.specForZone(zone, lyrics: lyrics).presetCount,
-            PlayerZoneComposer.presetCount,
-            reason: '${zone.id} lyrics=$lyrics',
-          );
-          expect(
-            PlayerZoneComposer.presetCountFor(zone, lyrics: lyrics),
-            PlayerZoneComposer.specForZone(zone, lyrics: lyrics).presetCount,
-          );
+    test('preset counts match expanded zone specs', () {
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.artwork, lyrics: false),
+        4,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.data, lyrics: false),
+        4,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.data, lyrics: true),
+        5,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.controls, lyrics: false),
+        5,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.slider, lyrics: false),
+        7,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(PlayerZone.bottom, lyrics: false),
+        5,
+      );
+      expect(
+        PlayerZoneComposer.presetCountFor(
+          PlayerZone.lyricsPanel,
+          lyrics: true,
+        ),
+        2,
+      );
+    });
+
+    test('all active variants from kPlayerElementSpecs are reachable via presets', () {
+      final reached = <MobilePlayerElementId, Set<String>>{
+        for (final id in MobilePlayerElementId.values) id: <String>{},
+      };
+      for (final lyrics in [false, true]) {
+        final order = lyrics
+            ? PlayerZoneState.lyricsOrder
+            : PlayerZoneState.normalOrder;
+        for (final zone in order) {
+          final spec = PlayerZoneComposer.specForZone(zone, lyrics: lyrics);
+          for (final preset in spec.presets) {
+            for (final entry in preset.styles.entries) {
+              reached[entry.key]!.add(entry.value.variant);
+            }
+          }
         }
+      }
+      for (final id in MobilePlayerElementId.values) {
+        if (extraActionElementIds.contains(id)) continue;
+        final expected = specFor(id).variants.toSet()
+          // Legacy alias kept only for reading old saved layouts.
+          ..remove(PlayerElementVariants.navFilledSquare);
+        expect(
+          reached[id],
+          containsAll(expected),
+          reason: '${id.id} is missing variants: ${expected.difference(reached[id]!)}',
+        );
       }
     });
 
@@ -366,7 +413,7 @@ void main() {
 
   group('Composer geometry', () {
     test('all 120 orders stay inside the scene and do not overlap', () {
-      final orders = _permutations(PlayerZone.values);
+      final orders = _permutations(PlayerZoneState.normalOrder);
       expect(orders, hasLength(120));
       for (final order in orders) {
         final state = PlayerZoneState(
@@ -386,10 +433,10 @@ void main() {
     });
 
     test('zone frames touch while the content keeps its 24 dp gaps', () {
-      final orders = _permutations(PlayerZone.values);
+      final orders = _permutations(PlayerZoneState.normalOrder);
       expect(orders, hasLength(120));
       final expected =
-          PlayerZoneComposer.gapZone * (PlayerZone.values.length - 1);
+          PlayerZoneComposer.gapZone * (PlayerZoneState.normalOrder.length - 1);
       for (final order in orders) {
         final composition = _compose(
           state: PlayerZoneState(order: order, preset: const {}),
@@ -424,7 +471,7 @@ void main() {
         final swapped = _compose(
           state: PlayerZoneState(order: order, preset: const {}),
         );
-        for (final zone in PlayerZone.values) {
+        for (final zone in PlayerZoneState.normalOrder) {
           if (zone == stock[i] || zone == stock[i + 1]) continue;
           final before = base.frameOf(zone)!;
           final after = swapped.frameOf(zone)!;
@@ -516,15 +563,7 @@ void main() {
         // зоны забирает половину зазора от панели, поэтому они соприкасаются,
         // а между содержимым по-прежнему 24 dp.
         final order = PlayerZoneState.lyricsOrder;
-        expect(
-          composition.frameOf(order.first)!.top,
-          closeTo(panel.bottom + PlayerZoneComposer.gapZone / 2, 0.5),
-          reason: 'panel to ${order.first.id} at width $width',
-        );
-        expect(
-          composition.contentOf(order.first)!.top,
-          closeTo(panel.bottom + PlayerZoneComposer.gapZone, 0.5),
-        );
+        expect(order.first, PlayerZone.lyricsPanel);
         for (var i = 0; i < order.length - 1; i++) {
           expect(
             composition.frameOf(order[i + 1])!.top,
@@ -636,8 +675,11 @@ void main() {
       final normalized = state!.normalized(lyrics: false);
       expect(normalized.order.first, PlayerZone.bottom);
       expect(normalized.order[1], PlayerZone.artwork);
-      expect(normalized.order, containsAll(PlayerZone.values));
-      expect(normalized.preset[PlayerZone.bottom], 2);
+      expect(normalized.order, containsAll(PlayerZoneState.normalOrder));
+      expect(
+        normalized.preset[PlayerZone.bottom],
+        PlayerZoneComposer.presetCountFor(PlayerZone.bottom, lyrics: false) - 1,
+      );
       expect(normalized.preset[PlayerZone.artwork], 0);
     });
 
@@ -658,7 +700,198 @@ void main() {
       final sanitized = layout.sanitized();
       expect(sanitized.zones, isNotNull);
       expect(sanitized.zones!.order, isNot(contains(PlayerZone.artwork)));
-      expect(sanitized.zones!.preset[PlayerZone.data], 2);
+      expect(sanitized.zones!.order, contains(PlayerZone.lyricsPanel));
+      expect(
+        sanitized.zones!.preset[PlayerZone.data],
+        PlayerZoneComposer.presetCountFor(PlayerZone.data, lyrics: true) - 1,
+      );
+    });
+
+    test('sizes and overrides survive JSON round-trip and garbage cleanup', () {
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withSize(
+            PlayerZone.artwork,
+            const PlayerZoneSize(height: 200),
+          )
+          .withSize(
+            PlayerZone.controls,
+            const PlayerZoneSize(widthFraction: 0.78, height: 76),
+          )
+          .withElementStyle(
+            MobilePlayerElementId.track,
+            const ZoneElementStyle(PlayerElementVariants.trackAmplitude),
+          )
+          .withElementStyle(
+            MobilePlayerElementId.marker,
+            const ZoneElementStyle(PlayerElementVariants.markerRing),
+          )
+          .withElementStyle(
+            MobilePlayerElementId.remaining,
+            const ZoneElementStyle(
+              PlayerElementVariants.timePill,
+              align: PlayerElementVariants.alignRight,
+              timeMode: PlayerElementVariants.timeRemaining,
+            ),
+          );
+      final layout = _compose(state: state).layout;
+      final decoded = MobilePlayerLayout.decode(jsonEncode(layout.toJson()));
+      expect(decoded.zones, state);
+      expect(
+        decoded[MobilePlayerElementId.track].variant,
+        PlayerElementVariants.trackAmplitude,
+      );
+      expect(
+        decoded[MobilePlayerElementId.marker].variant,
+        PlayerElementVariants.markerRing,
+      );
+      expect(
+        decoded[MobilePlayerElementId.remaining].timeMode,
+        PlayerElementVariants.timeRemaining,
+      );
+
+      final dirty = PlayerZoneState.decode(const {
+        'order': ['data', 'controls', 'slider', 'bottom'],
+        'sizes': {
+          'artwork': {'w': -1, 'h': 0},
+          'controls': {'w': 5.0, 'h': 80},
+        },
+        'overrides': {
+          'track': {'variant': 'does_not_exist'},
+          'unknown_el': {'variant': 'x'},
+        },
+      })!.normalized(lyrics: true, fillMissing: false);
+      expect(dirty.order.first, PlayerZone.lyricsPanel);
+      expect(dirty.sizes.containsKey(PlayerZone.artwork), isFalse);
+      expect(dirty.sizes[PlayerZone.controls]!.widthFraction, 1.0);
+      expect(dirty.sizes[PlayerZone.controls]!.height, 80.0);
+      expect(
+        dirty.overrides[MobilePlayerElementId.track]!.variant,
+        specFor(MobilePlayerElementId.track).defaultVariant,
+      );
+    });
+
+    test('fromLayout preserves legacy variants, overrides, hidden zones and custom sizes', () {
+      var legacy = MobilePlayerLayoutTemplates.current().copyWith(
+        template: MobilePlayerLayoutTemplate.custom,
+      );
+      legacy = legacy
+          .withElement(
+            MobilePlayerElementId.artwork,
+            legacy[MobilePlayerElementId.artwork].copyWith(visible: false),
+          )
+          .withElement(
+            MobilePlayerElementId.track,
+            legacy[MobilePlayerElementId.track].copyWith(
+              variant: PlayerElementVariants.trackWave,
+            ),
+          )
+          .withElement(
+            MobilePlayerElementId.marker,
+            legacy[MobilePlayerElementId.marker].copyWith(
+              variant: PlayerElementVariants.markerTouchOnly,
+            ),
+          )
+          .withElement(
+            MobilePlayerElementId.remaining,
+            legacy[MobilePlayerElementId.remaining].copyWith(
+              variant: PlayerElementVariants.timePill,
+              timeMode: PlayerElementVariants.timeRemaining,
+            ),
+          );
+      final derived = PlayerZoneState.fromLayout(legacy, lyrics: false);
+      expect(derived.order, isNot(contains(PlayerZone.artwork)));
+      expect(
+        derived.effectiveStyle(
+          PlayerZone.slider,
+          MobilePlayerElementId.track,
+          lyrics: false,
+        ).variant,
+        PlayerElementVariants.trackWave,
+      );
+      expect(
+        derived.effectiveStyle(
+          PlayerZone.slider,
+          MobilePlayerElementId.marker,
+          lyrics: false,
+        ).variant,
+        PlayerElementVariants.markerTouchOnly,
+      );
+      expect(
+        derived.effectiveStyle(
+          PlayerZone.slider,
+          MobilePlayerElementId.remaining,
+          lyrics: false,
+        ).timeMode,
+        PlayerElementVariants.timeRemaining,
+      );
+    });
+
+    test('old 4-zone lyrics state prepends mandatory lyricsPanel', () {
+      final old = PlayerZoneState.decode(const {
+        'order': ['data', 'controls', 'slider', 'bottom'],
+        'preset': {'data': 1},
+      })!.normalized(lyrics: true, fillMissing: false);
+      expect(old.order.first, PlayerZone.lyricsPanel);
+      expect(old.order, hasLength(5));
+      expect(old.preset[PlayerZone.data], 1);
+    });
+
+    test('changing track data preserves the separate artwork style', () {
+      const art = MobilePlayerElementId.artwork;
+      const circle = ZoneElementStyle(PlayerElementVariants.artworkCircle);
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withElementStyle(art, circle);
+      expect(state.withPreset(PlayerZone.data, 1).overrides[art], circle);
+      expect(state.without(PlayerZone.data).overrides[art], circle);
+      final lyrics = PlayerZoneState.defaults(lyrics: true)
+          .withElementStyle(art, circle);
+      expect(
+        lyrics.withPreset(PlayerZone.data, 1, lyrics: true).overrides[art],
+        isNull,
+      );
+    });
+
+    test('editing the old zone preserves a moved button in its new zone', () {
+      const id = MobilePlayerElementId.repeat;
+      const style = ZoneElementStyle(PlayerElementVariants.repeatPill);
+      const box = ZoneElementBox(x: 0.8, w: 0.2, h: 56);
+      const bottom = PlayerZone.bottom;
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .addElement(PlayerZone.controls, id, lyrics: false, box: box)
+          .withElementStyle(id, style);
+      for (final edited in [
+        state.withPreset(bottom, 1),
+        state.without(bottom),
+        state.clearZoneElementBoxes(bottom, lyrics: false),
+        state.withZoneElements(
+          bottom,
+          state.elementsIn(bottom, lyrics: false).reversed.toList(),
+          lyrics: false,
+          clearBoxesForZone: true,
+        ),
+        state.addElement(
+          bottom,
+          MobilePlayerElementId.shuffle,
+          lyrics: false,
+          clearZoneBoxes: true,
+        ),
+      ]) {
+        expect(edited.overrides[id], style);
+        expect(edited.elementBoxes[id], box);
+      }
+    });
+
+    test('withPreset clears element overrides for that zone while keeping size', () {
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withSize(PlayerZone.slider, const PlayerZoneSize(height: 112))
+          .withElementStyle(
+            MobilePlayerElementId.track,
+            const ZoneElementStyle(PlayerElementVariants.trackWave),
+          )
+          .withPreset(PlayerZone.slider, 1);
+      expect(state.preset[PlayerZone.slider], 1);
+      expect(state.sizes[PlayerZone.slider]!.height, 112);
+      expect(state.overrides.containsKey(MobilePlayerElementId.track), isFalse);
     });
   });
 
@@ -673,7 +906,10 @@ void main() {
         preset: const {PlayerZone.bottom: 9},
       ).normalized(lyrics: false, fillMissing: false);
       expect(state.order, [PlayerZone.bottom, PlayerZone.controls]);
-      expect(state.preset[PlayerZone.bottom], 2);
+      expect(
+        state.preset[PlayerZone.bottom],
+        PlayerZoneComposer.presetCountFor(PlayerZone.bottom, lyrics: false) - 1,
+      );
     });
 
     test('a removed zone is hidden and survives a JSON round-trip', () {
@@ -712,6 +948,384 @@ void main() {
       expect(restored.order.last, PlayerZone.slider);
       expect(restored.order.length, PlayerZoneState.normalOrder.length);
       expect(restored.preset[PlayerZone.slider], 2);
+    });
+
+    test('resizing controls keeps minimum 48 dp per button and slider widens time slots', () {
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withSize(
+            PlayerZone.controls,
+            const PlayerZoneSize(widthFraction: 0.56, height: 80),
+          )
+          .withElementStyle(
+            MobilePlayerElementId.elapsed,
+            const ZoneElementStyle(
+              PlayerElementVariants.timeLabeled,
+              align: PlayerElementVariants.alignLeft,
+            ),
+          )
+          .withElementStyle(
+            MobilePlayerElementId.remaining,
+            const ZoneElementStyle(
+              PlayerElementVariants.timeRemaining,
+              align: PlayerElementVariants.alignRight,
+              timeMode: PlayerElementVariants.timeRemaining,
+            ),
+          );
+      final comp = _compose(state: state);
+      expect(comp.elementRect(MobilePlayerElementId.previous).width, greaterThanOrEqualTo(48 - 0.1));
+      expect(comp.elementRect(MobilePlayerElementId.playPause).width, greaterThanOrEqualTo(48 - 0.1));
+      expect(comp.elementRect(MobilePlayerElementId.next).width, greaterThanOrEqualTo(48 - 0.1));
+      expect(comp.elementRect(MobilePlayerElementId.playPause).height, closeTo(80, 0.5));
+      expect(comp.elementRect(MobilePlayerElementId.elapsed).width, greaterThan(312 * 0.35));
+      expect(
+        comp.elementRect(MobilePlayerElementId.elapsed).right,
+        lessThan(comp.elementRect(MobilePlayerElementId.remaining).left),
+      );
+    });
+
+    test('lyrics data grows with measured text heights', () {
+      final comp = _compose(
+        lyrics: true,
+        titleHeight: 56,
+        artistHeight: 36,
+      );
+      final data = comp.contentOf(PlayerZone.data)!;
+      expect(data.height, greaterThanOrEqualTo(56 + 36));
+      expect(
+        comp.elementRect(MobilePlayerElementId.artist).bottom,
+        lessThanOrEqualTo(data.bottom + 0.5),
+      );
+    });
+  });
+
+  group('Custom elements, boxes, sync and 2D positioning', () {
+    test('zoneElements, elementBoxes, and size x/y round-trip and sanitize', () {
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withSize(
+            PlayerZone.controls,
+            const PlayerZoneSize(
+              widthFraction: 0.8,
+              height: 80,
+              leftFraction: 0.05,
+              top: 400,
+            ),
+          )
+          .addElement(
+            PlayerZone.controls,
+            MobilePlayerElementId.shuffle,
+            lyrics: false,
+            box: const ZoneElementBox(x: 0.1, y: 8, w: 0.2, h: 56),
+          );
+      final comp = _compose(state: state);
+      final decoded = MobilePlayerLayout.decode(jsonEncode(comp.layout.toJson()));
+      expect(decoded.zones, state);
+      expect(
+        decoded.zones!.zoneElements[PlayerZone.controls],
+        contains(MobilePlayerElementId.shuffle),
+      );
+      expect(
+        decoded.zones!.elementBoxes[MobilePlayerElementId.shuffle],
+        const ZoneElementBox(x: 0.1, y: 8, w: 0.2, h: 56),
+      );
+      expect(decoded.zones!.sizes[PlayerZone.controls]!.leftFraction, 0.05);
+      expect(decoded.zones!.sizes[PlayerZone.controls]!.top, 400);
+
+      final dirty = PlayerZoneState.decode(const {
+        'order': ['controls', 'bottom'],
+        'elements': {
+          'controls': ['previous', 'previous', 'play_pause', 'title', 'shuffle'],
+          'bottom': ['shuffle', 'repeat'],
+        },
+        'boxes': {
+          'shuffle': {'x': 0.95, 'y': -4, 'w': 0.4, 'h': 10},
+          'title': {'x': 0.1, 'y': 0, 'w': 0.5, 'h': 40},
+        },
+      })!.normalized(lyrics: false, fillMissing: false);
+      expect(
+        dirty.elementsIn(PlayerZone.controls, lyrics: false),
+        [
+          MobilePlayerElementId.previous,
+          MobilePlayerElementId.playPause,
+          MobilePlayerElementId.shuffle,
+        ],
+      );
+      // Duplicate shuffle in bottom is dropped.
+      expect(
+        dirty.elementsIn(PlayerZone.bottom, lyrics: false),
+        [MobilePlayerElementId.repeat],
+      );
+      // Invalid title box is dropped; shuffle box is clamped inside 0..1.
+      expect(dirty.elementBoxes.containsKey(MobilePlayerElementId.title), isFalse);
+      final cleanBox = dirty.elementBoxes[MobilePlayerElementId.shuffle]!;
+      expect(cleanBox.w, 0.4);
+      expect(cleanBox.x, closeTo(0.6, 1e-6));
+      expect(cleanBox.y, isNull);
+      expect(cleanBox.h, specFor(MobilePlayerElementId.shuffle).minHeight);
+    });
+
+    test('availableButtons returns exact 6 extra actions and updates dynamically', () {
+      final base = PlayerZoneState.defaults(lyrics: false);
+      expect(base.availableButtons(lyrics: false), extraActionElementIds);
+
+      final removedPrev = base.removeElement(
+        PlayerZone.controls,
+        MobilePlayerElementId.previous,
+        lyrics: false,
+      );
+      expect(
+        removedPrev.availableButtons(lyrics: false),
+        contains(MobilePlayerElementId.previous),
+      );
+
+      final addedShuffle = removedPrev.addElement(
+        PlayerZone.bottom,
+        MobilePlayerElementId.shuffle,
+        lyrics: false,
+      );
+      expect(
+        addedShuffle.availableButtons(lyrics: false),
+        isNot(contains(MobilePlayerElementId.shuffle)),
+      );
+      expect(
+        addedShuffle.availableElementsFor(PlayerZone.controls, lyrics: false),
+        isNot(contains(MobilePlayerElementId.shuffle)),
+      );
+      expect(
+        addedShuffle.availableElementsFor(PlayerZone.bottom, lyrics: false),
+        contains(MobilePlayerElementId.previous),
+      );
+    });
+
+    test('bidirectional withSharedFrom preserves unique zones and syncs shared ones', () {
+      final normal = PlayerZoneState.defaults(lyrics: false)
+          .withOrder([
+            PlayerZone.artwork,
+            PlayerZone.data,
+            PlayerZone.slider,
+            PlayerZone.controls,
+            PlayerZone.bottom,
+          ])
+          .withPreset(PlayerZone.controls, 2)
+          .withElementStyle(
+            MobilePlayerElementId.title,
+            const ZoneElementStyle(PlayerElementVariants.titleBadge),
+          )
+          .addElement(
+            PlayerZone.controls,
+            MobilePlayerElementId.shuffle,
+            lyrics: false,
+          );
+      final lyrics = PlayerZoneState.defaults(lyrics: true)
+          .withPreset(PlayerZone.lyricsPanel, 1)
+          .withElementStyle(
+            MobilePlayerElementId.artist,
+            const ZoneElementStyle(
+              PlayerElementVariants.artistCenter,
+              align: PlayerElementVariants.alignRight,
+            ),
+          );
+
+      // Normal -> Lyrics
+      final syncedLyrics = lyrics.withSharedFrom(
+        normal,
+        sourceLyrics: false,
+        targetLyrics: true,
+        syncOrder: true,
+        syncSharedPresence: true,
+      );
+      expect(syncedLyrics.preset[PlayerZone.lyricsPanel], 1);
+      expect(syncedLyrics.overrides[MobilePlayerElementId.artist]!.align,
+          PlayerElementVariants.alignRight);
+      expect(syncedLyrics.order, [
+        PlayerZone.lyricsPanel,
+        PlayerZone.data,
+        PlayerZone.slider,
+        PlayerZone.controls,
+        PlayerZone.bottom,
+      ]);
+      expect(syncedLyrics.preset[PlayerZone.controls], 2);
+      expect(
+        syncedLyrics.elementsIn(PlayerZone.controls, lyrics: true),
+        contains(MobilePlayerElementId.shuffle),
+      );
+
+      // Lyrics -> Normal
+      final editedLyrics = syncedLyrics
+          .addElement(
+            PlayerZone.bottom,
+            MobilePlayerElementId.download,
+            lyrics: true,
+          )
+          .withElementStyle(
+            MobilePlayerElementId.track,
+            const ZoneElementStyle(PlayerElementVariants.trackAmplitude),
+          );
+      final syncedNormal = normal.withSharedFrom(
+        editedLyrics,
+        sourceLyrics: true,
+        targetLyrics: false,
+        syncOrder: true,
+        syncSharedPresence: true,
+      );
+      expect(
+        syncedNormal.overrides[MobilePlayerElementId.title]!.variant,
+        PlayerElementVariants.titleBadge,
+      );
+      expect(
+        syncedNormal.elementsIn(PlayerZone.bottom, lyrics: false),
+        contains(MobilePlayerElementId.download),
+      );
+      expect(
+        syncedNormal.overrides[MobilePlayerElementId.track]!.variant,
+        PlayerElementVariants.trackAmplitude,
+      );
+    });
+
+    test('multi-row wrapping with >5 buttons stays overlap-free on 430 dp', () {
+      var state = PlayerZoneState.defaults(lyrics: false);
+      for (final id in extraActionElementIds) {
+        state = state.addElement(PlayerZone.controls, id, lyrics: false);
+      }
+      final comp = _compose(state: state, contentWidth: 430 - 48, availableHeight: 860);
+      final controlsIds = state.elementsIn(PlayerZone.controls, lyrics: false);
+      expect(controlsIds.length, 9);
+      final rects = [
+        for (final id in controlsIds) comp.elementRect(id),
+      ];
+      for (var i = 0; i < rects.length; i++) {
+        for (var j = i + 1; j < rects.length; j++) {
+          expect(
+            rects[i].deflate(0.5).overlaps(rects[j].deflate(0.5)),
+            isFalse,
+            reason: '${controlsIds[i].id} overlaps ${controlsIds[j].id}',
+          );
+        }
+      }
+      final sanitized = comp.layout.sanitized();
+      expect(
+        sanitized.elements.values.every((e) => e.x.isFinite && e.y.isFinite),
+        isTrue,
+      );
+      final minBtn = PlayerZoneComposer.minButtonWidth(430 - 48);
+      for (final id in controlsIds) {
+        expect(comp.elementRect(id).width, greaterThanOrEqualTo(minBtn - 0.5));
+      }
+    });
+
+    test('custom top positioning preserves exact top and adaptive non-overlapping frames', () {
+      final state = PlayerZoneState.defaults(lyrics: false).withSizes({
+        PlayerZone.artwork: const PlayerZoneSize(height: 180, top: 0),
+        PlayerZone.data: const PlayerZoneSize(top: 220),
+        PlayerZone.controls: const PlayerZoneSize(top: 320),
+        PlayerZone.slider: const PlayerZoneSize(top: 440),
+        PlayerZone.bottom: const PlayerZoneSize(top: 540),
+      });
+      expect(state.hasCustomPositions, isTrue);
+      final comp = _compose(state: state, availableHeight: 700);
+      expect(comp.contentOf(PlayerZone.artwork)!.top, closeTo(0, 0.5));
+      expect(comp.contentOf(PlayerZone.data)!.top, closeTo(220, 0.5));
+      expect(comp.contentOf(PlayerZone.controls)!.top, closeTo(320, 0.5));
+      expect(comp.contentOf(PlayerZone.slider)!.top, closeTo(440, 0.5));
+      expect(comp.contentOf(PlayerZone.bottom)!.top, closeTo(540, 0.5));
+      _expectNoOverlap(comp);
+      _expectInside(comp);
+    });
+
+    test('wrapping bottom buttons ignores custom boxes in other zones', () {
+      final state = PlayerZoneState.defaults(lyrics: false)
+          .withElementBox(
+            MobilePlayerElementId.playPause,
+            const ZoneElementBox(h: 56),
+          )
+          .addElement(PlayerZone.bottom, MobilePlayerElementId.shuffle, lyrics: false)
+          .withSize(PlayerZone.bottom, const PlayerZoneSize(widthFraction: 0.6));
+      final comp = _compose(state: state, contentWidth: 344);
+      expect(comp.contentOf(PlayerZone.bottom)!.height, closeTo(2 * 64 + 8, 0.5));
+      _expectInside(comp);
+      _expectNoOverlap(comp);
+    });
+
+    test('shrinking Controls with custom elementBoxes keeps every button inside its zone', () {
+      const contentWidth = 344.0;
+      final base = PlayerZoneState.defaults(lyrics: false)
+          .addElement(
+            PlayerZone.controls,
+            MobilePlayerElementId.shuffle,
+            lyrics: false,
+          )
+          .withElementBoxes(const {
+            MobilePlayerElementId.previous: ZoneElementBox(x: 0.0, y: 0, w: 0.16, h: 64),
+            MobilePlayerElementId.playPause: ZoneElementBox(x: 0.20, y: 0, w: 0.30, h: 64),
+            MobilePlayerElementId.next: ZoneElementBox(x: 0.54, y: 0, w: 0.16, h: 64),
+            MobilePlayerElementId.shuffle: ZoneElementBox(x: 0.74, y: 0, w: 0.18, h: 64),
+          });
+      const ids = [
+        MobilePlayerElementId.previous,
+        MobilePlayerElementId.playPause,
+        MobilePlayerElementId.next,
+        MobilePlayerElementId.shuffle,
+      ];
+
+      for (final widthFrac in [0.7, 0.56]) {
+        final state = base.withSize(
+          PlayerZone.controls,
+          PlayerZoneSize(widthFraction: widthFrac),
+        );
+        final comp = _compose(
+          state: state,
+          contentWidth: contentWidth,
+          availableHeight: 820,
+        );
+        final zone = comp.contentOf(PlayerZone.controls)!;
+        expect(zone.height, lessThanOrEqualTo(2 * 64 + 8));
+        _expectInside(comp);
+        final rects = [for (final id in ids) comp.elementRect(id)];
+        for (var i = 0; i < rects.length; i++) {
+          expect(
+            rects[i].top,
+            greaterThanOrEqualTo(zone.top - 0.5),
+            reason: 'w=$widthFrac ${ids[i].id} top',
+          );
+          expect(
+            rects[i].bottom,
+            lessThanOrEqualTo(zone.bottom + 0.5),
+            reason: 'w=$widthFrac ${ids[i].id} bottom',
+          );
+          expect(
+            rects[i].left,
+            greaterThanOrEqualTo(zone.left - 0.5),
+            reason: 'w=$widthFrac ${ids[i].id} left',
+          );
+          expect(
+            rects[i].right,
+            lessThanOrEqualTo(zone.right + 0.5),
+            reason: 'w=$widthFrac ${ids[i].id} right',
+          );
+          for (var j = i + 1; j < rects.length; j++) {
+            expect(
+              rects[i].deflate(0.5).overlaps(rects[j].deflate(0.5)),
+              isFalse,
+              reason: 'w=$widthFrac ${ids[i].id} overlaps ${ids[j].id}',
+            );
+          }
+        }
+        final solved = MobilePlayerLayoutSolver.solve(
+          layout: comp.layout,
+          contentWidth: contentWidth,
+          resolveCollisions: true,
+        );
+        final solvedBottoms = [
+          for (final id in ids) solved.rectOf(id)!.bottom,
+        ];
+        final sliderTop = solved.rectOf(MobilePlayerElementId.track)!.top;
+        for (var i = 0; i < ids.length; i++) {
+          expect(
+            solvedBottoms[i],
+            lessThan(sliderTop),
+            reason: 'w=$widthFrac ${ids[i].id} escaped into slider',
+          );
+        }
+      }
     });
   });
 }
